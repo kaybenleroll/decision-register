@@ -199,6 +199,14 @@ Repository visibility: the repository is public, and no token was needed for the
 Untested, in short: the checksum source (`SHA256SUMS`), `PATH` placement and `mise activate`, token use, the launcher and
 `REGISTER_IMPL` handling, and the clean-container run.
 
+### Install order (interactive evidence, 2026-11-28)
+
+1. Put `register-rs` (or, with `REGISTER_IMPL=ts`, `register.mjs` and `node`) on the `PATH` of the Claude Code process, for example through `mise activate` or `~/.local/bin`.
+2. Then enable the plugin.
+3. Restart the Claude Code session after either step.
+
+A plugin enabled before the binary exists runs silently with no record until step 1 is done: the launcher serves the no-op stub, `status` reports `unavailable`, and the failure is hidden in both `claude -p` and interactive sessions (`docs/evidence/live-run-6.md`, single trial each); check with a `status` call. A failed hook (server not connected) does not block the turn; it is shown in an interactive session and, under `claude -p`, only in the stream-json hook events. The launcher is deliberately unchanged: the no-op stub is the intended behaviour for a missing implementation (REQ-13, REQ-77).
+
 ## 5. Not verified (needs a tag or a decision)
 
 - (Resolved: `publish` and the tag-on-`main` ancestor check ran for v0.1.0 and v0.1.1, `release.yml` success, and both
