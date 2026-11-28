@@ -19,6 +19,12 @@ without a valid precedence number.
 
 Log (newest first)
 
+wording only, no tool_schema bump  (2026-11-28, issue #140)  tools.json: status.hook_health.prompt_seen
+gains a description (true only while no interview exists, between a note_prompt and the next start or
+Stop check; false while an interview is pending or active). journal.md: the same statement in the replay
+rules, and one sentence on the engage row (skill null is the normal row when the pending interview's
+owner already matched). No schema, parameter, result shape, matched error text or behaviour changes.
+
 tool_schema 5  (2026-11-23, issue #113, user decision: option B)  status gains the required
 result field owner_skill (string, or null when no interview exists or the interview was started
 implicitly): the skill of the current interview's start event, so a re-invoked skill can

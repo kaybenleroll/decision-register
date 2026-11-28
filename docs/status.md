@@ -700,3 +700,9 @@ Open items for the user:
 
 - Done [assistant]: `docs/release-plan.md` section 4 records the v0.1.3 clean-container run (ubuntu:22.04, rootless podman, no token, v0.1.3 stanzas with checksums): installs exit 0, handshakes report 0.1.3, launcher `status` gives `server_version` 0.1.3 and `tool_schema` 5 for the default route, `REGISTER_IMPL=ts` and `REGISTER_TS_BUNDLE`. Findings: `node@26` needs `libatomic1` on ubuntu:22.04 (exit 127 otherwise); `register.mjs` has no shebang, run as `node register.mjs`; the two stanzas share one tool key, so the bundle needs its own data dir.
 - Not met, pending the user's decisions [assistant]: a real Claude Code process inheriting the mise `PATH` and `REGISTER_TS_BUNDLE`; token use scope; the schema-4 criterion wording. #145 criteria 3 to 5 are not marked met.
+
+## 2026-11-28 (#140 contract wording for the live-run-5 observations; branch issue-140-contract-wording; Refs #140)
+
+- Done [assistant]: `contract/tools.json` gives `hook_health.prompt_seen` a description; `contract/journal.md` states when it is true (only while no interview exists, between a `note_prompt` and the next start or Stop check; false while pending or active, false after resume) and that an `engage` with `skill: null` is the normal row when the pending interview's owner already matched; `contract/CHANGES` records it as wording only. Behaviour unchanged (checked against `impl/rust/src/tools.rs` and `impl/ts/src/tools.ts`); no `tool_schema` bump (description text is not a schema change under the CHANGES rule).
+- Decision [user]: keep the optional `id` parameter on `log_item` as documented; R5 ("never pass `id`") stays a skill rule in kaybenleroll/dotfiles, not a server or contract rule. No schema change.
+- Skill-text findings: none for this repository; any belong in kaybenleroll/dotfiles.
