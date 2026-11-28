@@ -87,6 +87,13 @@ The enabled-plugin key is `decision-register@decision-register`. Model-facing to
 `mcp__plugin_decision-register_register__<tool>`; the hook-facing tools (`note_prompt`, `skill_started`,
 `check_stop`) are called by hooks and need no permission rule.
 
+Install order: (1) put `register-rs` (or, with `REGISTER_IMPL=ts`, `register.mjs` and `node`) on the `PATH` of the
+Claude Code process, for example through `mise activate` or `~/.local/bin`; (2) then enable the plugin; (3) restart the
+session after either step. A plugin enabled before the binary exists runs silently with no record: the launcher serves
+the no-op stub, `status` reports `unavailable`, and the failure is hidden in both `claude -p` and interactive sessions
+(`docs/evidence/live-run-6.md`, single trial each). Check with a `status` call. A failed hook (server not connected) does
+not block the turn.
+
 ## DISABLE
 
 - Switch the register off without removing the plugin: start Claude Code with `REGISTER_IMPL=off`. The
