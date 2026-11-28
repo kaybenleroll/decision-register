@@ -720,3 +720,8 @@ Open items for the user:
 - Case 2, binary missing: HIDDEN and not blocking. Only `ok` shows, in the normal view and the transcript view. The runner's automatic guess "VISIBLE?" was a false positive (a string match on a header path); the panes were read by hand.
 - No journals were written to the user's data roots (fresh roots 0; the inline root 20 before and after).
 - Not done here: nothing merged. The install-order text (README and `docs/release-plan.md` section 4) and the REQ-53 retag are separate commits; the retag needs the user's approval (#141 criterion 4).
+
+## 2026-11-28 (#145 release-plan section 5 brought in line with the recorded evidence; branch issue-145-release-plan-s5; Refs #145)
+
+- Done [assistant]: `docs/release-plan.md` section 5 no longer says the clean-container run is unrun or the v0.1.3 mise install is not yet run. Marked verified: the v0.1.3 mise install and clean-container run (section 4, PR #150), the `tool_schema` 4 degradation (S-77d, PR #152, scripted JSON-RPC only), and interactive hook-error visibility (`docs/evidence/live-run-6.md`, PR #153). The seeded-failure item was already verified (#146).
+- Still open, with reasons recorded in section 5: a real Claude Code process inheriting the mise `PATH` and `REGISTER_TS_BUNDLE` (#145 criterion 3); the #142 live claim and switch runs. Section 4's older "untested" and "not yet run" phrases are left for a separate change.

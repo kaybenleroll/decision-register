@@ -223,12 +223,13 @@ A plugin enabled before the binary exists runs silently with no record until ste
   TypeScript Lint step failing the real jobs; the evidence that the TypeScript unit step and the conformance step fail on a
   seeded failure is the dispatch run above, not the draft PR.
 - That an installed `register.mjs` is on the `PATH` of the Claude Code process (launcher step 3, section 3) and that
-  `REGISTER_TS_BUNDLE` in `settings.json` `env` reaches the server; the launcher logic itself is checked offline.
-- The mise install route, section 4: run for v0.1.2, not yet for v0.1.3 (isolated `MISE_DATA_DIR`, no token; results in section 4). Remaining:
-  the items listed there as untested, and #95's acceptance criterion "verified by installing on a clean machine" (no clean-container run yet). #95 is closed; the clean-container run remains unrun.
-  Exact commands, to run once, in a clean container; the entries below are the documented `mise.toml` stanzas themselves, not an
-  ad hoc `mise use`:
-
+  `REGISTER_TS_BUNDLE` in `settings.json` `env` reaches the server; the launcher logic itself is checked offline. Still open (#145 criterion 3): the clean-container run drove the launcher by piped JSON-RPC, and `docs/evidence/live-run-6.md` used a plugin copy via `--plugin-dir`, so neither shows a real Claude Code process inheriting the mise `PATH` and `REGISTER_TS_BUNDLE` with a `status` call reporting `server_version` 0.1.3.
+- (Verified 2026-11-28, #145) The mise install route for v0.1.3, section 4: the clean-container run (rootless podman,
+  `ubuntu:22.04`, no token, v0.1.3 stanzas with explicit checksums; PR #150) installed both stanzas, verified the checksums,
+  and the handshakes and launcher `status` reported 0.1.3 and `tool_schema` 5. #95's "verified by installing on a clean
+  machine" is met for the no-token path. Still open: the items section 4 lists as untested (`GITHUB_TOKEN` use is out of
+  scope per the #145 scope note; the repository is public). The launcher was driven by piped JSON-RPC, not a Claude Code
+  process (next item). The commands below are those the run followed:
   ```
   podman run --rm -it docker.io/library/ubuntu:22.04 bash
   apt-get update && apt-get install -y curl ca-certificates      # the base image has neither
@@ -245,5 +246,12 @@ A plugin enabled before the binary exists runs silently with no record until ste
   supplied: a clone of the repository at the tag (note the clone's own `impl/ts/dist/register.mjs` must be absent, or step 2 of
   the order wins), or the marketplace install. Pass criteria: `register-rs` and `register.mjs` land on `PATH`, the probe answers `serverInfo` (`register-rs` or `register-ts`)
   with version `0.1.3` (the version the run pins), and the checksum is verified. Afterwards the live checks of unit #92 on the skikk-thor machine.
+- (Verified 2026-11-28, #145) The `tool_schema` 4 degradation against the v0.1.3 (schema 5) server: conformance scenario S-77d (PR #152)
+  shows `skill_started` does not block and records `version_mismatch`, `begin_interview` returns the mismatch error naming 4
+  and 5, `check_stop` does not block, and the interview ends in plain mode. Scripted JSON-RPC, not a real schema-4 Claude Code
+  session; skikklaptop was updated to the 0.1.3 hooks (`tool_schema` 5) on 2026-11-28.
+- (Verified 2026-11-28, #23 and #141) Interactive hook-error visibility (`docs/evidence/live-run-6.md`, PR #153, single trials):
+  server not connected is visible and does not block; binary missing is hidden and does not block. The install order in
+  section 4 follows from it. Still open: #142 live claim and switch runs.
 - The glibc guard and the staged-asset-set assertion on a GitHub runner (the pull request run of `release.yml` exercises both;
   they were run only as local shell until then).
