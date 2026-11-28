@@ -1,0 +1,104 @@
+{
+ "id": "S-77d",
+ "title": "a tool_schema 4 client (the v0.1.2 hooks and skill) against the current server degrades as designed: skill_started starts a pending interview and does not block, status records version_mismatch 4 against 5, begin_interview is an error naming both values and leaves the interview pending, check_stop does not block, and end_interview in plain mode returns the state to none",
+ "req": [
+  "REQ-77",
+  "REQ-41"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "s4",
+    "prompt": "/grill-me x"
+   }
+  },
+  {
+   "call": "skill_started",
+   "args": {
+    "tool_schema": 4,
+    "session_id": "s4",
+    "skill": "grill-me"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "tool_schema",
+     "eq": 5
+    },
+    {
+     "path": "state",
+     "eq": "pending"
+    },
+    {
+     "path": "version_mismatch",
+     "eq": {
+      "plugin_tool_schema": 4,
+      "server_tool_schema": 5
+     }
+    }
+   ]
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 4,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "expect": "error",
+   "mention": [
+    "4",
+    "5"
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "pending"
+    },
+    {
+     "path": "version_mismatch",
+     "eq": {
+      "plugin_tool_schema": 4,
+      "server_tool_schema": 5
+     }
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "s4",
+    "last_assistant_message": "Which policy?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "end_interview",
+   "args": {
+    "mode": "plain"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    }
+   ]
+  }
+ ]
+}
