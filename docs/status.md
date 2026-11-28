@@ -712,3 +712,11 @@ Open items for the user:
 - Done [assistant]: conformance scenario S-77d added (REQ-77, REQ-41), a port of the ad hoc S4-client probe. A `tool_schema` 4 client against the current server: `skill_started(4)` leaves a pending interview and does not block; `status` reports `tool_schema` 5 and `version_mismatch` {plugin 4, server 5}; `begin_interview(4)` is an error naming 4 and 5 and leaves the interview pending; `check_stop` does not block; `end_interview` in plain mode returns the state to `none`. S-77b and S-20d cover the same rule with plugin values 3 and 6. Row added to docs/build-plan.md after S-77c. No server, contract or `tool_schema` change.
 - Verified [assistant]: suite 158/158 on register-rs and on register.mjs (scenario files counted by script: 157 to 158), `--validate` 158 scenarios 0 errors, selftest 49/49, `check_contract.py` OK, stdout-drain 20/20 on Rust.
 - Limit: scripted JSON-RPC, not a real schema-4 Claude Code session.
+
+## 2026-11-28 (#23 and #141: interactive hook error visibility; branch issue-23-interactive-hook-evidence; Refs #23, Refs #141)
+
+- Done [assistant]: `docs/evidence/live-run-6.md`. Single trials, haiku, Claude Code 2.1.332, plugin copy of origin/main 02b39d7 via `--plugin-dir`, `tmux`, fresh data roots. Estimated spend USD 0.0402 (case 1 0.0259, case 2 0.0143; interactive mode is not metered).
+- Case 1, server not connected: VISIBLE and not blocking. The normal view shows `UserPromptSubmit hook failed` and, after the reply, `Stop hook failed`, each with "MCP server 'plugin:decision-register:register' not connected"; the reply `ok` completed.
+- Case 2, binary missing: HIDDEN and not blocking. Only `ok` shows, in the normal view and the transcript view. The runner's automatic guess "VISIBLE?" was a false positive (a string match on a header path); the panes were read by hand.
+- No journals were written to the user's data roots (fresh roots 0; the inline root 20 before and after).
+- Not done here: nothing merged. The install-order text (README and `docs/release-plan.md` section 4) and the REQ-53 retag are separate commits; the retag needs the user's approval (#141 criterion 4).
