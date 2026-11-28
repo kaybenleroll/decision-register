@@ -691,3 +691,12 @@ Open items for the user:
 - REQ-73 `[open]`: present, as `[open: expansion unverified, slice V2]` (start-command variable expansion), not as a bare `[open]`; unchanged. REQ-53 `[open]` unchanged (waits for the interactive result).
 - "Schema-5 hooks under 0.1.2": no wrong statement found. The 2026-11-23 entry and the 2026-11-25 owner entry correctly say v0.1.2 hooks send `tool_schema` 4; the phrase appears only as a pointer in the #123 entry (last bullet). Nothing to correct beyond this note.
 - Older entries left as history; no other entry was found to mislead.
+
+## 2026-11-28 (#146 seeded-failure CI evidence recorded; branch issue-146-record-ci-evidence; Refs #146)
+
+- Done [assistant]: `docs/release-plan.md` section 5 now records the seeded-failure evidence. `seeded-failure-demo.yml` dispatch run 46091772282 (main at 83214fa, PR #148): all three jobs succeeded, so seeded runs failed and controls passed. Throwaway draft PR #149 (closed unmerged): `ci.yml` run 46091957136, `rust` failed at "Unit tests", `typescript` failed at "Lint" (so `npm test` and the conformance step did not run there; their evidence is the dispatch run), `offline-checks` skipped.
+
+## 2026-11-28 (#145 clean-container install evidence; branch issue-146-record-ci-evidence; Refs #145)
+
+- Done [assistant]: `docs/release-plan.md` section 4 records the v0.1.3 clean-container run (ubuntu:22.04, rootless podman, no token, v0.1.3 stanzas with checksums): installs exit 0, handshakes report 0.1.3, launcher `status` gives `server_version` 0.1.3 and `tool_schema` 5 for the default route, `REGISTER_IMPL=ts` and `REGISTER_TS_BUNDLE`. Findings: `node@26` needs `libatomic1` on ubuntu:22.04 (exit 127 otherwise); `register.mjs` has no shebang, run as `node register.mjs`; the two stanzas share one tool key, so the bundle needs its own data dir.
+- Not met, pending the user's decisions [assistant]: a real Claude Code process inheriting the mise `PATH` and `REGISTER_TS_BUNDLE`; token use scope; the schema-4 criterion wording. #145 criteria 3 to 5 are not marked met.

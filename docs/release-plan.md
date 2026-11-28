@@ -132,7 +132,31 @@ with an isolated `MISE_DATA_DIR` and no token (the repository is public). Observ
 version `0.1.2` and the real hash, installs `register-rs` with mode 755 (`bin` keeps the file name), and the `v`-prefixed tag is
 accepted when `version` is `0.1.2`; the bundle stanza (`format = "raw"`, `bin = "register.mjs"`) installs, runs under `node`,
 and the handshake gives 12 tools; an explicit `checksum` is verified (a wrong hash fails with Expected and Actual sha256
-lines); `bin-paths` lists the install directory for the Rust install. Still untested: marketplace or plugin install, `PATH` reach into the Claude Code process, `mise activate`, `GITHUB_TOKEN` use, the clean-container run, and #95's "clean machine" criterion. Tested on v0.1.0 (see the comments on #95): the launcher finds `register-rs` (default) and `register.mjs` (`REGISTER_IMPL=ts`) on `PATH` from a plugin copy with no `impl/` sibling; mise does not read `SHA256SUMS` by name (it uses an explicit `checksum`, else the GitHub API digest).
+lines); `bin-paths` lists the install directory for the Rust install. Still untested: marketplace or plugin install, `PATH` reach into the Claude Code process, `GITHUB_TOKEN` use, and the Claude Code process side of #95's "clean machine" criterion (see "Clean-container result" below). Tested on v0.1.0 (see the comments on #95): the launcher finds `register-rs` (default) and `register.mjs` (`REGISTER_IMPL=ts`) on `PATH` from a plugin copy with no `impl/` sibling; mise does not read `SHA256SUMS` by name (it uses an explicit `checksum`, else the GitHub API digest).
+
+Clean-container result (v0.1.3, 2026-11-28, #145): `docker.io/library/ubuntu:22.04` under rootless podman, `mise` 2026.11.14 from
+`mise.run`, with `GITHUB_TOKEN`, `GH_TOKEN` and `MISE_GITHUB_TOKEN` all unset, and the v0.1.3 stanzas below with their explicit
+checksums. `mise install` exited 0 for both stanzas (the verifying step ran). After `mise activate`, `register-rs` and
+`register.mjs` are on `PATH`; `sha256sum` of the installed `register.mjs` is 8700d0ec...5249, matching `SHA256SUMS`; `initialize`
+reports `register-rs` 0.1.3 and `register-ts` 0.1.3 (the latter as `node register.mjs` under `node@26.13.1`). The v0.1.3 launcher
+(`git archive v0.1.3 plugin`, so no `impl/` sibling) answers `status` with `server_version` 0.1.3 and `tool_schema` 5 by default
+(Rust), with `REGISTER_IMPL=ts` finding the bundle on `PATH`, and with `REGISTER_TS_BUNDLE` set and the install directory off
+`PATH`. The launcher was driven by piped JSON-RPC, not by a Claude Code process. Findings:
+
+- `node@26` from mise needs `libatomic1` on ubuntu:22.04 (`apt-get install -y libatomic1`); without it the node install fails
+  with exit code 127 (`libatomic.so.1: cannot open shared object file`).
+- `register.mjs` has no shebang, so it cannot be executed directly (the shell tries to read it as a script); run it as
+  `node register.mjs`, as the launcher does.
+- The two stanzas share one tool key, so in one `MISE_DATA_DIR` the second `mise install` reports "already installed" and skips
+  the other asset's `asset_pattern` and checksum. The bundle run needs its own data directory (or container). Each directory
+  also needs `mise trust`.
+
+Open for #145 (pending the user's decisions; not recorded as met):
+
+- A real Claude Code process inheriting the mise `PATH` and `settings.json` `env.REGISTER_TS_BUNDLE`, shown by an `mcp status`
+  call reporting `server_version` 0.1.3.
+- Whether `GITHUB_TOKEN` or `MISE_GITHUB_TOKEN` use is in scope; the no-token path is tested and the repository is public.
+- The schema-4 criterion, whose wording no longer fits (skikklaptop now sends `tool_schema` 5); to be reworded.
 
 Rust (`register-rs`), in a `mise.toml`:
 
@@ -180,8 +204,16 @@ Untested, in short: the checksum source (`SHA256SUMS`), `PATH` placement and `mi
 - (Resolved: `publish` and the tag-on-`main` ancestor check ran for v0.1.0 and v0.1.1, `release.yml` success, and both
   releases are published.)
 - Installing from the marketplace on a second clone (R1 acceptance, REQ-75; "private" no longer applies, the repository is public; #32 and the 2026-11-24 ruling in `docs/status.md` say what evidence closes it), and any background-credential failure.
-- The seeded-failure demonstration on a real CI run (#146): local control and seeded runs pass (script above); the
-  `seeded-failure-demo.yml` run and the draft-PR run (run URLs and ids) are still to be recorded here.
+- (Verified 2026-11-28, #146) The seeded-failure demonstration on a real CI run. `seeded-failure-demo.yml`, dispatched on `main`
+  at 83214fa (PR #148): run https://github.com/kaybenleroll/decision-register/actions/runs/46091772282, all three jobs succeeded
+  (`rust-unit`, `ts-unit` and `conformance`), meaning each seeded run exited non-zero and each control run exited zero. Throwaway
+  draft PR #149 (closed unmerged, branch deleted) with a seeded failure: `ci.yml` run
+  https://github.com/kaybenleroll/decision-register/actions/runs/46091957136. The `rust` job
+  (https://github.com/kaybenleroll/decision-register/actions/runs/46091957136/job/140814678079) failed at "Unit tests"; the
+  `typescript` job (.../job/140814677652) failed at "Lint", before `npm test`, so in the draft PR the TypeScript unit and
+  conformance steps did not run, and `offline-checks` was skipped. Limit: the draft PR shows the Rust unit step and the
+  TypeScript Lint step failing the real jobs; the evidence that the TypeScript unit step and the conformance step fail on a
+  seeded failure is the dispatch run above, not the draft PR.
 - That an installed `register.mjs` is on the `PATH` of the Claude Code process (launcher step 3, section 3) and that
   `REGISTER_TS_BUNDLE` in `settings.json` `env` reaches the server; the launcher logic itself is checked offline.
 - The mise install route, section 4: run for v0.1.2, not yet for v0.1.3 (isolated `MISE_DATA_DIR`, no token; results in section 4). Remaining:
