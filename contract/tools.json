@@ -1033,7 +1033,8 @@
         "minimum": 0
        },
        "prompt_seen": {
-        "type": "boolean"
+        "type": "boolean",
+        "description": "True only while no interview exists, after a note_prompt call and before the next interview start or Stop check. The start consumes it (the start event's prompt_count is 1), a Stop check with no interview clears it, and resume sets it false. It is therefore false while an interview is pending or active, and reading false after a skill has started is by design."
        }
       }
      },

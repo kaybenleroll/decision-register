@@ -59,7 +59,8 @@ Every row and rule of the REQ-27 table maps to at least one of the 13 event name
 
 The kinds `engage`, `prompt`, `hook`, `stop`, `complete` and `mismatch` carry no register data a replay must reproduce except counters, caps, state and the owner; replay rebuilds those from them:
 
-- `status.hook_health.note_prompt` = `start.prompt_count` + the number of `hook` events with tool `note_prompt`; `skill_started` = 1 if the route was `hook` else 0, + the `hook` events with tool `skill_started`; `check_stop` = the `hook` events with tool `check_stop`. `prompt_seen` is not journalled (it only matters while no interview exists) and is false after a resume.
+- `status.hook_health.note_prompt` = `start.prompt_count` + the number of `hook` events with tool `note_prompt`; `skill_started` = 1 if the route was `hook` else 0, + the `hook` events with tool `skill_started`; `check_stop` = the `hook` events with tool `check_stop`. `prompt_seen` is not journalled (it is true only while no interview exists, after a `note_prompt` and before the next start or Stop check; it is false while an interview is pending or active, and false after a resume).
+- An `engage` with `skill: null` is the normal row when the pending interview's owner already matched (there is no claimant), not a defect; replay skips it for the owner.
 - `status.owner_skill` = the `skill` of the `start` event, replaced by the non-null `skill` of each later `engage` or `resume` event (the last one wins); null if none is non-null. contract/journal.schema.json validates the current writer (engage and resume require `skill`); a v0.1.2 journal lacks the field and replays it as null. A journal written before the `skill` field existed on `engage` and `resume` replays with that field absent, read as null.
 - The cap counters are the last `stop.blocks`; the prompt count is the last `prompt.count` (or `start.prompt_count`).
 
