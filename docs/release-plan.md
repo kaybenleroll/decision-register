@@ -31,7 +31,7 @@ touching `ci.yml` or its required checks:
   The script runs locally too (`python3 -I .github/scripts/seeded_failure_demo.py rust|ts`, or `conformance -- <server>`).
 - The literal demonstration (the #146 acceptance criteria): on a throwaway branch break one Rust unit test, one TypeScript
   test and one scenario, open a draft PR, confirm the `rust` and `typescript` jobs of `ci.yml` go red, record the run URLs in
-  section 5, close the PR unmerged and delete the branch. Not yet done.
+  section 5, close the PR unmerged and delete the branch. Done 2026-11-28 (PR #149; run URLs in section 5).
 
 ## 2. Release (`.github/workflows/release.yml`)
 
@@ -115,7 +115,7 @@ Order for `REGISTER_IMPL=ts` (REQ-73, decided in #94; implemented in `plugin/bin
    override never silently runs another bundle.
 2. `<plugin>/../../impl/ts/dist/register.mjs`, if it exists. A checkout under development beats an installed release.
 3. The first `register.mjs` on `PATH` (an installed release). A plugin installed from the marketplace is copied away from
-   the repository (assumed from the documented marketplace behaviour; a marketplace install on a second clone is tracked in #32, REQ-75), so
+   the repository (assumed from the documented marketplace behaviour; a marketplace update to v0.1.3 on a second clone was observed on 2026-11-28, section 5; REQ-75), so
    it has no repository-relative bundle and this step serves it.
 
 Then `node` must be on `PATH`, else the stub. The launcher runs the file as `node <file>`, so it need not be executable.
@@ -132,7 +132,7 @@ with an isolated `MISE_DATA_DIR` and no token (the repository is public). Observ
 version `0.1.2` and the real hash, installs `register-rs` with mode 755 (`bin` keeps the file name), and the `v`-prefixed tag is
 accepted when `version` is `0.1.2`; the bundle stanza (`format = "raw"`, `bin = "register.mjs"`) installs, runs under `node`,
 and the handshake gives 12 tools; an explicit `checksum` is verified (a wrong hash fails with Expected and Actual sha256
-lines); `bin-paths` lists the install directory for the Rust install. Still untested: marketplace or plugin install, `PATH` reach into the Claude Code process, `GITHUB_TOKEN` use, and the Claude Code process side of #95's "clean machine" criterion (see "Clean-container result" below). Tested on v0.1.0 (see the comments on #95): the launcher finds `register-rs` (default) and `register.mjs` (`REGISTER_IMPL=ts`) on `PATH` from a plugin copy with no `impl/` sibling; mise does not read `SHA256SUMS` by name (it uses an explicit `checksum`, else the GitHub API digest).
+lines); `bin-paths` lists the install directory for the Rust install. The v0.1.3 clean-container run (below) later covered the no-token install. Still untested: `PATH` reach into the Claude Code process, `GITHUB_TOKEN` use, and the Claude Code process side of #95's "clean machine" criterion (see "Clean-container result" below). The marketplace route is covered in section 5 (an update to v0.1.3 on a second clone, not a first-time add). Tested on v0.1.0 (see the comments on #95): the launcher finds `register-rs` (default) and `register.mjs` (`REGISTER_IMPL=ts`) on `PATH` from a plugin copy with no `impl/` sibling; mise does not read `SHA256SUMS` by name (it uses an explicit `checksum`, else the GitHub API digest).
 
 Clean-container result (v0.1.3, 2026-11-28, #145): `docker.io/library/ubuntu:22.04` under rootless podman, `mise` 2026.11.14 from
 `mise.run`, with `GITHUB_TOKEN`, `GH_TOKEN` and `MISE_GITHUB_TOKEN` all unset, and the v0.1.3 stanzas below with their explicit
@@ -162,7 +162,7 @@ Rust (`register-rs`), in a `mise.toml`:
 
 ```toml
 [tools."github:kaybenleroll/decision-register"]
-version = "0.1.3"          # pin; checksum needs a pinned version (tested with 0.1.2; v0.1.3 install not yet run)
+version = "0.1.3"          # pin; checksum needs a pinned version (tested with 0.1.2, and with 0.1.3 in the clean-container run)
 
 [tools."github:kaybenleroll/decision-register".platforms]
 linux-x64 = { asset_pattern = "register-rs-linux-x86_64", bin = "register-rs", checksum = "sha256:dc771e0c75c38dc5aec829926236c12380a775d9bacc32873f153f5ec2d99c71" }   # v0.1.3 SHA256SUMS
@@ -172,7 +172,7 @@ linux-x64 = { asset_pattern = "register-rs-linux-x86_64", bin = "register-rs", c
   derives the name itself and may strip the `-linux-x86_64` suffix).
 - `<hash>` is the first column of the `register-rs-linux-x86_64` line of the release's `SHA256SUMS`. Whether mise also reads
   `SHA256SUMS` by name, or GitHub's reported asset digest, is not established, so keep the explicit `checksum`.
-- Tag style: tags are `vX.Y.Z`; the entry pins `0.1.3`. mise accepts the leading `v` on the tag when `version` is `0.1.2` (tested on v0.1.2; not re-run for 0.1.3).
+- Tag style: tags are `vX.Y.Z`; the entry pins `0.1.3`. mise accepts the leading `v` on the tag when `version` is `0.1.2` (tested on v0.1.2); the clean-container run installed with `version = "0.1.3"` against tag `v0.1.3`.
 - `mise activate` (or shims for executables) must put the install directory on the `PATH` of the Claude Code process;
   untested (section 5).
 
@@ -190,14 +190,13 @@ linux-x64 = { asset_pattern = "register.mjs", checksum = "sha256:8700d0ec948acdb
 ```
 
 The launcher then finds `register.mjs` on `PATH` (section 3, step 3), with `REGISTER_IMPL=ts`, Node 26 or newer on `PATH`, and no
-built `impl/ts/dist/register.mjs` in a checkout (a checkout bundle beats `PATH`). The bundle stanza installs and runs under `node` (tested, v0.1.2). Untested: whether
+built `impl/ts/dist/register.mjs` in a checkout (a checkout bundle beats `PATH`). The bundle stanza installs and runs under `node` (tested on v0.1.2 and, in the clean-container run, v0.1.3). Untested: whether
 the install directory reaches `PATH` of the Claude Code process. The launcher finding the file on `PATH` was tested on v0.1.0 (see the comments on #95).
 
 Repository visibility: the repository is public, and no token was needed for the test. Whether `GITHUB_TOKEN` or
 `MISE_GITHUB_TOKEN` is used was not tested. Do not put a token in a committed `mise.toml`.
 
-Untested, in short: the checksum source (`SHA256SUMS`), `PATH` placement and `mise activate`, token use, the launcher and
-`REGISTER_IMPL` handling, and the clean-container run.
+Untested, in short: whether the Claude Code process inherits the `mise activate` `PATH` and `settings.json` `env` (#145 criterion 3) and token use. The explicit checksum, `PATH` placement after `mise activate`, the launcher and `REGISTER_IMPL` handling, and the clean-container run were covered by the v0.1.3 run above (driven by piped JSON-RPC, not a Claude Code process). Whether mise reads `SHA256SUMS` by name remains unestablished (the explicit `checksum` is kept).
 
 ### Install order (interactive evidence, 2026-11-28)
 
@@ -211,7 +210,7 @@ A plugin enabled before the binary exists runs silently with no record until ste
 
 - (Resolved: `publish` and the tag-on-`main` ancestor check ran for v0.1.0 and v0.1.1, `release.yml` success, and both
   releases are published.)
-- Installing from the marketplace on a second clone (R1 acceptance, REQ-75; "private" no longer applies, the repository is public; #32 and the 2026-11-24 ruling in `docs/status.md` say what evidence closes it), and any background-credential failure.
+- (Verified 2026-11-28, #32 close-out, https://github.com/kaybenleroll/decision-register/issues/32#issuecomment-7246883173) Marketplace install on a second clone (R1 acceptance, REQ-75). On skikklaptop (WSL2, Claude Code 2.1.331) a plain `claude plugin update` stayed at 0.1.1 (marketplace pinned to the v0.1.1 ref), so the labelled fallback ran: remove the marketplace, re-add `kaybenleroll/decision-register@v0.1.3`, reinstall. The plugin went 0.1.1 to 0.1.3, was listed, and the marketplace clone was at HEAD 53576fb (tag v0.1.3). Caveats: this is an update by re-add, not a first-time add; the marketplace is now pinned to v0.1.3, so later releases need a re-pin. Still unverified: any background-credential failure.
 - (Verified 2026-11-28, #146) The seeded-failure demonstration on a real CI run. `seeded-failure-demo.yml`, dispatched on `main`
   at 83214fa (PR #148): run https://github.com/kaybenleroll/decision-register/actions/runs/46091772282, all three jobs succeeded
   (`rust-unit`, `ts-unit` and `conformance`), meaning each seeded run exited non-zero and each control run exited zero. Throwaway
