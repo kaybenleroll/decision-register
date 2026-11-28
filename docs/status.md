@@ -706,3 +706,9 @@ Open items for the user:
 - Done [assistant]: `contract/tools.json` gives `hook_health.prompt_seen` a description; `contract/journal.md` states when it is true (only while no interview exists, between a `note_prompt` and the next start or Stop check; false while pending or active, false after resume) and that an `engage` with `skill: null` is the normal row when the pending interview's owner already matched; `contract/CHANGES` records it as wording only. Behaviour unchanged (checked against `impl/rust/src/tools.rs` and `impl/ts/src/tools.ts`); no `tool_schema` bump (description text is not a schema change under the CHANGES rule).
 - Decision [user]: keep the optional `id` parameter on `log_item` as documented; R5 ("never pass `id`") stays a skill rule in kaybenleroll/dotfiles, not a server or contract rule. No schema change.
 - Skill-text findings: none for this repository; any belong in kaybenleroll/dotfiles.
+
+## 2026-11-28 (#145 schema-4 client scenario; branch issue-145-schema4-conformance; Refs #145)
+
+- Done [assistant]: conformance scenario S-77d added (REQ-77, REQ-41), a port of the ad hoc S4-client probe. A `tool_schema` 4 client against the current server: `skill_started(4)` leaves a pending interview and does not block; `status` reports `tool_schema` 5 and `version_mismatch` {plugin 4, server 5}; `begin_interview(4)` is an error naming 4 and 5 and leaves the interview pending; `check_stop` does not block; `end_interview` in plain mode returns the state to `none`. S-77b and S-20d cover the same rule with plugin values 3 and 6. Row added to docs/build-plan.md after S-77c. No server, contract or `tool_schema` change.
+- Verified [assistant]: suite 158/158 on register-rs and on register.mjs (scenario files counted by script: 157 to 158), `--validate` 158 scenarios 0 errors, selftest 49/49, `check_contract.py` OK, stdout-drain 20/20 on Rust.
+- Limit: scripted JSON-RPC, not a real schema-4 Claude Code session.
