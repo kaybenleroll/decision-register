@@ -773,3 +773,7 @@ Open items for the user:
 
 - Done [assistant]: in `docs/evidence/language-experiment.md` section 4, the four I4 and I5 rows now state merged status with PRs (I4 Rust #65, I4 TypeScript #66, I5 Rust #70, I5 TypeScript #69, merge dates checked with `gh pr view`) and "context only, outside the 20% margin test". Added a labelled ESTIMATE note under the table: I4 pair lower bound 114,020, upper about 134.7k; I5 pair lower bound 34,697, upper about 48.8k (build window; 98.4k with the research phase). Per-language costs are not recoverable (shared main-thread turns); I5 TypeScript 4,083 is unrepresentative.
 - The tokens definition in OPEN 3 and section 4 now points to `scripts/session_tokens.py` output instead of a "harness usage report". Dated historical status lines and `docs/requirements.md` are unchanged.
+
+## 2026-11-29 (language early-stop decision memo; branch memo-language-early-stop; Refs #33, Refs #79)
+
+- Done [assistant]: added `docs/evidence/language-early-stop-memo.md`, a proposal for the user on invoking the Q10 early stop for the Rust/TypeScript decision. It decides nothing and changes no rule; `docs/adr/*`, `docs/requirements.md` and `docs/evidence/language-experiment.md` section 9 are unchanged. Adopting it would need the separate approved steps listed in memo section 7 [open, user to decide].
