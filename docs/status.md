@@ -747,3 +747,12 @@ Open items for the user:
 - Case B, MET: `REGISTER_IMPL=ts` and `REGISTER_TS_BUNDLE` from a settings `env` block only, install dir off `PATH`; `status` result 0.1.3 and `tool_schema` 5; serving process `node <isolated register.mjs>` with both variables in its environment; `serverVersion` `register-ts` 0.1.3.
 - Limits: the `env` block was passed with `--settings <file>`, not the user-level or project `settings.json`; `register.mjs` on `PATH` (launcher step 3) is not shown; not a marketplace install.
 - `docs/release-plan.md` section 5: the criterion 3 item moved to verified with those limits.
+
+## 2026-11-29 (#142 second live run: cross-skill claim and switch evidence; branch issue-142-claim-switch-evidence; Refs #142)
+
+- Done [assistant]: appended run 2 to `docs/evidence/live-run-6b-claim-switch.md` (run 1 kept). Single trials, haiku, Claude Code 2.1.332, plugin copy of origin/main 53c0cbc (plugin 0.1.3), `serverVersion` register-rs 0.1.3 in the debug logs and `server_version` 0.1.3 in `status`. Estimated spend USD 0.3570 of the USD 0.75 cap (check 2 0.0911, check 1 0.2659; not metered).
+- AC1 (real `switch` reply), MET: offer seen; `Skill grill-me` with args `from query-walkthrough (ownership handed over)`; no `end_interview` by query-walkthrough; grill-me "Register role: OWNER (grill-me, handover)"; journal `engage` seq 2 `skill` null, `end` seq 42 `normal`; `owner_skill` `query-walkthrough`. The end came from two scripted nudge prompts.
+- AC2 (pending interview claimed by another skill), MET by method B (Esc): `status` before the claim `"owner_skill":"grill-me"`, `"state":"pending"`; `/query-walkthrough` was a separate user prompt; `engage` seq 5 `skill` `query-walkthrough`; derived `owner_skill` `query-walkthrough`. Method A (permission gate) not demonstrated: the runner did not reach the input box (rc=1) because `box_ready` does not recognise the `manual mode on` status line under `--permission-mode default`; no dialog was showing and no model call was made.
+- AC3 MET (single-trial labels, cost, versions; dated entry; saved as `live-run-6b-claim-switch.md` because `live-run-6.md` already holds the hook-visibility run). AC4 MET: no skill-text defect found, nothing filed in kaybenleroll/dotfiles.
+- The runner header warning "plugin or register-rs is not 0.1.3" is a parsing artefact (`register-rs --version` prints nothing); the versions are 0.1.3.
+- `docs/release-plan.md` section 5: the #142 item moved to verified, with the nudge and method A limits.
