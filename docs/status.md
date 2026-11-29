@@ -773,3 +773,13 @@ Open items for the user:
 
 - Done [assistant]: in `docs/evidence/language-experiment.md` section 4, the four I4 and I5 rows now state merged status with PRs (I4 Rust #65, I4 TypeScript #66, I5 Rust #70, I5 TypeScript #69, merge dates checked with `gh pr view`) and "context only, outside the 20% margin test". Added a labelled ESTIMATE note under the table: I4 pair lower bound 114,020, upper about 134.7k; I5 pair lower bound 34,697, upper about 48.8k (build window; 98.4k with the research phase). Per-language costs are not recoverable (shared main-thread turns); I5 TypeScript 4,083 is unrepresentative.
 - The tokens definition in OPEN 3 and section 4 now points to `scripts/session_tokens.py` output instead of a "harness usage report". Dated historical status lines and `docs/requirements.md` are unchanged.
+
+## 2026-11-29 (language early-stop decision memo; branch memo-language-early-stop; Refs #33, Refs #79)
+
+- Done [assistant]: added `docs/evidence/language-early-stop-memo.md`, a proposal for the user on invoking the Q10 early stop for the Rust/TypeScript decision. It decides nothing and changes no rule; `docs/adr/*`, `docs/requirements.md` and `docs/evidence/language-experiment.md` section 9 are unchanged. Adopting it would need the separate approved steps listed in memo section 8 [open, user to decide].
+
+## 2026-11-29 (revision of the language early-stop memo; branch memo-language-early-stop; Refs #33, Refs #79)
+
+- Done [assistant]: rewrote `docs/evidence/language-early-stop-memo.md` after two independent reviews. Corrected the source-size figure (TS 17.4% smaller, not 21%) and the unattributable-token figures (about half holds for #120, not #118); split the proposal into A (end the count) and B (language, not determined by the evidence); added the TypeScript-favouring evidence, Q8, the #94 disagreement, first-submission failures, the #80 caveat and UNVERIFIED marks; dropped the single confidence number. Added `docs/evidence/language-power-simulation/` (script, output, README) so the power numbers reproduce. Still a proposal: nothing retired or amended; no ADR, requirement, EXP or issue text changed.
+
+- Done [assistant, 2026-11-29]: revised the memo after a third review: corrected who tagged the Rust tie-break (confirmed by you as a starting value, not an assistant clause), removed the single confidence figure, corrected the power wording and range, added spike 3, #91 size, large-register and large-payload evidence, made the top box standalone, renamed the jury questions J1 to J3, and trimmed. Still a proposal; nothing retired or amended.
