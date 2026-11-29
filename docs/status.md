@@ -777,3 +777,7 @@ Open items for the user:
 ## 2026-11-29 (language early-stop decision memo; branch memo-language-early-stop; Refs #33, Refs #79)
 
 - Done [assistant]: added `docs/evidence/language-early-stop-memo.md`, a proposal for the user on invoking the Q10 early stop for the Rust/TypeScript decision. It decides nothing and changes no rule; `docs/adr/*`, `docs/requirements.md` and `docs/evidence/language-experiment.md` section 9 are unchanged. Adopting it would need the separate approved steps listed in memo section 7 [open, user to decide].
+
+## 2026-11-29 (revision of the language early-stop memo; branch memo-language-early-stop; Refs #33, Refs #79)
+
+- Done [assistant]: rewrote `docs/evidence/language-early-stop-memo.md` after two independent reviews. Corrected the source-size figure (TS 17.4% smaller, not 21%) and the unattributable-token figures (about half holds for #120, not #118); split the proposal into A (end the count) and B (language, not determined by the evidence); added the TypeScript-favouring evidence, Q8, the #94 disagreement, first-submission failures, the #80 caveat and UNVERIFIED marks; dropped the single confidence number. Added `docs/evidence/language-power-simulation/` (script, output, README) so the power numbers reproduce. Still a proposal: nothing retired or amended; no ADR, requirement, EXP or issue text changed.
