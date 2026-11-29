@@ -756,3 +756,9 @@ Open items for the user:
 - AC3 MET (single-trial labels, cost, versions; dated entry; saved as `live-run-6b-claim-switch.md` because `live-run-6.md` already holds the hook-visibility run). AC4 MET: no skill-text defect found, nothing filed in kaybenleroll/dotfiles.
 - The runner header warning "plugin or register-rs is not 0.1.3" is a parsing artefact (`register-rs --version` prints nothing); the versions are 0.1.3.
 - `docs/release-plan.md` section 5: the #142 item moved to verified, with the nudge and method A limits.
+
+## 2026-11-29 (#80 usage report made reproducible; branch issue-80-session-token-script; Refs #80)
+
+- Done [assistant]: `scripts/session_tokens.py` (stdlib; session id or transcript path; per-file and total input, output, cache-creation, cache-read, headline total; `--json`) and its self-test `scripts/selftest_session_tokens.py` (synthetic fixture: dedupe, cache exclusion, subagents, id lookup), run in CI beside the conformance self-test. Method approved by the user: headline total = `input_tokens` + `output_tokens` over the session transcript and its subagent transcripts, cache tokens reported separately and excluded.
+- `docs/evidence/language-experiment.md` section 9, OPEN 3: records that the usage report is this script's output and that each row names the session id as source.
+- REQ-72's "harness usage report" wording is now operationalised by the script. `docs/requirements.md` is unchanged: any change to the requirements text needs the user's approval [open, user to decide whether wanted].
