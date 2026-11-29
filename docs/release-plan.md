@@ -251,6 +251,7 @@ A plugin enabled before the binary exists runs silently with no record until ste
   session; skikklaptop was updated to the 0.1.3 hooks (`tool_schema` 5) on 2026-11-28.
 - (Verified 2026-11-28, #23 and #141) Interactive hook-error visibility (`docs/evidence/live-run-6.md`, PR #153, single trials):
   server not connected is visible and does not block; binary missing is hidden and does not block. The install order in
-  section 4 follows from it. Still open: #142 live claim and switch runs.
+  section 4 follows from it. Still open: #142 live claim and switch runs (partly run on 2026-11-29: see the next item).
+- (Partly verified 2026-11-29, #142, `docs/evidence/live-run-6b-claim-switch.md`, single trials, Claude Code 2.1.332) The live `query-walkthrough` `switch`: in attempt 1 the offer appeared, the reply `switch` made query-walkthrough call `Skill grill-me` with no `end_interview`, and grill-me stated "Register role: OWNER (grill-me, handover)". The single `end` row was not observed (the run hit its cost cap while the interview was active) and attempts 2 and 3 were not run. Still open: the cross-skill claim of a pending interview; the attempt did not reach it, because the second prompt was folded into the `/grill-me` arguments and `query-walkthrough` never started.
 - The glibc guard and the staged-asset-set assertion on a GitHub runner (the pull request run of `release.yml` exercises both;
   they were run only as local shell until then).
