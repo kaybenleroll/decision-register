@@ -739,3 +739,11 @@ Open items for the user:
 - #142 AC2 (pending interview claimed by another skill), NOT MET: the interview was pending (`status` `state` `pending`, `owner_skill` `grill-me`), but the second prompt reached the model as `/grill-me` with `/query-walkthrough ...` appended to its arguments, so `query-walkthrough` never started. The only `engage` row has `skill` null; owner stayed `grill-me`. This is a runner and Esc interaction, not a register defect.
 - AC3 PARTIAL: results are saved, as `docs/evidence/live-run-6b-claim-switch.md` (`live-run-6.md` already holds the hook-visibility run). AC4 met: no skill-text defect found, so nothing filed in kaybenleroll/dotfiles.
 - Still open: #142 stays open for the cross-skill claim and for one complete switch with its `end` row.
+
+## 2026-11-29 (#145 criterion 3: PATH reach and REGISTER_TS_BUNDLE in a real Claude Code process; Refs #145)
+
+- Done [assistant]: `docs/evidence/live-run-7-path-bundle.md`. Single trials, haiku, Claude Code 2.1.332, plugin copy of origin/main 7021c0e via `--plugin-dir`, isolated mise v0.1.3 install with no token, fresh data roots. Estimated spend USD 0.0646 (A 0.0336, B 0.0310; not metered).
+- Case A, MET: only `register-rs` on `PATH`; `status` result `"server_version":"0.1.3"`, `"tool_schema":5`; serving process `exe` the isolated `.../0.1.3/register-rs`; debug log `serverVersion` `register-rs` 0.1.3.
+- Case B, MET: `REGISTER_IMPL=ts` and `REGISTER_TS_BUNDLE` from a settings `env` block only, install dir off `PATH`; `status` result 0.1.3 and `tool_schema` 5; serving process `node <isolated register.mjs>` with both variables in its environment; `serverVersion` `register-ts` 0.1.3.
+- Limits: the `env` block was passed with `--settings <file>`, not the user-level or project `settings.json`; `register.mjs` on `PATH` (launcher step 3) is not shown; not a marketplace install.
+- `docs/release-plan.md` section 5: the criterion 3 item moved to verified with those limits.
