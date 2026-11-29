@@ -164,6 +164,7 @@ jobs:
           python3 -I contract/check_lifecycle_events.py
           python3 -I conformance/run.py --validate
           python3 -I conformance/selftest.py
+          python3 -I scripts/selftest_session_tokens.py
 
       - name: Launcher and plugin checks (both builds reached through the launcher)
         env:
