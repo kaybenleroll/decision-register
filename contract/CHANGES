@@ -19,6 +19,12 @@ without a valid precedence number.
 
 Log (newest first)
 
+(no bump, 2026-12-04, issue #173, user decision U4)  runtime.md "`_meta` and hook-style calls": late
+binding stated. An interview left unbound by a start or resume with no session id to bind is bound by
+the first later hook call that is not a no-op (REQ-26). The Rust build already behaved so; the
+TypeScript build is fixed to match. No tool, parameter, result shape, matched error text or journal
+shape changes, so tool_schema stays 5 and journal_schema stays 2.
+
 wording only, no tool_schema bump  (2026-11-28, issue #140)  tools.json: status.hook_health.prompt_seen
 gains a description (true only while no interview exists, between a note_prompt and the next start or
 Stop check; false while an interview is pending or active). journal.md: the same statement in the replay
