@@ -475,16 +475,16 @@ export class App {
   /**
    * REQ-26: a hook call whose session id differs from the bound one ends the interview
    * (normal, abandoned if items are open, "ended after completion", or stood down if
-   * pending); the caller then behaves as with no interview.
+   * pending); the caller then behaves as with no interview. An interview with no bound
+   * session is bound to this call's id instead, and that is not a session change.
    */
   private sessionChange(sessionId: string): void {
-    if (
-      this.state === "none" ||
-      this.boundSession === null ||
-      sessionId === this.boundSession
-    ) {
+    if (this.state === "none") return;
+    if (this.boundSession === null) {
+      this.boundSession = sessionId;
       return;
     }
+    if (sessionId === this.boundSession) return;
     if (this.state === "pending") {
       this.finish(
         "stood_down",

@@ -1,0 +1,328 @@
+{
+ "id": "S-26h",
+ "title": "resume before any hook call: the first later hook call (note_prompt, check_stop or skill_started) binds the session, and a later different id ends the interview",
+ "req": [
+  "REQ-26"
+ ],
+ "env": {
+  "CLAUDE_CODE_SESSION_ID": "env-26h"
+ },
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-0-old",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 5,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "op": "restart"
+  },
+  {
+   "call": "resume",
+   "args": {}
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-0-agent",
+    "prompt": "<agent-message from=\"x\">\n[Subagent hand-back]"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-0-a",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-0-a",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-0-b",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load",
+   "where": "archive"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "last": {
+    "kind": "end",
+    "end_kind": "abandoned",
+    "mode": "register"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-1-old",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 5,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "op": "restart"
+  },
+  {
+   "call": "resume",
+   "args": {}
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-1-agent",
+    "prompt": "<agent-message from=\"x\">\n[Subagent hand-back]"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-26h-1-a",
+    "last_assistant_message": "which one for q1?"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-1-a",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-1-b",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load",
+   "where": "archive"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "last": {
+    "kind": "end",
+    "end_kind": "abandoned",
+    "mode": "register"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-2-old",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 5,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "op": "restart"
+  },
+  {
+   "call": "resume",
+   "args": {}
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-2-agent",
+    "prompt": "<agent-message from=\"x\">\n[Subagent hand-back]"
+   }
+  },
+  {
+   "call": "skill_started",
+   "args": {
+    "tool_schema": 5,
+    "session_id": "sess-26h-2-a",
+    "skill": "unlisted-skill"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-2-a",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-26h-2-b",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load",
+   "where": "archive"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "last": {
+    "kind": "end",
+    "end_kind": "abandoned",
+    "mode": "register"
+   }
+  }
+ ]
+}
