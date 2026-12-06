@@ -1,6 +1,6 @@
 # Live run 5, 2026-11-25 (owner_skill against the 0.1.3 server, issue #122)
 
-Fourth live pass. Every result is a single trial, one session per path, haiku (`Haiku5.5`) throughout. Raw `claude -p` streams, the interactive transcript, the five interview journals, the decision logs and the pane captures are in `.scratch/live-run-5/` (private, gitignored, not committed); this file quotes only what the checks need.
+Fourth live pass. Every result is a single trial, one session per path, haiku (`Haiku5.5`) throughout. Raw `claude -p` streams, the interactive transcript, the five interview journals, the decision logs and the pane captures were kept locally only (about 1.6 MB, private, gitignored, not committed); this file quotes only what the checks need.
 
 - Claude Code 2.1.332. Plugin via `--plugin-dir` from the `issue-121-bump-0.1.3` worktree (plugin 0.1.3, `register-rs` 0.1.3 release build on `PATH`; `REGISTER_IMPL` unset, so the Rust build was driven, the TypeScript build was not). Run directory `~/workspace/register-live-run`, outside the plugin. Installed skills `~/.claude/skills/grill-me` and `query-walkthrough` after dotfiles PR #670 (read, not edited).
 - Plugin conflict check: the init event lists exactly one `decision-register` plugin (`decision-register@inline`, version 0.1.3) and one register MCP server (`plugin:decision-register:register`, connected). The installed 0.1.1 marketplace copy is enabled in `settings.json` but did not load alongside it, so no conflict arose.

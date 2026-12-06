@@ -1,6 +1,6 @@
 # Live run 3, 2026-11-19 (checklist `live-run-2-checklist.md`, issue #78)
 
-Second live pass over the plugin, driven by an agent through `tmux` rather than typed by the user. Every result below is a single trial. Raw pane captures, journals and `claude -p` output are in `.scratch/live-run-3/` (private, gitignored, not committed); this file quotes only what the checks need.
+Second live pass over the plugin, driven by an agent through `tmux` rather than typed by the user. Every result below is a single trial. Raw pane captures, journals and `claude -p` output were kept locally only (private, gitignored, not committed, raw output not kept); this file quotes only what the checks need.
 
 - Claude Code 2.1.328, model `claude-haiku-5-5` (`--model haiku`), `--permission-mode default` (the pane footer read "manual mode on"), plugin via `--plugin-dir $HOME/workspace/decision-register/plugin`, run directory `$HOME/workspace/register-live-run` (outside the plugin). The run used the `grill-me` personal skill as installed.
 - Builds: `npm run build` in `impl/ts` (rebuilt, 136.5 kB bundle) and `cargo build --release` in `impl/rust` (already up to date, `regspike-rs` dated 11:48) before any session.

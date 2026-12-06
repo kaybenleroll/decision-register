@@ -1,6 +1,6 @@
 # Live run 6, 2026-11-28 (interactive hook error visibility; issues #23 and #141, criterion 1)
 
-Interactive half of V1. The `claude -p` half was recorded on 2026-11-25 in `docs/evidence/v1-v5-verification.md`. Every result below is a single trial (single-trial label): one interactive session per case, haiku, one prompt each. Raw panes and debug logs are in `.scratch/u2run-20261128T232555Z/` (case 1) and `.scratch/u2run-20261128T233824Z/` (case 2), private and gitignored, not committed.
+Interactive half of V1. The `claude -p` half was recorded on 2026-11-25 in `docs/evidence/v1-v5-verification.md`. Every result below is a single trial (single-trial label): one interactive session per case, haiku, one prompt each. Raw panes and debug logs were kept locally only (private and gitignored, not committed, raw output not kept).
 
 - Claude Code 2.1.332. Plugin: a copy of origin/main 02b39d7 (plugin 0.1.3) loaded with `--plugin-dir`.
 - Command: `claude --model haiku --plugin-dir <plugin copy> --setting-sources project --debug hooks,mcp --debug-file <log>`, in a `tmux` session on a private socket (`-L u2run`), run from a directory outside the plugin. Prompt: "Reply with the single word: ok".
