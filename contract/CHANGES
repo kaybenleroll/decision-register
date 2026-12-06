@@ -19,6 +19,14 @@ without a valid precedence number.
 
 Log (newest first)
 
+(no bump, 2026-12-06, issue #174, user decision)  note_prompt ignores harness-injected background task
+notifications. A prompt whose text begins, at character 0 with no trimming, with `<task-notification`
+followed by `>` or a whitespace character is a complete no-op returning {}, as an agent-message prompt
+already was (REQ-41): no prompt count, prompt_seen, budget or user-prompt-since refresh, hook_health
+count, last_seen_session_id update, block-count reset or journal event. Behaviour change in both builds;
+no tool, parameter, result shape, matched error text or journal shape changes, so tool_schema stays 5
+and journal_schema stays 2.
+
 (no bump, 2026-12-04, issue #173, user decision U4)  runtime.md "`_meta` and hook-style calls": late
 binding stated. An interview left unbound by a start or resume with no session id to bind is bound by
 the first later hook call that is not a no-op (REQ-26). The Rust build already behaved so; the

@@ -70,6 +70,18 @@ const JOURNAL_SCHEMA: u64 = 2;
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Harness-injected subagent hand-back prompts start with exactly this (REQ-41).
 const AGENT_MESSAGE_PREFIX: &str = "<agent-message ";
+/// Harness-injected background task notifications start, at character 0, with
+/// `<task-notification` and then `>` or a whitespace character (REQ-41).
+const TASK_NOTIFICATION_PREFIX: &str = "<task-notification";
+
+/// True for a prompt the harness injected, which is not a user prompt (REQ-41).
+fn is_harness_injected(prompt: &str) -> bool {
+    prompt.starts_with(AGENT_MESSAGE_PREFIX)
+        || prompt
+            .strip_prefix(TASK_NOTIFICATION_PREFIX)
+            .and_then(|rest| rest.chars().next())
+            .is_some_and(|c| c == '>' || c.is_whitespace())
+}
 
 type Args = Map<String, Value>;
 
@@ -1043,7 +1055,7 @@ impl App {
         check_known(args, &["session_id", "prompt"])?;
         let session = text_arg(args, "session_id")?;
         let prompt = required("prompt", str_arg(args, "prompt")?)?;
-        if !prompt.starts_with(AGENT_MESSAGE_PREFIX) {
+        if !is_harness_injected(prompt) {
             self.session_guard(&session);
             self.last_seen_session = Some(session.clone());
             self.prompt_since_stop = true;
@@ -1466,6 +1478,50 @@ pub(crate) mod tests {
         let model = app.call("note_prompt", &p("x"), true).unwrap();
         assert!(model.is_error);
         assert!(call(&mut app, "note_prompt", json!({"prompt": "x"})).is_err());
+    }
+
+    #[test]
+    fn note_prompt_task_notification_is_a_no_op() {
+        let mut app = started();
+        q(&mut app, "q1");
+        let np = |app: &mut App, s: &str| {
+            call(app, "note_prompt", json!({"session_id": "s1", "prompt": s})).unwrap()
+        };
+        let stop = |app: &mut App| {
+            let args = json!({"session_id": "s1", "last_assistant_message": "all done"});
+            call(app, "check_stop", args).unwrap()
+        };
+        let count = |app: &mut App| {
+            call(app, "status", json!({})).unwrap()["hook_health"]["note_prompt"]
+                .as_u64()
+                .unwrap()
+        };
+        let before = count(&mut app);
+        // two blocks use the per-prompt cap; a notification must not reset it
+        np(&mut app, "go on");
+        assert_eq!(stop(&mut app)["decision"], "block");
+        assert_eq!(stop(&mut app)["decision"], "block");
+        for n in [
+            "<task-notification>\n<task-id>b1</task-id>",
+            "<task-notification id=\"x\">\n<task-id>b1</task-id>",
+            "<task-notification\n",
+            "<task-notification>",
+        ] {
+            assert_eq!(np(&mut app, n), json!({}));
+            assert_eq!(stop(&mut app), json!({}), "cap reset by {n:?}");
+        }
+        assert_eq!(count(&mut app), before + 1);
+        // shapes that still count as user prompts
+        for n in [
+            "<task-notificationX",
+            " <task-notification>",
+            "\n<task-notification>",
+            "I read <task-notification> and agree",
+        ] {
+            np(&mut app, n);
+            assert_eq!(stop(&mut app)["decision"], "block", "typed {n:?}");
+        }
+        assert_eq!(count(&mut app), before + 5);
     }
 
     fn hook_call(app: &mut App, name: &str, args: Value, model: bool) -> ToolResult {

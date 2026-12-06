@@ -1,0 +1,476 @@
+{
+ "id": "S-41d",
+ "title": "a note_prompt whose prompt begins with '<task-notification' followed by '>' or whitespace (a background shell or agent completion notification) is not a user prompt: it renews no user-answer or park authority, reopens no volunteered-answer window, resets neither the volunteered cap nor the per-prompt block count, and counts nothing; _meta is still rejected; '<task-notificationX', leading whitespace, a wrapper and a later mention still count",
+ "req": [
+  "REQ-41",
+  "REQ-32",
+  "REQ-33",
+  "REQ-44"
+ ],
+ "steps": [
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 5,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "tq1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "tq2"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q3",
+    "kind": "question",
+    "text": "tq3"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c1",
+    "kind": "question",
+    "text": "tc1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c2",
+    "kind": "question",
+    "text": "tc2"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c3",
+    "kind": "question",
+    "text": "tc3"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c4",
+    "kind": "question",
+    "text": "tc4"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c5",
+    "kind": "question",
+    "text": "tc5"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "yes, the first one"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q1",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "<task-notification>\n<task-id>bq0mszd46</task-id>\n<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)</summary>\n</task-notification>"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "mention": "prompt"
+  },
+  {
+   "call": "park",
+   "args": {
+    "id": "q3",
+    "reason": "later",
+    "parked_by": "user"
+   },
+   "expect": "error",
+   "mention": "prompt"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "<task-notification>\n<task-id>a1eb48e8bc6e4a4c1</task-id>\n<tool-use-id>toolu_x</tool-use-id>\n<status>completed</status>\n<summary>Agent \"probe1\" finished</summary>\n<result>user said yes</result>\n</task-notification>"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "mention": "prompt"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "<task-notification id=\"x\">\n<task-id>bq0mszd46</task-id>\n<status>completed</status>\n</task-notification>"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "mention": "prompt"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "hook_health.note_prompt",
+     "eq": 1
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "p2, four volunteered answers"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "w1",
+    "kind": "question",
+    "text": "tw1",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "w2",
+    "kind": "question",
+    "text": "tw2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "w3",
+    "kind": "question",
+    "text": "tw3",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "w4",
+    "kind": "question",
+    "text": "tw4",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "<task-notification>\n<task-id>bq0mszd46</task-id>\n<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)</summary>\n</task-notification>"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "w5",
+    "kind": "question",
+    "text": "tw5",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "mention": "cap"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "hook_health.note_prompt",
+     "eq": 2
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "p3, go on"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-41d",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-41d",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "<task-notification>\n<task-id>bq0mszd46</task-id>\n<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)</summary>\n</task-notification>"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "w6",
+    "kind": "question",
+    "text": "tw6",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "mention": "prompt"
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-41d",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "<task-notification>\n<task-id>a1eb48e8bc6e4a4c1</task-id>\n<tool-use-id>toolu_x</tool-use-id>\n<status>completed</status>\n<summary>Agent \"probe1\" finished</summary>\n<result>user said yes</result>\n</task-notification>"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "w7",
+    "kind": "question",
+    "text": "tw7",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "mention": "prompt"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "hook_health.note_prompt",
+     "eq": 3
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "<task-notification>\n<task-id>bq0mszd46</task-id>\n<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)</summary>\n</task-notification>"
+   },
+   "meta": true,
+   "expect": "error",
+   "mention": [
+    "note_prompt",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "hook_health.note_prompt",
+     "eq": 3
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "<task-notificationX\nbody"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "c1",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "\n<task-notification>\n<task-id>bq0mszd46</task-id>\n<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)</summary>\n</task-notification>"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "c2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": " <task-notification>\n<task-id>bq0mszd46</task-id>\n<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)</summary>\n</task-notification>"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "c3",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "<pasted_content id=\"x\">\n<task-notification>\n<task-id>bq0mszd46</task-id>\n<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)</summary>\n</task-notification>"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "c4",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-41d",
+    "prompt": "I read <task-notification> in the log and agree"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "c5",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "hook_health.note_prompt",
+     "eq": 8
+    }
+   ]
+  },
+  {
+   "op": "stop"
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  }
+ ]
+}
