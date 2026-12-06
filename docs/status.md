@@ -816,3 +816,21 @@ Open items for the user:
 - Not claimed: that this stops a notification binding a session. A notification's own session id equals the typed prompts' in every live observation, and the `check_stop` that ends a notification's turn still binds that turn's id (unchanged). S-26j checks only that `note_prompt` on a notification does not bind, for consistency with agent-message handling.
 - Unchecked injected prompt kinds: scheduled wake-ups, messages from other sessions, foreground subagent returns, and queued typed input delivered in the same prompt as a notification (with the notification first it would make the real answer a no-op, failing closed).
 - Recheck the `<task-notification` prefix on each new Claude Code version; a format change not covered by the rule (another tag name, leading whitespace) would silently restore the bypass and nothing detects it.
+
+## 2026-12-06 (v0.2.0 release scope settled; Refs #33, Refs #169)
+
+The user's approvals below are recorded in this session of 2026-12-06. Decisions D1 to D6 are user decisions; D7 to D11 are assistant recommendations adopted because the user delegated them, except that D8 (REQ-53 and the REQ-75 repoint) was approved by the user explicitly ("Go with your recommendations for both").
+
+- D1 [user]: the #167 trial is shortened to one live session on tool_schema 5, run on wsl-skikk. It covers claim/switch, plus a large payload only where testable (a large `resolve` answer is not testable; unit 2 defines the large-payload check from #167's notes). A go/no-go entry follows in this file. This replaces "about two weeks or until the next release".
+- D2 [user]: #175 is ruled for resume. The TypeScript behaviour (resume does not reset the user-answer allowance) is intended; REQ-32 is untouched. Rust keeps its divergence until retirement. The pinning scenario lands in unit 3, once Rust is out of CI, because the required Rust conformance check would reject it earlier. Restore after a suspend (#172 questions 3 and 4) is decided in unit 4 and may revise this scenario.
+- D3 [user]: one release, v0.2.0, TypeScript-only, containing the bugfixes, Rust retirement and pause/suspend/restore.
+- D4 [user]: unit order: (1) bugfixes, (2) live session and go/no-go, (3) Rust retirement (#168, #33), (4) pause/suspend/restore (#171, #172), built on TypeScript only.
+- D5 [user]: a GitHub milestone v0.2.0 holds all release work, #33 included. M5 is closed with its exit (ADR 0003 retirement procedure executed) transferred to #33 in unit 3; the exit is not recorded as met. The five-change precondition is waived by the 2026-11-30 early-stop decision.
+- D6 [user]: the version is v0.2.0.
+- D7 [delegated]: #79 and #81 are closed as superseded by the 2026-11-30 early-stop decision. #80 stays open and unmilestoned.
+- D8 [user, approved 2026-12-06]: the REQ-53 `[user]` retag is approved (#141 criterion 4; Claude Code 2.1.332), and the REQ-75 evidence tag now points to #179 (the v0.2.0 release issue) instead of closed #32. The second-clone install test happens at the release cut. These are the only requirement edits.
+- D9 [delegated]: no REQ-72 wording change now; any change is reviewed in unit 3.
+- D10 [delegated]: the TypeScript `reason: "session change"` behaviour (Rust writes null; no requirement governs it; TypeScript behaviour is from reading, not probed) is kept as a known divergence, tracked in #178. Unit 3 probes TypeScript first, then adds the scenario and a proposed `contract/journal.md` note, which needs user confirmation.
+- D11 [delegated]: the REQ-26 and REQ-38 amendments and #172's open questions 1 to 8 are deferred to unit 4's own grill.
+- Known Rust divergences until retirement: #175 (user-answer allowance after resume) and the session-change `reason` (#178).
+- `docs/build-plan.md`: the M5 row and the E1 goal now note the waived precondition and the transfer of M5's exit to v0.2.0 (unit 3, #33).
