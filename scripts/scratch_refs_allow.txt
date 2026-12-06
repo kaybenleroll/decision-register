@@ -1,0 +1,21 @@
+# One record per line: path<TAB>literal text; a line in that file containing the text is suppressed.
+# Verbatim records and decision text that must not be edited. Maximum 55 entries (see check_scratch_refs.py).
+docs/adr/0001-structured-decision-register.md	view, into the project's .scratch/. grill-me step 8 replays 
+docs/adr/0001-structured-decision-register.md	keyed, under the project .scratch/); an explicit interview b
+docs/adr/0001-structured-decision-register.md	- A decision log in .scratch/ duplicates part of the tr
+docs/build-plan.md	| S-62a log location: `.scratch/` if present else `decisio
+docs/evidence/live-run-4.md	nd command beginning `cd .scratch/live-run-4 && rm -rf plugi
+docs/evidence/live-run-7-path-bundle.md	n (verbatim; `<run>` is `.scratch/u4run-20261129T000429Z`):
+docs/evidence/spike1/RESULTS.md	Plugin: .scratch/spike1/plug (loaded with `
+docs/evidence/spike2/SPEC.md	parable. Work only under .scratch/spike2/<candidate>/. Do no
+docs/evidence/spike2/SPEC.md	 Extract the artefact to .scratch/spike2/<candidate>/out/. I
+docs/evidence/spike2/SPEC.md	y the template plugin in .scratch/spike1/plug (read its layo
+docs/evidence/spike2/SPEC.md	Write .scratch/spike2/<candidate>/RESULTS
+docs/evidence/spike2/python/RESULTS.json	Corrected run 3 with cwd=.scratch/spike2/python/cwd and --pl
+docs/evidence/spike2/python/RESULTS.md	Corrected run 3 with cwd=.scratch/spike2/python/cwd and --pl
+docs/evidence/spike3/CHANGES.md	 the server described in .scratch/spike2/SPEC.md. Work on a 
+docs/evidence/spike3/ts-node/LOG.tsv	.scratch/spike3/ts-node:/work
+docs/evidence/spikes.md	committed (they stay in `.scratch/`).
+docs/plan.md	rview into the project's .scratch/; grill-me step 8 replay r
+docs/requirements-inputs.md	rview into the project's .scratch/; grill-me step 8 replay r
+docs/requirements.md	t goes in the project's `.scratch/` if that directory exists

@@ -1,6 +1,6 @@
 # Live run 4, 2026-11-19 (closing the gaps left by live run 3, issue #78)
 
-Third live pass, agent-driven through `tmux` on a private socket (`-L regrun2`, no existing session touched). Every result is a single trial. Raw pane captures, debug logs (`--debug-file`), throwaway settings, a throwaway plugin copy and probe scripts are in `.scratch/live-run-4/` (private, gitignored, not committed); this file quotes only what the checks need. Documentation pages quoted below were fetched on 2026-11-19 from `code.claude.com/docs/en/` (`hooks`, `mcp`, `cli-reference`, `env-vars`).
+Third live pass, agent-driven through `tmux` on a private socket (`-L regrun2`, no existing session touched). Every result is a single trial. Raw pane captures, debug logs (`--debug-file`), throwaway settings, a throwaway plugin copy and probe scripts were kept locally only (private, gitignored, not committed, raw output not kept); this file quotes only what the checks need. Documentation pages quoted below were fetched on 2026-11-19 from `code.claude.com/docs/en/` (`hooks`, `mcp`, `cli-reference`, `env-vars`).
 
 - Claude Code 2.1.328. Plugin via `--plugin-dir`, default permission mode (pane footer "manual mode on"), run directory `$HOME/workspace/register-live-run` (outside the plugin) except the V7 session, which ran in a scratch directory with no plugin.
 - Models: haiku for the V6 and V7 sessions, sonnet (`claude-sonnet-5-5`) for the V4 leg and checks 11 and 13.
@@ -36,7 +36,7 @@ Third live pass, agent-driven through `tmux` on a private socket (`-L regrun2`, 
 
 ### What happened
 
-Setup: a throwaway copy of `plugin/` (`.scratch/live-run-4/plugin-v6`) whose `hooks/hooks.json` gained one `SessionEnd` group: a command probe that logs a timestamp and a count of `node ... regspike.mjs` processes, and an `mcp_tool` hook `server: plugin:decision-register:register`, `tool: end_interview`, `input: {mode: "plain"}`. A typed `/grill-me` starts a hook-started pending interview, so `{mode: "plain"}` is the valid input. `plugin/hooks/hooks.json` on this branch is unchanged.
+Setup: a throwaway copy of `plugin/` (not kept) whose `hooks/hooks.json` gained one `SessionEnd` group: a command probe that logs a timestamp and a count of `node ... regspike.mjs` processes, and an `mcp_tool` hook `server: plugin:decision-register:register`, `tool: end_interview`, `input: {mode: "plain"}`. A typed `/grill-me` starts a hook-started pending interview, so `{mode: "plain"}` is the valid input. `plugin/hooks/hooks.json` on this branch is unchanged.
 
 - `claude -p` (haiku): the `SessionEnd` command hook ran; the `mcp_tool` hook failed with `[ERROR] Hooks: mcp_tool hook error: MCP server "plugin:decision-register:register" is not connected`. The journal `iv-20261119T153336Z-20b7eba9` has no `end` row.
 - Interactive, reason `clear` (`/clear` with a pending interview `iv-20261119T153426Z-d5780d0d`): debug log `Hooks: mcp_tool calling plugin:decision-register:register/end_interview with 1 arg(s)`, no error, probe count 1 (server alive). The journal's last row is `{"kind":"end","end_kind":"stood_down","mode":"plain","reason":"end_interview mode plain"}` and the journal moved to `archive/`. So the hook works from `hooks.json` when the server is up.

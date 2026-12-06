@@ -9,7 +9,7 @@ One-off check, run 2026-11-18. Not a permanent harness (a permanent one belongs 
 
 ## Method
 
-The session driver is the suite's own `Server` class from `conformance/run.py` (same environment, `_meta` and process handling as the scenarios). A throwaway script (kept in the worktree `.scratch/`, not committed) sent the same 21 calls to each build, each on a fresh data, project and working directory under the same path, so the project key is identical:
+The session driver is the suite's own `Server` class from `conformance/run.py` (same environment, `_meta` and process handling as the scenarios). A throwaway script (kept in the worktree's gitignored scratch area, not committed) sent the same 21 calls to each build, each on a fresh data, project and working directory under the same path, so the project key is identical:
 
 1. `note_prompt`, `begin_interview` (grill-me, register), `log_item` q1, q2 (depends on q1), d1.
 2. `note_prompt`; a volunteered `log_item` v1 with `source: user`; `resolve` q1 (model); `park` q2; `status`.

@@ -1,6 +1,6 @@
 # V1 and V5 verification, 2026-11-25 (issues #23 and #27; Refs #128)
 
-Every result is a single trial (one `claude -p` call per case). Claude Code 2.1.332, model haiku, subscription login (no API key), run directory `~/workspace/register-live-run`, plugin 0.1.3 via `--plugin-dir` from the `issue-121-bump-0.1.3` worktree, `register-rs` 0.1.3 release build on `PATH` unless stated. Costs are the `total_cost_usd` reported by each call. Raw streams, stderr, scripts and the Stop-hook stdin log are in `.scratch/v1-v5/` (private, gitignored, not committed). Neither issue carries a comment; the criteria below come from the issue bodies and `docs/build-plan.md` section 7.
+Every result is a single trial (one `claude -p` call per case). Claude Code 2.1.332, model haiku, subscription login (no API key), run directory `~/workspace/register-live-run`, plugin 0.1.3 via `--plugin-dir` from the `issue-121-bump-0.1.3` worktree, `register-rs` 0.1.3 release build on `PATH` unless stated. Costs are the `total_cost_usd` reported by each call. Raw streams, stderr, scripts and the Stop-hook stdin log were kept locally only (private, gitignored, not committed, raw output not kept). Neither issue carries a comment; the criteria below come from the issue bodies and `docs/build-plan.md` section 7.
 
 ## V1 (#23): hook error visibility. Result: PASS for the `claude -p` half, interactive half NOT RUN
 
@@ -57,4 +57,4 @@ Both runs ended after turn 1 with `result` subtype `error_max_budget_usd`, `stop
 
 Findings: Sonnet on this login costs about USD 0.08 to 0.09 for one turn with this plugin and the user's hooks and settings loaded, so a run that reaches a final turn needs about USD 0.16 or more, above the stated per-call cap (0.05) and, with two attempts spent, above the remaining total (0.25 less 0.165). The empty `last_assistant_message` form was not observed; S-43c is not updated and the haiku-era conclusion stands (a deterministic harness is the only route). Whether Sonnet writes closing text was not tested. Options if the user wants a retry: raise the per-call cap to about 0.25 with a total of about 0.5, or run with a slimmer context (`--bare` style, no user hooks) if the login allows.
 
-Spend, Sonnet retry: USD 0.1649 (0.0861 plus 0.0788). Raw streams in `.scratch/v5b/` (private, not committed).
+Spend, Sonnet retry: USD 0.1649 (0.0861 plus 0.0788). Raw streams were kept locally only (private, not committed, raw output not kept).

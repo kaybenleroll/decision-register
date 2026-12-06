@@ -165,6 +165,8 @@ jobs:
           python3 -I conformance/run.py --validate
           python3 -I conformance/selftest.py
           python3 -I scripts/selftest_session_tokens.py
+          python3 -I scripts/selftest_scratch_refs.py
+          python3 -I scripts/check_scratch_refs.py
 
       - name: Launcher and plugin checks (both builds reached through the launcher)
         env:

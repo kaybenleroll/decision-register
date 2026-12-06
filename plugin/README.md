@@ -111,7 +111,7 @@ An interview that did not end cleanly leaves an unfinished journal (REQ-52). Res
   `$TMPDIR/decision-register-data` (`/tmp/decision-register-data` when `TMPDIR` is unset). Journals are
   `<data root>/<project key>/<interview_id>.jsonl` (project key: first 16 hex digits of the SHA-256 of the
   project path); a live server also holds `<interview_id>.pid`; ended interviews move to `archive/`. Files
-  older than 30 days are pruned at server start. Decision logs go to `<project>/.scratch/` if it exists,
+  older than 30 days are pruned at server start. Decision logs go to `<project>/.scratch/` if it exists, <!-- scratch-ok: decision log location -->
   else `<project>/decision-logs/` (REQ-62).
 - Clear by hand: stop Claude Code, then delete the `.jsonl` (and any `.pid`) for the interview, or the
   whole `<data root>/<project key>` folder to clear every interview of that project.

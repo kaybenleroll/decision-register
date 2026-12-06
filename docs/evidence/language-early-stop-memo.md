@@ -16,7 +16,7 @@ Nothing is retired, amended or adopted by this memo; merging it is not adopting 
 - I1 to I5: the five build slices before the experiment proper. PARTIAL: token figures from subagents only, main-thread tokens excluded, so lower bounds.
 - M2: milestone "full suite green in both builds", 2026-11-19 per issue #79 ("verified met on main at b03446d"). M5: the experiment close-out milestone (`docs/build-plan.md:37`).
 - Not edited: `docs/adr/*`, `docs/requirements.md`, EXP, any issue.
-- The research reports behind this memo (`.scratch/research-lang-*.md`) are uncommitted; where possible this memo cites repo files. Figures I could not re-check are marked UNVERIFIED.
+- The research reports behind this memo (raw notes were not kept) are uncommitted; where possible this memo cites repo files. Figures I could not re-check are marked UNVERIFIED.
 
 ## 2. The decision this feeds and the margin rule as written
 
@@ -65,7 +65,7 @@ Nothing is retired, amended or adopted by this memo; merging it is not adopting 
 | Post-M2 churn (added lines, commits) | 1,079; 13 | 745; 14 | Slight TS on volume | Medium; "since cb8b3ce" is a research agent's proxy for M2 (same day as b03446d); 10 commits touched both |
 | Build tokens (I1, I4, I5, lower bounds) | 161k, 53k, 31k | 92k, 61k, 4k | None | Very low: order effect, lockstep, I5 TS needed no change |
 | Spike 3 tokens (3 changes, ADR:29) | 54.9k | 38.7k | TS | Very low: n=1 per language, recalled from task notifications, not in the evidence files; ADR:42 cites its "30% gap" as a single trial |
-| #91 fix size (`.scratch/research-lang-C1.md:78`, from ADR) | +301 lines, +38 KB | +153 lines, +1.5 KB | TS | Low; one change, not repeated |
+| #91 fix size (research note, raw notes not kept, line 78; from ADR) | +301 lines, +38 KB | +153 lines, +1.5 KB | TS | Low; one change, not repeated |
 | 50,000-item register (research-lang-C1.md:19) | status 263 ms, replay 11.1 s | status 72 ms, replay 8.1 s | TS | Medium; not reachable by real interviews |
 | 16 MiB prompt RSS (research-lang-C1.md:16) | 6.9 MiB | 149.7 MiB | Rust | Medium; off-profile load |
 
