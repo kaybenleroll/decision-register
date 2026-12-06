@@ -34,7 +34,7 @@ Tags: [user-decision] marks a step that cannot start until the user decides.
 | M2 Lifecycle and durability | I3R, I3T, I4T, I4R, I5R, I5T | Full suite green in both (green means every non-pending scenario passes; the launcher scenarios S-73a and S-73b pass now that `plugin/bin/register-launch` exists); REQ-90 measured |
 | M3 Plugin and verification | P1, P5 (dotfiles side), V1 to V10 (can run once P1 exists, in parallel with M1/M2; V7 is an upgrade, not a dependency) | Plugin loads from a local clone; open items of requirements section 12 each have a recorded outcome |
 | M4 Smoke and release | P2, P3, P4, R1 | Smoke suite under USD 0.25; GitHub release by tag with both implementations; GitHub marketplace install tested |
-| M5 Experiment close-out | E1 (after the first five change requests made after M2, and after R1; [user-decision]) | ADR 0003 retirement procedure executed |
+| M5 Experiment close-out | E1 (after the first five change requests made after M2, and after R1; [user-decision]) | ADR 0003 retirement procedure executed (five-change precondition waived by the 2026-11-30 early-stop decision; exit transferred to milestone v0.2.0, unit 3, #33) |
 
 Dotfiles issues (section 8) are a separate track, filed on the user's instruction (D1 to D5 filed 2026-11-16).
 
@@ -311,6 +311,7 @@ V3, V5, V8 and V10 are needed before I3 merges (V8 also before I2); V9 before P4
 
 ### E1 Experiment close-out
 - Goal: after the first five change requests made after M2 (full suite green in both) have been applied to both languages, and after the release milestone R1, run the ADR 0003 retirement procedure: assess defects after merge and release friction, then tag, archive, remove from CI, release and launcher.
+- Note (2026-12-06): the five-change precondition is waived by the 2026-11-30 early-stop decision; M5's exit is transferred to milestone v0.2.0 (unit 3, #33).
 - REQ: REQ-70, REQ-72. Acceptance: ADR 0003 records the user's decision and date; loser removed from `.github/` and the release assets; suite stays. Depends on: R1, five change rows (both languages filled) in `docs/evidence/language-experiment.md`. Drop rule: none; the user may extend the experiment.
 
 ## 8. Dotfiles issue drafts (filed 2026-11-16; target repository `kaybenleroll/dotfiles`)
