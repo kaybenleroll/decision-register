@@ -2081,7 +2081,7 @@
    "mutating": false,
    "rejects_meta": true,
    "engages_pending": false,
-   "description": "UserPromptSubmit hook: counts a user prompt and records last_seen_session_id, even when no interview is active (REQ-13, REQ-27). A harness-injected agent-message prompt (the prompt text begins, at character 0 with no trimming, with the exact characters `<agent-message `, as in the V10 subagent hand-back `<agent-message from=\"<agent id>\">`) is not a user prompt: after the `_meta` check the call is a complete no-op returning {} (no prompt count, no prompt_seen, no budget or answer-rule refresh, no hook-health count, no last_seen_session_id update, no journal event) (REQ-41). Rejects any call carrying _meta claudecode/toolUseId. Returns empty text or exactly {} (REQ-41).",
+   "description": "UserPromptSubmit hook: counts a user prompt and records last_seen_session_id, even when no interview is active (REQ-13, REQ-27). A harness-injected agent-message prompt (the prompt text begins, at character 0 with no trimming, with the exact characters `<agent-message `, as in the V10 subagent hand-back `<agent-message from=\"<agent id>\">`) is not a user prompt: after the `_meta` check the call is a complete no-op returning {} (no prompt count, no prompt_seen, no budget or answer-rule refresh, no hook-health count, no last_seen_session_id update, no journal event) (REQ-41); so is a background task notification (text begins, at character 0, with `<task-notification` then `>` or whitespace). Rejects any call carrying _meta claudecode/toolUseId. Returns empty text or exactly {} (REQ-41).",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -2444,7 +2444,7 @@
   },
   {
    "tools": "log_item",
-   "when": "volunteered answer (answer+source+rationale) with source user and no user prompt counted since the previous check_stop call (REQ-32, S-32b). Any check_stop call closes the window, in every lifecycle state and before its own state checks; a note_prompt that is not an agent-message no-op (runtime.md) opens it, in every lifecycle state, so before the first check_stop the invoking prompt counts (REQ-27 rule 2). Checked after hooks not firing (REQ-44) and before the volunteered-answer cap; a rejection changes nothing",
+   "when": "volunteered answer (answer+source+rationale) with source user and no user prompt counted since the previous check_stop call (REQ-32, S-32b). Any check_stop call closes the window, in every lifecycle state and before its own state checks; a note_prompt that is not a harness-injected no-op (runtime.md) opens it, in every lifecycle state, so before the first check_stop the invoking prompt counts (REQ-27 rule 2). Checked after hooks not firing (REQ-44) and before the volunteered-answer cap; a rejection changes nothing",
    "message_names": "no user prompt since the, followed by a reference to the previous Stop check",
    "check": 10
   },

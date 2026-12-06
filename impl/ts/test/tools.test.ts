@@ -328,6 +328,46 @@ test("note_prompt: agent-message prefix is a complete no-op, other forms count",
   assert.equal(call(app, "status", {})["hook_health"].note_prompt, 2);
 });
 
+test("note_prompt: task-notification prefix is a complete no-op, other forms count", () => {
+  const app = started();
+  q(app, "q1");
+  const np = (prompt: string): R =>
+    call(app, "note_prompt", { session_id: "s1", prompt });
+  const stop = (): R =>
+    call(app, "check_stop", {
+      session_id: "s1",
+      last_assistant_message: "all done",
+    });
+  const count = (): unknown =>
+    call(app, "status", {})["hook_health"].note_prompt;
+  const before = count() as number;
+  // two blocks use the per-prompt cap; a notification must not reset it
+  np("go on");
+  assert.equal(stop()["decision"], "block");
+  assert.equal(stop()["decision"], "block");
+  for (const n of [
+    "<task-notification>\n<task-id>b1</task-id>",
+    '<task-notification id="x">\n<task-id>b1</task-id>',
+    "<task-notification\n",
+    "<task-notification>",
+  ]) {
+    assert.deepEqual(np(n), {});
+    assert.deepEqual(stop(), {}, `cap not reset by ${JSON.stringify(n)}`);
+  }
+  assert.equal(count(), before + 1);
+  // shapes that still count as user prompts
+  for (const n of [
+    "<task-notificationX",
+    " <task-notification>",
+    "\n<task-notification>",
+    "I read <task-notification> and agree",
+  ]) {
+    np(n);
+    assert.equal(stop()["decision"], "block", `typed ${JSON.stringify(n)}`);
+  }
+  assert.equal(count(), before + 5);
+});
+
 test("note_prompt validates its arguments", () => {
   const app = new App();
   fails(app, "note_prompt", { prompt: "p" }, /session_id/);

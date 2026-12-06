@@ -65,6 +65,19 @@ const TOOL_SCHEMA = 5;
 const JOURNAL_SCHEMA = 2;
 /** Harness-injected subagent hand-back prompts start with exactly this (REQ-41). */
 const AGENT_MESSAGE_PREFIX = "<agent-message ";
+/**
+ * Harness-injected background task notifications start, at character 0, with
+ * `<task-notification` and then `>` or a whitespace character (REQ-41).
+ */
+const TASK_NOTIFICATION_PREFIX = /^<task-notification[>\s]/;
+
+/** True for a prompt the harness injected, which is not a user prompt (REQ-41). */
+function isHarnessInjected(prompt: string): boolean {
+  return (
+    prompt.startsWith(AGENT_MESSAGE_PREFIX) ||
+    TASK_NOTIFICATION_PREFIX.test(prompt)
+  );
+}
 
 /** The outcome of a tools/call: text plus the isError flag. */
 export interface ToolResult {
@@ -985,13 +998,13 @@ export class App {
   /**
    * Hook-facing. Always records the session id; a user prompt resets the per-prompt
    * allowance, volunteered count and block count (REQ-32, 42). A harness-injected
-   * agent-message prompt is a complete no-op (REQ-41).
+   * prompt (an agent-message or a task notification) is a complete no-op (REQ-41).
    */
   private notePrompt(args: JsonObject): JsonObject {
     checkKnown(args, ["session_id", "prompt"]);
     const sessionId = textArg(args, "session_id");
     const prompt = required("prompt", strArg(args, "prompt"));
-    if (prompt.startsWith(AGENT_MESSAGE_PREFIX)) return {};
+    if (isHarnessInjected(prompt)) return {};
     this.sessionChange(sessionId);
     this.lastSeenSessionId = sessionId;
     this.anyPrompt = true;
