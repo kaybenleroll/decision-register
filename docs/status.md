@@ -834,3 +834,7 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 - D11 [delegated]: the REQ-26 and REQ-38 amendments and #172's open questions 1 to 8 are deferred to unit 4's own grill.
 - Known Rust divergences until retirement: #175 (user-answer allowance after resume) and the session-change `reason` (#178).
 - `docs/build-plan.md`: the M5 row and the E1 goal now note the waived precondition and the transfer of M5's exit to v0.2.0 (unit 3, #33).
+
+## 2026-12-06 (tracked docs stop citing the scratch directory; branch issue-182-scratch-citations; Refs #164, Refs #165)
+
+- Decision [assistant]: tracked docs do not cite paths in the gitignored scratch directory as evidence; that directory is deletable at any time, so evidence a doc depends on is stated as prose in the doc. The rule is one sentence in the project CLAUDE.md temp-files bullet. Existing citations were reworded as prose (#165); product behaviour that writes there and verbatim historical records are not reworded.
