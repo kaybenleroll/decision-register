@@ -9,7 +9,7 @@ Black-box suite for REQ-71 and REQ-80. Driver: `run.py` (Python 3 standard libra
 
 The suite drives the server over stdio and reads and writes only below the data directory it supplied (journals, pid files,
 archives; contract/runtime.md). The command runs in a scenario directory, so relative file paths in it are made absolute first.
-Each invocation uses its own scratch directory (`.scratch/conformance/run-<random>/<id>/`: `data/` as CLAUDE_PLUGIN_DATA,
+Each invocation uses its own scratch directory (`.scratch/conformance/run-<random>/<id>/`: `data/` as CLAUDE_PLUGIN_DATA, <!-- scratch-ok: conformance runner temp dirs -->
 `project/` as CLAUDE_PROJECT_DIR, `cwd/` as the working directory, `server.stderr.log`); it is removed on pass and kept on failure.
 The server is killed with its whole process group; one that does not exit within 5 s of stdin EOF fails the scenario
 (runtime.md: exits on stdin EOF, and on SIGINT, SIGTERM or SIGHUP with code 128 plus the signal number; the `signal` step below). A stdout line that is not a JSON-RPC 2.0 message fails the scenario. The variables

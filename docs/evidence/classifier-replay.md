@@ -41,14 +41,14 @@ repository; this report holds aggregate counts, turn ids and contract section nu
   (`presented`). Where a turn's intent differs from what `contract/classifier.md` computes, the AMBIGUOUS turns take the draft
   label, which follows intent. Two turns (F01, F18) have no fixed `presented` value and are compared on class only.
 - Driver: `conformance/replay_classifier.py`, black box over MCP stdio, no internals. For each turn it starts a fresh server
-  (own `CLAUDE_PLUGIN_DATA` and project directory under `.scratch/`), then calls `note_prompt`, `begin_interview`, `log_item`
+  (own `CLAUDE_PLUGIN_DATA` and project directory under `.scratch/`), then calls `note_prompt`, `begin_interview`, `log_item` <!-- scratch-ok: replay driver temp dirs -->
   and `check_stop` without `_meta`, as the hooks do. `check_stop` receives the turn as `last_assistant_message`.
 - Register state: one Open item per turn. For `presented` true its text is built from content words of the turn (classifier.md
   section 5(b), 3 or more shared words); otherwise it is unrelated filler text. This is a proxy for the hand-labelled state:
   it tests the classifier on what each label says the turn concerns, not on a reconstructed historical register.
 - Observed classification: read from the journal `stop` event (`classification`, `decision`, `presented`), because a block reply
   alone does not tell a finish block from an unlogged-question block (classifier.md section 7). `CLAUDE_PLUGIN_DATA` is a
-  temporary directory under `.scratch/`. Nothing beyond the contract's journal was needed.
+  temporary directory under `.scratch/`. Nothing beyond the contract's journal was needed. <!-- scratch-ok: replay driver temp dirs -->
 - Agreement: the observed class equals the label class and, for a question turn with a fixed `presented`, whether `presented` is
   non-empty matches. Pass (REQ-46): agreement of at least 90% and zero finish-labelled turns classified as question turns.
 - Builds (run 1): TypeScript bundle `impl/ts/dist/regspike.mjs` from branch `issue-51-i2-ts`; Rust release binary built from the tip of

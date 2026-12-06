@@ -51,7 +51,7 @@ Stack: Python 3 stdlib only (REQ-80), starting from `docs/evidence/spike3/accept
 - Depends on: G0. Drop rule: none; blocking for everything.
 
 ### C2 Suite harness and port of A1 to A7
-- Goal: reusable runner with scenario ids, per-scenario temp dirs in `.scratch/`, `--only`, `--list`, TAP-like output and a non-zero exit on failure.
+- Goal: reusable runner with scenario ids, per-scenario temp dirs in `.scratch/`, `--only`, `--list`, TAP-like output and a non-zero exit on failure. <!-- scratch-ok: runner temp dirs -->
 - REQ: REQ-80, REQ-71.
 - Acceptance: `acceptance.py` A1 to A7 pass unchanged in meaning against both spike-3 servers (their recorded outputs in `docs/evidence/spike3/acceptance-*.txt` are the oracle); the runner can send a call with and without `_meta`; a scenario count above 30 triggers the data-file form (REQ-80): decision recorded in the PR, recommendation to adopt data files from the start because section 5 lists about 90 scenarios [user-decision].
 - Depends on: C1. Drop rule: if data-file format stalls, keep Python functions and defer the format to C5.

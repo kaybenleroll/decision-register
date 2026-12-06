@@ -6,7 +6,7 @@ Why: Claude Code stops the server at session end with SIGINT, not stdin EOF (`do
 
 ## 1. Tooling
 
-`conformance/sigtest/` (stdlib Python; measurement tooling, not run by CI; output below `$SIGTEST_OUT`, default `.scratch/sigtest`, gitignored). Builds default to `impl/rust/target/release/regspike-rs` and `impl/ts/dist/regspike.mjs`; `REGSPIKE_RS_BIN` and `REGSPIKE_TS_BUNDLE` override them.
+`conformance/sigtest/` (stdlib Python; measurement tooling, not run by CI; output below `$SIGTEST_OUT`, default `.scratch/sigtest`, gitignored). Builds default to `impl/rust/target/release/regspike-rs` and `impl/ts/dist/regspike.mjs`; `REGSPIKE_RS_BIN` and `REGSPIKE_TS_BUNDLE` override them. <!-- scratch-ok: sigtest default output dir -->
 
 | Script | What it does |
 |---|---|
@@ -138,7 +138,7 @@ Measured 2026-11-25, branch binaries (Rust release `register-rs` built with `car
 - Same script from this branch (adds the signal-during-wait cell), Rust release binary: 20 of 20 passed, stalled cells and signal cells included.
 - Stalled reader, standalone probe (`probe104.py stalled`, a session-local script that is not committed: stdin closed after `begin_interview`, a 65536-byte `log_item` and `status`, stdout pipe forced to 4096 bytes, never read; decision log appears 0.01 s after the close): Rust exit 0 at 5.03 s after the close, pid file gone, decision log present, no process left in the group. TypeScript (`node impl/ts/dist/register.mjs`) exit 0 at 5.03 s, same files.
 - Same probe with SIGTERM sent 0.5 s after the decision log appeared (server in the wait): Rust exit 0 at 0.51 s after the close; TypeScript exit 0 at 0.52 s. Files as above.
-- Write error (plan R2; `probe104.py werr`: Rust, stdout read end closed after `begin_interview` and a `log_item`, stdin left open, then one `status` request): exit 0, 0.00 s after the request (limit 2 s), pid file gone, one `decision-*.md` under `proj/.scratch`.
+- Write error (plan R2; `probe104.py werr`: Rust, stdout read end closed after `begin_interview` and a `log_item`, stdin left open, then one `status` request): exit 0, 0.00 s after the request (limit 2 s), pid file gone, one `decision-*.md` under `proj/.scratch`. <!-- scratch-ok: decision log under project dir -->
 - Signal before end of input (`probe104.py sig`: SIGTERM to the process group with stdin open and idle after `begin_interview` and a `log_item`): Rust exit 143, 0.00 s after the signal, pid file gone, one `decision-*.md`. Unchanged. The S-27f to S-27n scenarios also pass (conformance 155 of 155).
 
 Not covered: a SIGKILL during the wait (not run; the stalled cells assert that the journal is flushed before the wait, and a revert test that moves the flush after the wait makes them fail, so the flush-first order is guarded, but no SIGKILL was sent); the reply queue is unbounded in memory for a client that keeps sending and never reads (accepted, as in TypeScript).
