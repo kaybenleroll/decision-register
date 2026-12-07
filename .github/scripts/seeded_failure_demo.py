@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Seeded-failure demonstration (#146; R1 acceptance: "unit and suite jobs fail on a seeded failure"). Standard library only.
 
-Run: python3 -I .github/scripts/seeded_failure_demo.py rust|ts|conformance [-- <server command...>]
+Run: python3 -I .github/scripts/seeded_failure_demo.py ts|conformance [-- <server command...>]
 
 For the chosen target it copies the sources to a temporary directory, runs the command that ci.yml runs (the control, which
 must exit 0), injects one deliberate failure into the copy, runs the same command again (which must exit non-zero), and exits
-0 only when both hold. Targets: rust (`cargo test --locked` with a failing unit test appended to src/main.rs), ts (`npm test`
+0 only when both hold. Targets: ts (`npm test`
 with a failing node test file added; needs `npm ci` done in impl/ts), conformance (`conformance/run.py -- <server command>`
 with a failing scenario file added; the server command is given after `--`). The working tree is never modified, and nothing
 seeded exists unless this script is run: it is called only by .github/workflows/seeded-failure-demo.yml (workflow_dispatch).
@@ -20,7 +20,6 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SKIP = shutil.ignore_patterns("target", "node_modules", "dist", ".scratch", ".git", "reference")
 
-RUST_SEED = '\n#[cfg(test)]\nmod seeded_failure {\n    #[test]\n    fn seeded_failure() {\n        panic!("seeded failure (#146)");\n    }\n}\n'
 TS_SEED = 'import assert from "node:assert/strict";\nimport { test } from "node:test";\n\ntest("seeded failure (#146)", () => {\n    assert.equal(1, 2);\n});\n'
 SCENARIO_SEED = {
     "id": "S-zz-seeded",
@@ -36,16 +35,8 @@ def run(cmd, cwd, env=None):
 
 
 def prepare(work):
-    # The whole tree is copied (the Rust crate includes files from conformance/ at compile time).
+    # The whole tree is copied.
     shutil.copytree(ROOT, work, ignore=SKIP, dirs_exist_ok=True)
-    if sys.argv[1] == "rust":
-        env = dict(os.environ, CARGO_TARGET_DIR=os.path.join(work, "target"))
-        cmd, cwd = ["cargo", "test", "--locked"], os.path.join(work, "impl", "rust")
-
-        def seed():
-            with open(os.path.join(cwd, "src", "main.rs"), "a", encoding="utf-8") as f:
-                f.write(RUST_SEED)
-        return cmd, cwd, env, seed
     if sys.argv[1] == "ts":
         src = os.path.join(ROOT, "impl", "ts")
         if not os.path.isdir(os.path.join(src, "node_modules")):

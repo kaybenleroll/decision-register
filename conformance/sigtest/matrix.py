@@ -1,6 +1,6 @@
-"""The 16-run matrix: for each build (rust, ts), flushed and unflushed, EOF and the three signals through the launcher, then a
-fresh server resumes. Prints one row per run, whether it equals its EOF row, and (with both builds) the cross-build comparison.
-Usage: python3 -I conformance/sigtest/matrix.py [rust] [ts]   (default: both). Output below $SIGTEST_OUT (see drive.py)."""
+"""The 8-run matrix: for the build (ts), flushed and unflushed, EOF and the three signals through the launcher, then a
+fresh server resumes. Prints one row per run and whether it equals its EOF row.
+Usage: python3 -I conformance/sigtest/matrix.py [ts]   (default: ts). Output below $SIGTEST_OUT (see drive.py)."""
 import json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,7 +30,7 @@ def end_kinds(d):
     return out
 
 
-builds = sys.argv[1:] or ["rust", "ts"]
+builds = sys.argv[1:] or ["ts"]
 allr = {}
 for build in builds:
     rows = {}

@@ -8,9 +8,9 @@ requests, closes stdin at once, and starts reading only after that (a late reade
 Cells: one status reply of about 16385, 65536 and 200000 bytes, and 2000 pipelined ping replies. Not covered: a signal before EOF,
 which may cut a reply the client has not read (runtime.md "Signals and shutdown limits").
 A server that never closes stdout or never exits fails the run (a select deadline of READ_CEILING and EXIT_WAIT seconds; the child is killed), so the check cannot hang CI.
---expect-bounded-drain (both builds, issues #102 and #104) adds the stalled-reader cell: the stub
+--expect-bounded-drain (issues #102 and #104) adds the stalled-reader cell: the stub
 closes stdin and never reads stdout, with the pipe forced to 4096 and 8192 bytes and a 65536-byte reply, so the drain cannot finish. The server
-must exit 0 by itself after the bound of the build (5 s, DRAIN_BOUND_MS in impl/ts/src/shutdown.ts, DRAIN_BOUND in impl/rust/src/main.rs; accepted window MIN_BOUND to BOUND_CEILING
+must exit 0 by itself after the bound of the build (5 s, DRAIN_BOUND_MS in impl/ts/src/shutdown.ts; accepted window MIN_BOUND to BOUND_CEILING
 seconds after the close of stdin), with the journal already flushed before the wait, and leave no process behind in its process group. A second cell (signal during the wait)
 sends SIGTERM to the group once the server is in the wait: it must exit 0 under MIN_BOUND seconds after the close of stdin. Adds about 15 s.
 Scratch: <repo>/.scratch/stdout-drain/ (removed on pass). Wall time about 10 s (about 25 s with --expect-bounded-drain).
@@ -23,7 +23,7 @@ F_SETPIPE_SZ, F_GETPIPE_SZ = getattr(fcntl, "F_SETPIPE_SZ", 1031), getattr(fcntl
 PIPES = (4096, 8192)
 REPS = 2
 READER_DELAY = 0.2   # seconds after the last byte and the close of stdin before the first read
-SEND_CAP = 1.0       # a server that stops reading stdin while its stdout is full (Rust) must not stall the check
+SEND_CAP = 1.0       # a server that stops reading stdin while its stdout is full must not stall the check
 READY_WAIT = 3.0     # signal and stalled cells: seconds to wait for the EOF shutdown's files (journal flushed) to show
 READ_CEILING = 30    # seconds from the first read to the end of stdout, enforced with select (a server that never closes stdout fails the run)
 EXIT_WAIT = 10       # seconds from the end of stdout to the exit

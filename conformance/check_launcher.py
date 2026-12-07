@@ -2,9 +2,9 @@
 """Plugin skeleton checks (slice P1, REQ-73, REQ-77); stdlib only. Run: python3 -I conformance/check_launcher.py
 
 Positive checks that the launcher reaches the REAL server and does not mask a missing one:
-  rs   register-rs found on PATH (set REGISTER_RS_DIR to the directory holding it, else the PATH is used);
-  ts   REGISTER_IMPL=ts reaches impl/ts/dist/register.mjs (build it first: cd impl/ts && npm ci && npm run build);
-  off  REGISTER_IMPL=off, an unknown value, and a missing binary serve the stub (serverInfo name register-stub).
+  ts   REGISTER_IMPL unset or ts reaches impl/ts/dist/register.mjs (build it first: cd impl/ts && npm ci && npm run build);
+  off  REGISTER_IMPL=off, REGISTER_IMPL=rs (the Rust build is retired, #168), an unknown value, and a missing binary
+       serve the stub (serverInfo name register-stub).
 The TypeScript bundle order (REQ-73) is checked on copies of the launcher in a temp tree under .scratch/launcher-check/,
 so the repository-relative path cannot match unless a check builds it: 1. $REGISTER_TS_BUNDLE (a missing file serves the
 stub, no fall-through), 2. <plugin>/../../impl/ts/dist/register.mjs, 3. the first register.mjs on PATH. A decoy
@@ -173,21 +173,13 @@ def bundle_order_checks(bundle, clean_path):
 def main():
     static_checks()
     missing = "register unavailable: binary not found"
-    # rs: needs register-rs on PATH (REGISTER_RS_DIR prepended)
-    rs_dir = os.environ.get("REGISTER_RS_DIR")
-    base = os.environ.get("PATH", "")
-    path = (rs_dir + os.pathsep + base) if rs_dir else base
-    if any(os.access(os.path.join(d, "register-rs"), os.X_OK) for d in path.split(os.pathsep) if d):
-        report(is_real(talk({"REGISTER_IMPL": "rs"}, path)), "REGISTER_IMPL=rs reaches the real Rust server")
-        report(is_real(talk({}, path)), "REGISTER_IMPL unset reaches the real Rust server")
-    else:
-        print("SKIP - rs positive check: register-rs not on PATH (set REGISTER_RS_DIR)")
-        skips.append("rs")
+    path = os.environ.get("PATH", "")
     bundle = os.path.join(ROOT, "impl", "ts", "dist", "register.mjs")
     # no ambient register.mjs (an installed release) on the PATH of the ts checks
     clean = os.pathsep.join(d for d in path.split(os.pathsep) if d and not has_bundle(d))
     if os.path.isfile(bundle):
         report(is_real(talk({"REGISTER_IMPL": "ts"}, clean)), "REGISTER_IMPL=ts reaches the real TypeScript server")
+        report(is_real(talk({}, clean)), "REGISTER_IMPL unset reaches the real TypeScript server")
         bundle_order_checks(bundle, clean)
     else:
         print("SKIP - ts positive check: %s not built" % bundle)
@@ -197,9 +189,8 @@ def main():
     report(is_stub(talk({"REGISTER_IMPL": "off"}, path), "register off: REGISTER_IMPL=off"), "REGISTER_IMPL=off serves the stub")
     report(is_stub(talk({"REGISTER_IMPL": "bogus"}, path), "register off: unknown REGISTER_IMPL=bogus"),
            "an unknown REGISTER_IMPL serves the stub")
-    py = os.path.dirname(subprocess.run(["sh", "-c", "command -v python3"], capture_output=True, text=True).stdout.strip())
-    report(is_stub(talk({"REGISTER_IMPL": "rs"}, py + os.pathsep + "/usr/bin" + os.pathsep + "/bin"), missing),
-           "the Rust binary absent from PATH serves the stub")
+    report(is_stub(talk({"REGISTER_IMPL": "rs"}, path), "register off: Rust build retired; use the TS build (REGISTER_IMPL unset)"),
+           "REGISTER_IMPL=rs serves the stub with the retirement reason (exit 0, never an error)")
     print("# %d failed, %d skipped" % (len(fails), len(skips)))
     return 1 if fails else 0
 

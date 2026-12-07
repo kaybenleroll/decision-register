@@ -5,6 +5,8 @@ released 2026-11-21) and v0.1.1 (tag 4cb5f99, released 2026-11-22) and v0.1.2 (t
 releases (none is a draft or pre-release, per `gh release list`). Not one of the retirement experiment's five changes (REQ-72). v0.1.3 (`tool_schema` 5, owner tracking; tracking issue #128, release issue #121) follows: tag `v0.1.3` (commit 53576fb), published 2026-11-26T12:13:53Z; the sections below describe the v0.1.2 install tests unless they say v0.1.3. Requirement rules are unchanged; where this
 note interprets one, it says so.
 
+Rust retirement (#168, 2026-12-07): the Rust build is removed from main, CI, the release assets and the launcher; the git tag `retired-rust` is the archive (ADR 0003 section 10). From the next release the only asset is `register.mjs` (with `SHA256SUMS`). Sections below that describe the `register-rs` binary, the glibc guard, the Rust stanza or the `rust` job describe v0.1.0 to v0.1.3 and are kept as history, marked as such; the live parts are sections 1 to 3 and the migration section 6.
+
 ## 1. CI (`.github/workflows/ci.yml`)
 
 Runs on `pull_request` and on `push` to `main`. `permissions: contents: read`, no secrets, no `pull_request_target`, every
@@ -14,23 +16,21 @@ paid) stays on demand and is not run here (R1 acceptance).
 
 | Job | Steps |
 |---|---|
-| `rust` | toolchain from `impl/rust/rust-toolchain.toml` (1.93.0), cargo cache, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, release build, `conformance/run.py` against the binary |
 | `typescript` | Node from `impl/ts/.nvmrc` (26), npm cache, `npm ci`, lint, typecheck, `npm test`, build, `conformance/run.py` against `register.mjs` |
-| `offline-checks` | (needs both builds) `check_contract.py`, `check_lifecycle_events.py`, `run.py --validate`, `selftest.py`, `check_launcher.py` with both builds reached through the launcher, S-73a and S-73b, `smoke/check_fixtures.py` |
+| `offline-checks` | (needs the TypeScript build) `check_contract.py`, `check_lifecycle_events.py`, `run.py --validate`, `selftest.py`, `check_launcher.py` with the build reached through the launcher, S-73a and S-73b, `smoke/check_fixtures.py` |
 
-Any non-ok step fails the job. Python is the runner's `python3` (the repo pins no Python version; the scripts use the
+The required status checks are the two remaining jobs (`TypeScript build, unit tests and conformance suite` and `Contract, launcher and offline smoke checks`); the retired `Rust build, unit tests and conformance suite` check is removed from the branch protection immediately before the merge of #168 (user-run script). Any non-ok step fails the job. Python is the runner's `python3` (the repo pins no Python version; the scripts use the
 standard library only). A seeded failure (R1 acceptance: "unit and suite jobs fail on a seeded failure", #146) is shown two ways, neither
 touching `ci.yml` or its required checks:
 
 - `.github/workflows/seeded-failure-demo.yml` (`workflow_dispatch` only, so it never runs on a pull request or push):
-  `rust-unit`, `ts-unit` and `conformance` jobs call `.github/scripts/seeded_failure_demo.py`, which runs the `ci.yml` command
-  (`cargo test --locked`, `npm test`, `conformance/run.py` against each build) on a temporary copy of the tree as a control
-  (must exit 0), injects one failure into the copy (a failing Rust unit test, a failing node test, a failing scenario
+  `ts-unit` and `conformance` jobs call `.github/scripts/seeded_failure_demo.py`, which runs the `ci.yml` command
+  (`npm test`, `conformance/run.py` against the bundle) on a temporary copy of the tree as a control
+  (must exit 0), injects one failure into the copy (a failing node test, a failing scenario
   `S-zz-seeded`), and runs it again (must exit non-zero). A green job means the failure turned the command red. Run it from
   the Actions tab or `gh workflow run seeded-failure-demo.yml --ref <branch>`; the workflow file must be on the branch.
-  The script runs locally too (`python3 -I .github/scripts/seeded_failure_demo.py rust|ts`, or `conformance -- <server>`).
-- The literal demonstration (the #146 acceptance criteria): on a throwaway branch break one Rust unit test, one TypeScript
-  test and one scenario, open a draft PR, confirm the `rust` and `typescript` jobs of `ci.yml` go red, record the run URLs in
+  The script runs locally too (`python3 -I .github/scripts/seeded_failure_demo.py ts`, or `conformance -- <server>`).
+- The literal demonstration (the #146 acceptance criteria): on a throwaway branch break one unit test and one scenario (when it was done, also one Rust unit test), open a draft PR, confirm the `typescript` job of `ci.yml` goes red (then also the `rust` job), record the run URLs in
   section 5, close the PR unmerged and delete the branch. Done 2026-11-28 (PR #149; run URLs in section 5).
 
 ## 2. Release (`.github/workflows/release.yml`)
@@ -39,22 +39,22 @@ Trigger: a pushed tag `v*`. Tag style: `vMAJOR.MINOR.PATCH`, with an optional pr
 `check_release.py` accepts it, so such a tag also triggers a draft, and the three versions in the files must then carry the same
 suffix). Any other `v*` tag fails the `check_release.py --tag` step. The first tag intended is `v0.1.0`. Procedure (by hand):
 
-1. Make the plugin, crate and package versions equal and bump them together: `plugin/.claude-plugin/plugin.json`,
-   `impl/rust/Cargo.toml` (and `Cargo.lock`), `impl/ts/package.json` (and `package-lock.json`). Merge to `main` with CI green.
+1. Make the plugin and package versions equal and bump them together: `plugin/.claude-plugin/plugin.json`,
+   `impl/ts/package.json` (and `package-lock.json`). Merge to `main` with CI green.
 2. Tag a commit on `main`: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
 3. `release.yml` runs `build`, then `publish`, which creates a **draft** release (`gh release create --draft --verify-tag`).
-4. Review the draft (three assets, notes), then publish it by hand. Nothing is published automatically.
+4. Review the draft (the two assets, `SHA256SUMS` and `register.mjs`, and the notes), then publish it by hand. Nothing is published automatically.
 
-`build` job, in order: the tag is an ancestor of `origin/main`; `.github/scripts/check_release.py --tag` (below); toolchains;
-`cargo build --release --locked`; `npm ci && npm run build`; stage the assets; `sha256sum -c`; assert that the staged set is
-exactly `SHA256SUMS register-rs-linux-x86_64 register.mjs`; the glibc guard (below); the full conformance suite against the **staged** Rust asset and the staged
-bundle; `check_release.py` against the same two staged files; upload them as a workflow artefact. `publish` (tag runs only,
+`build` job, in order: the tag is an ancestor of `origin/main`; `.github/scripts/check_release.py --tag` (below); Node;
+`npm ci && npm run build`; stage the assets; `sha256sum -c`; assert that the staged set is
+exactly `SHA256SUMS register.mjs`; the full conformance suite against the **staged** bundle; `check_release.py` against the
+staged bundle; upload them as a workflow artefact. `publish` (tag runs only,
 `permissions: contents: write`, no checkout) re-verifies the checksums and creates the draft. Release builds use no caches.
 
 Pull requests that touch `release.yml` or `check_release.py` run the `build` job only (same steps, no tag), so everything
 except the ancestor check and `publish` is exercised before the first tag.
 
-### glibc guard
+### glibc guard (historical: v0.1.0 to v0.1.3, removed in #168)
 
 The `build` job runs `file` and `ldd` on the staged Rust binary, then takes the highest `GLIBC_` version from
 `objdump -T` and fails when it is above 2.34 (compared with `sort -V`) and when no `GLIBC_` version is found at all (a changed
@@ -68,22 +68,22 @@ fail as intended).
 
 ### Assets (REQ-73, REQ-74)
 
+From the first release after #168 the assets are `register.mjs` and `SHA256SUMS`. The `register-rs-linux-x86_64` row is historical (v0.1.0 to v0.1.3; those releases keep the asset).
+
 | Asset | Content | Notes |
 |---|---|---|
 | `register-rs-linux-x86_64` | Rust release binary | Linux x86_64 only (REQ-74). Dynamically linked against glibc. The floor is set by the `GLIBC_` symbol versions the binary references, not by the runner image (an older runner cannot raise it): measured highest is GLIBC_2.34, so the floor is glibc 2.34. A `build` step enforces it (see "glibc guard"). Install as `register-rs` and `chmod 755` (release downloads do not carry the mode). |
 | `register.mjs` | esbuild single-file bundle, ESM, target `node26`, no runtime dependencies | Needs Node 26 or newer (`engines`); platform independent. |
-| `SHA256SUMS` | `sha256sum` lines for the two assets | Verify with `sha256sum -c SHA256SUMS` in the download directory. |
+| `SHA256SUMS` | `sha256sum` lines for the assets | Verify with `sha256sum -c SHA256SUMS` in the download directory. |
 
 Names carry no version, so `releases/latest/download/<name>` is stable for D1 (the repository is public: downloads need no
-credentials; for example `gh release download vX.Y.Z -R kaybenleroll/decision-register`). The names `register-rs`,
-`register-ts` and `register.mjs` are final (set A, decided 2026-11-21, G6, #10, #96); they are the public interface, so
-renaming after the first release breaks pinned installs. Out of scope (REQ-6, REQ-74, drop rule): macOS, Windows, Rust cross-builds, musl or
-other static targets, build provenance attestations (not checked; the repository is public).
+credentials; for example `gh release download vX.Y.Z -R kaybenleroll/decision-register`). The name `register.mjs` is final (set A, decided 2026-11-21, G6, #10, #96; `register-rs` and `register-ts` are no longer final names after #168, and `register-ts` was never an asset); it is the public interface, so
+renaming after the first release breaks pinned installs. Out of scope (REQ-6, REQ-74, drop rule): macOS, Windows, build provenance attestations (not checked; the repository is public).
 
 ### Version and `tool_schema` assertion (REQ-77)
 
-`.github/scripts/check_release.py` asserts: tag (without `v`) = `plugin.json` version = `Cargo.toml` version =
-`package.json` version; the `tool_schema` the plugin hooks send = `contract/tools.json`; and, for the staged files, that each
+`.github/scripts/check_release.py` asserts: tag (without `v`) = `plugin.json` version =
+`package.json` version; the `tool_schema` the plugin hooks send = `contract/tools.json`; and, for the staged bundle, that it
 reports that `server_version` and `tool_schema` from a real `status` call. Interpretation to confirm: REQ-77 says plugin and
 binary are "versioned separately"; the R1 acceptance asks for the versions asserted equal before release. The script
 enforces equality at release time only (one tag is one repository state); CI does not call it with `--tag`. Relax it if
@@ -97,18 +97,16 @@ environment of the Claude Code process (the start command has no variable expans
 
 | `REGISTER_IMPL` | The launcher runs | Where it looks |
 |---|---|---|
-| unset or `rs` | `register-rs` | `PATH` (`command -v register-rs`) |
-| `ts` | `node <bundle>` | the first of: `$REGISTER_TS_BUNDLE` (non-empty), `<plugin>/../../impl/ts/dist/register.mjs` (a repository checkout), the first `register.mjs` on `PATH` |
+| unset or `ts` | `node <bundle>` | the first of: `$REGISTER_TS_BUNDLE` (non-empty), `<plugin>/../../impl/ts/dist/register.mjs` (a repository checkout), the first `register.mjs` on `PATH` |
+| `rs` (retired) | the no-op stub, with the reason "Rust build retired" on stderr | `plugin/bin/register-stub.py` |
 | `off` or anything else | the no-op stub | `plugin/bin/register-stub.py` |
 
 A missing implementation serves the stub with `register unavailable: binary not found` on stderr; it is never success.
 
-Trying both from a release: download the assets, `install -m 755 register-rs-linux-x86_64 ~/.local/bin/register-rs`, keep
-`register.mjs` somewhere stable, then `claude` (Rust) or `REGISTER_IMPL=ts REGISTER_TS_BUNDLE=/path/to/register.mjs claude`
-(TypeScript; with `register.mjs` in a `PATH` directory and no checkout bundle, `REGISTER_TS_BUNDLE` can be left out). The choice applies to sessions started afterwards.
-The binary has no `--version` (it starts the server and blocks on stdin), so verify with the `initialize` handshake.
+Trying a release: download `register.mjs` and `SHA256SUMS`, check with `sha256sum -c`, keep `register.mjs` somewhere stable, then `REGISTER_TS_BUNDLE=/path/to/register.mjs claude` (with `register.mjs` in a `PATH` directory and no checkout bundle, `REGISTER_TS_BUNDLE` can be left out). The choice applies to sessions started afterwards.
+The bundle has no `--version` (it starts the server and blocks on stdin), so verify with the `initialize` handshake.
 
-Order for `REGISTER_IMPL=ts` (REQ-73, decided in #94; implemented in `plugin/bin/register-launch`, checked by
+Order for the bundle (`REGISTER_IMPL` unset or `ts`; REQ-73, decided in #94; implemented in `plugin/bin/register-launch`, checked by
 `conformance/check_launcher.py` with a decoy `register.mjs` on `PATH` so a wrong order fails):
 
 1. `$REGISTER_TS_BUNDLE`, if set and non-empty. A missing file serves the stub and does not fall through, so an explicit
@@ -125,7 +123,7 @@ installs `register.mjs` into; both are settled by the install test listed in sec
 
 ## 4. Installing with mise
 
-An alternative to downloading the assets by hand (`mise` github backend). Tested on 2026-11-23 against the published v0.1.2 release,
+The parts of this section that name `register-rs` and the Rust stanza are history (v0.1.0 to v0.1.3); the bundle stanza is current. An alternative to downloading the assets by hand (`mise` github backend). Tested on 2026-11-23 against the published v0.1.2 release,
 with an isolated `MISE_DATA_DIR` and no token (the repository is public). Observed: `sha256sum -c SHA256SUMS` passes for
 `register-rs-linux-x86_64` and `register.mjs`; the Rust binary and `node register.mjs` both complete `initialize` and
 `tools/list` (`serverInfo` `register-rs` 0.1.2 and `register-ts` 0.1.2; 12 tools; no `$defs`); the Rust stanza below, with
@@ -158,7 +156,7 @@ Open for #145 (pending the user's decisions; not recorded as met):
 - Whether `GITHUB_TOKEN` or `MISE_GITHUB_TOKEN` use is in scope; the no-token path is tested and the repository is public.
 - The schema-4 criterion, whose wording no longer fits (<machine-B> now sends `tool_schema` 5); to be reworded.
 
-Rust (`register-rs`), in a `mise.toml`:
+Rust (`register-rs`), in a `mise.toml` (historical: v0.1.0 to v0.1.3 only; no later release has this asset):
 
 ```toml
 [tools."github:kaybenleroll/decision-register"]
@@ -176,8 +174,7 @@ linux-x64 = { asset_pattern = "register-rs-linux-x86_64", bin = "register-rs", c
 - `mise activate` (or shims for executables) must put the install directory on the `PATH` of the Claude Code process;
   untested (section 5).
 
-TypeScript bundle fallback, an alternative entry (a tool key cannot be used twice in one file, so use a separate `mise.toml`,
-or a different config file, for it):
+TypeScript bundle, in a `mise.toml` (from v0.1.3 on; the only entry once a release after #168 exists, so the "one tool key" limit above no longer applies):
 
 ```toml
 [tools."github:kaybenleroll/decision-register"]
@@ -189,7 +186,7 @@ bin = "register.mjs"
 linux-x64 = { asset_pattern = "register.mjs", checksum = "sha256:8700d0ec948acdb2198a6aee647f0fcad1af8e9fb44b136ab1f51a3a6bc95249" }   # v0.1.3 SHA256SUMS
 ```
 
-The launcher then finds `register.mjs` on `PATH` (section 3, step 3), with `REGISTER_IMPL=ts`, Node 26 or newer on `PATH`, and no
+The launcher then finds `register.mjs` on `PATH` (section 3, step 3), with Node 26 or newer on `PATH`, and no
 built `impl/ts/dist/register.mjs` in a checkout (a checkout bundle beats `PATH`). The bundle stanza installs and runs under `node` (tested on v0.1.2 and, in the clean-container run, v0.1.3). Untested: whether
 the install directory reaches `PATH` of the Claude Code process. The launcher finding the file on `PATH` was tested on v0.1.0 (see the comments on #95).
 
@@ -200,7 +197,7 @@ Untested, in short: whether the Claude Code process inherits the `mise activate`
 
 ### Install order (interactive evidence, 2026-11-28)
 
-1. Put `register-rs` (or, with `REGISTER_IMPL=ts`, `register.mjs` and `node`) on the `PATH` of the Claude Code process, for example through `mise activate` or `~/.local/bin`.
+1. Put `register.mjs` and `node` on the `PATH` of the Claude Code process, for example through `mise activate` or `~/.local/bin`.
 2. Then enable the plugin.
 3. Restart the Claude Code session after either step.
 
@@ -233,7 +230,7 @@ A plugin enabled before the binary exists runs silently with no record until ste
   apt-get update && apt-get install -y curl ca-certificates      # the base image has neither
   curl https://mise.run | sh && export PATH="$HOME/.local/bin:$PATH"
   mkdir /w && cd /w
-  # Rust: write the section 4 Rust stanza to /w/mise.toml (real hash from SHA256SUMS), then
+  # Historical (v0.1.3 run), Rust: write the Rust stanza to /w/mise.toml (real hash from SHA256SUMS), then
   mise trust && mise install && eval "$(mise activate bash)" && command -v register-rs
   printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}\n' | register-rs
   # Bundle: replace /w/mise.toml with the section 4 bundle stanza (Node 26 on PATH, for example `mise use node@26`), then
@@ -254,3 +251,12 @@ A plugin enabled before the binary exists runs silently with no record until ste
 - (Verified 2026-11-29, #142, `docs/evidence/live-run-6b-claim-switch.md`, single trials, haiku, Claude Code 2.1.332, plugin via `--plugin-dir`) The live `query-walkthrough` `switch`: the offer appeared, the reply `switch` made query-walkthrough call `Skill grill-me` with args `from query-walkthrough (ownership handed over)`, with no `end_interview` or further `begin_interview`, grill-me stated "Register role: OWNER (grill-me, handover)", and the journal ends with one `end` row (`normal`); `owner_skill` stayed `query-walkthrough`. The end was driven by two scripted nudge prompts. The cross-skill claim of a pending interview (`start` skill grill-me, `engage` skill query-walkthrough, derived `owner_skill` query-walkthrough) is verified by the Esc method only; the permission-gate method was not run (runner readiness defect under `--permission-mode default`).
 - The glibc guard and the staged-asset-set assertion on a GitHub runner (the pull request run of `release.yml` exercises both;
   they were run only as local shell until then).
+
+## 6. Migration from a v0.1.3 `register-rs` install (#168)
+
+The launcher default is now the TypeScript bundle. A machine installed from v0.1.3 (or earlier) runs `register-rs` by default; after the plugin updates past #168 that default is gone, and the launcher serves the no-op stub (`register unavailable: binary not found`, hidden failure: section 4, install order) until the bundle is found. Per machine:
+
+1. Get `register.mjs`: the v0.1.3 release carries it (`gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p SHA256SUMS`, then `sha256sum -c SHA256SUMS --ignore-missing`), or build it (`cd impl/ts && npm ci && npm run build`). Node 26 or newer must be on the `PATH` of the Claude Code process.
+2. Put `register.mjs` on the `PATH` of the Claude Code process (for example the mise `register.mjs` stanza in section 4), or set `REGISTER_TS_BUNDLE=/path/to/register.mjs` in the environment of the Claude Code process.
+3. Remove any `REGISTER_IMPL=rs` or `REGISTER_IMPL=ts` setting that is no longer wanted (unset and `ts` now mean the same; `rs` serves the stub). Remove stale `register-rs` links (for example from the removed `bin/register-use`).
+4. Restart the Claude Code session and check with a `status` call that `server_version` and `tool_schema` are reported (a stub reports `unavailable`).

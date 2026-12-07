@@ -6,7 +6,7 @@
   "REQ-77"
  ],
  "launcher": "plugin/bin/register-launch",
- "strip_path": "register-rs",
+ "strip_path": "node",
  "unset_env": [
   "REGISTER_IMPL"
  ],

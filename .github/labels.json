@@ -13,7 +13,6 @@
 
   { "name": "area: contract", "category": "area", "color": "1d76db", "description": "contract/ spec, tools.json, journal and classifier docs" },
   { "name": "area: conformance", "category": "area", "color": "0e8a16", "description": "conformance/ suite and runner" },
-  { "name": "area: rust", "category": "area", "color": "b7410e", "description": "impl/rust" },
   { "name": "area: typescript", "category": "area", "color": "3178c6", "description": "impl/ts" },
   { "name": "area: plugin", "category": "area", "color": "e99695", "description": "plugin/ packaging and hooks wiring" },
   { "name": "area: docs", "category": "area", "color": "006b75", "description": "Requirements, ADRs, build plan and status" },

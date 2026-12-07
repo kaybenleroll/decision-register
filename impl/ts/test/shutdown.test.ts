@@ -102,7 +102,7 @@ test("a failing shutdown still exits with the signal code, once run", () => {
   assert.deepEqual(calls.exit, [143]);
 });
 
-test("the default drain bound is the 5 s of the Rust signal bound", () => {
+test("the default drain bound is the 5 s of the retired Rust signal bound (tag retired-rust)", () => {
   assert.equal(DRAIN_BOUND_MS, 5000);
 });
 
