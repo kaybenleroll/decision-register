@@ -156,7 +156,7 @@ Open for #145 (pending the user's decisions; not recorded as met):
 - A real Claude Code process inheriting the mise `PATH` and `settings.json` `env.REGISTER_TS_BUNDLE`, shown by an `mcp status`
   call reporting `server_version` 0.1.3.
 - Whether `GITHUB_TOKEN` or `MISE_GITHUB_TOKEN` use is in scope; the no-token path is tested and the repository is public.
-- The schema-4 criterion, whose wording no longer fits (skikklaptop now sends `tool_schema` 5); to be reworded.
+- The schema-4 criterion, whose wording no longer fits (<machine-B> now sends `tool_schema` 5); to be reworded.
 
 Rust (`register-rs`), in a `mise.toml`:
 
@@ -210,7 +210,7 @@ A plugin enabled before the binary exists runs silently with no record until ste
 
 - (Resolved: `publish` and the tag-on-`main` ancestor check ran for v0.1.0 and v0.1.1, `release.yml` success, and both
   releases are published.)
-- (Verified 2026-11-28, #32 close-out, https://github.com/kaybenleroll/decision-register/issues/32#issuecomment-7246883173) Marketplace install on a second clone (R1 acceptance, REQ-75). On skikklaptop (WSL2, Claude Code 2.1.331) a plain `claude plugin update` stayed at 0.1.1 (marketplace pinned to the v0.1.1 ref), so the labelled fallback ran: remove the marketplace, re-add `kaybenleroll/decision-register@v0.1.3`, reinstall. The plugin went 0.1.1 to 0.1.3, was listed, and the marketplace clone was at HEAD 53576fb (tag v0.1.3). Caveats: this is an update by re-add, not a first-time add; the marketplace is now pinned to v0.1.3, so later releases need a re-pin. Still unverified: any background-credential failure.
+- (Verified 2026-11-28, #32 close-out, https://github.com/kaybenleroll/decision-register/issues/32#issuecomment-7246883173) Marketplace install on a second clone (R1 acceptance, REQ-75). On <machine-B> (WSL2, Claude Code 2.1.331) a plain `claude plugin update` stayed at 0.1.1 (marketplace pinned to the v0.1.1 ref), so the labelled fallback ran: remove the marketplace, re-add `kaybenleroll/decision-register@v0.1.3`, reinstall. The plugin went 0.1.1 to 0.1.3, was listed, and the marketplace clone was at HEAD 53576fb (tag v0.1.3). Caveats: this is an update by re-add, not a first-time add; the marketplace is now pinned to v0.1.3, so later releases need a re-pin. Still unverified: any background-credential failure.
 - (Verified 2026-11-28, #146) The seeded-failure demonstration on a real CI run. `seeded-failure-demo.yml`, dispatched on `main`
   at 83214fa (PR #148): run https://github.com/kaybenleroll/decision-register/actions/runs/46091772282, all three jobs succeeded
   (`rust-unit`, `ts-unit` and `conformance`), meaning each seeded run exited non-zero and each control run exited zero. Throwaway
@@ -243,11 +243,11 @@ A plugin enabled before the binary exists runs silently with no record until ste
   Then run the same probe through the launcher, with `REGISTER_IMPL=ts plugin/bin/register-launch`. State how the launcher was
   supplied: a clone of the repository at the tag (note the clone's own `impl/ts/dist/register.mjs` must be absent, or step 2 of
   the order wins), or the marketplace install. Pass criteria: `register-rs` and `register.mjs` land on `PATH`, the probe answers `serverInfo` (`register-rs` or `register-ts`)
-  with version `0.1.3` (the version the run pins), and the checksum is verified. Afterwards the live checks of unit #92 on the skikk-thor machine.
+  with version `0.1.3` (the version the run pins), and the checksum is verified. Afterwards the live checks of unit #92 on the <machine-A> machine.
 - (Verified 2026-11-28, #145) The `tool_schema` 4 degradation against the v0.1.3 (schema 5) server: conformance scenario S-77d (PR #152)
   shows `skill_started` does not block and records `version_mismatch`, `begin_interview` returns the mismatch error naming 4
   and 5, `check_stop` does not block, and the interview ends in plain mode. Scripted JSON-RPC, not a real schema-4 Claude Code
-  session; skikklaptop was updated to the 0.1.3 hooks (`tool_schema` 5) on 2026-11-28.
+  session; <machine-B> was updated to the 0.1.3 hooks (`tool_schema` 5) on 2026-11-28.
 - (Verified 2026-11-28, #23 and #141) Interactive hook-error visibility (`docs/evidence/live-run-6.md`, PR #153, single trials):
   server not connected is visible and does not block; binary missing is hidden and does not block. The install order in
   section 4 follows from it. The #142 live claim and switch runs are verified: see the next item.

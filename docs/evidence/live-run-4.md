@@ -69,9 +69,9 @@ Verdict: V7 Q1 **yes** for an `mcp_tool` hook on `SessionStart` with `source=com
 
 Session H (sonnet, TypeScript build, plugin from the repository). Leftover journals from this run's own probes and the live-run-3 V6 probe (`iv-20261119T152226Z-c31a6fde`) were first removed by the register's `discard` tool only (prompts answered "1 Yes", ids read in each prompt; nothing removed by `rm`); `status` afterwards listed no resumable journal.
 
-- Leg 1: `/grill-me the cache eviction policy` with an explicit instruction to use register mode. Journal `iv-20261119T154248Z-0955b16b`, `session_id` `15c67ebf-953e-471d-9256-58cc271d283b`, `q1` Open.
+- Leg 1: `/grill-me the cache eviction policy` with an explicit instruction to use register mode. Journal `iv-20261119T154248Z-0955b16b`, `session_id` `<session-06>`, `q1` Open.
 - `/clear`, then the second `/grill-me the cache sizing` with the same explicit instruction. The old journal got `{"kind":"end","end_kind":"abandoned","reason":"session change"}`.
-- New journal `iv-20261119T154408Z-bd23a8af`, `session_id` `4784728e-8117-46c9-94c2-ec200f252687`: a different interview id and a different session id. The tool results in the new session's transcript: the first `status` (before `begin_interview`) returned `state: pending`, `interview_id: iv-20261119T154408Z-bd23a8af`; later `status` calls returned `state: active` with the same id. So the new session's `status` reports a new interview id, not the old one.
+- New journal `iv-20261119T154408Z-bd23a8af`, `session_id` `<session-07>`: a different interview id and a different session id. The tool results in the new session's transcript: the first `status` (before `begin_interview`) returned `state: pending`, `interview_id: iv-20261119T154408Z-bd23a8af`; later `status` calls returned `state: active` with the same id. So the new session's `status` reports a new interview id, not the old one.
 
 Verdict: PASS. The model engaged the register on sonnet (it did not on haiku in live run 3); the prompt text told it to use register mode, so this shows the server and hooks, not that the unprompted skill engages on sonnet.
 

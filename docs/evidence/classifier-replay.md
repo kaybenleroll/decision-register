@@ -33,10 +33,8 @@ repository; this report holds aggregate counts, turn ids and contract section nu
 
 ## Method
 
-- Corpus: 30 assistant turns (ids F01 to F30) from stored grill-me transcripts, drawn with seed 20261118. Project groups that
-  contributed (number of turns): ai-assisted-research (3), claude-transcript-sanitizer (3), construct-synthetic-reinsurance-data
-  (4), decision-register (3), describe-data-poc-planning-tool (4), experimental-llamacpp (3), gitnexus-r-fork (3),
-  random-llm-projects-claude-code-research (4), random-llm-projects-system-queries (3).
+- Corpus: 30 assistant turns (ids F01 to F30) from stored grill-me transcripts, drawn with seed 20261118. Nine project
+  groups contributed, each with 3 or 4 turns (names not kept).
 - Labels: a class per turn (finish attempt or question turn) and, for question turns, whether the turn concerns a logged item
   (`presented`). Where a turn's intent differs from what `contract/classifier.md` computes, the AMBIGUOUS turns take the draft
   label, which follows intent. Two turns (F01, F18) have no fixed `presented` value and are compared on class only.
