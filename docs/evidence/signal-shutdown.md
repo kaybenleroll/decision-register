@@ -2,7 +2,7 @@
 
 Date 2026-11-21. Issue #90. This is a repair outside the retirement experiment's five measured changes (user decision of 2026-11-21): it does not touch ADR 0003 (tokens only), issue #79 stays open and the only candidate is #80. The spec text is in `docs/requirements.md` (REQ-27 rule 5), `contract/runtime.md` ("Signals and shutdown limits"), `contract/journal.md` and `contract/CHANGES` (no `tool_schema` bump, stays 4); the scenarios are S-27f to S-27n.
 
-Why: Claude Code stops the server at session end with SIGINT, not stdin EOF (`docs/evidence/live-run-4.md`, second finding; `docs/evidence/perf-comparison.md`, robustness table). Neither build handled any signal, so a normal session end wrote no decision log and left a stale pid file.
+Why: Claude Code stops the server at session end with SIGINT, not stdin EOF (`docs/evidence/live-run-4.md`, second finding; the performance comparison, robustness table, removed in #181 and kept under git history and the v0.1.3 tag, with its findings in ADR 0003 section 9.1). Neither build handled any signal, so a normal session end wrote no decision log and left a stale pid file.
 
 ## 1. Tooling
 
@@ -30,7 +30,7 @@ Run again on 2026-11-21 with the committed `matrix.py`. Every signal row equals 
 | unflushed (EOF, SIGHUP, SIGINT, SIGTERM) | 4, last `resolve` | none | 1 | interrupted | q2 Open, q1 Resolved |
 | flushed (EOF, SIGHUP, SIGINT, SIGTERM) | 6, last `stop` | none | 1 | interrupted | q2 Open, q1 Resolved |
 
-Parent ignores SIGHUP and SIGINT at spawn (`trap "" HUP INT; exec <server>`, active interview): both builds still handle all three (129, 130, 143), one log, no pid file. Before the fix Rust kept ignoring both and TypeScript reset them and was killed (`perf-comparison.md`).
+Parent ignores SIGHUP and SIGINT at spawn (`trap "" HUP INT; exec <server>`, active interview): both builds still handle all three (129, 130, 143), one log, no pid file. Before the fix Rust kept ignoring both and TypeScript reset them and was killed (the performance comparison, removed in #181; ADR 0003 section 9.1).
 
 ## 4. Burst, mid-request and races
 

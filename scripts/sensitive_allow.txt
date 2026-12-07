@@ -1,0 +1,5 @@
+# One record per line: path<TAB>class; a finding of that class in that file is suppressed.
+# Known exceptions (#181): bare agent ids in conformance scenarios, follow-up pending. Maximum 6 entries (see check_sensitive.py).
+conformance/scenarios/S-41b.json	bare-agent-id
+conformance/scenarios/S-41c.json	bare-agent-id
+conformance/scenarios/S-41d.json	bare-agent-id

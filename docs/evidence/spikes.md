@@ -1,9 +1,9 @@
 # Spike evidence summary
 
-Four throwaway spikes, run 2026-11-15 on Claude Code 2.1.325 with the cheapest model (haiku) for live runs. All figures below are copied from the RESULTS/LOG files in this directory; nothing is re-derived. Every live result is a single trial unless stated. Spike code, binaries and logs are not committed (they stay in `.scratch/`).
+Six throwaway spikes, run 2026-11-15 to 2026-11-16 on Claude Code 2.1.325 with the cheapest model (haiku) for live runs. All figures below were copied from the per-spike RESULTS and LOG files; nothing is re-derived. Correction, 2026-12-07 (#181): those per-spike files were removed in this unit and remain under git history and the v0.1.3 tag; only `spike3/acceptance.py` and `spike5/RESULTS.md` are still in this directory. Every live result is a single trial unless stated. Spike code, binaries and logs are not committed.
 
 ## Spike 1: hooks, MCP and plugin behaviour
-Files: `spike1/RESULTS.md`.
+Files: none kept; the spike 1 RESULTS file was removed on 2026-12-07 and remains under git history and the v0.1.3 tag.
 - Question: can plugin hooks call tools on a plugin MCP server (same process as the model's calls), and what session identity does the server get?
 - Method: python3 stdlib stub MCP server in a plugin dir, loaded with `claude -p --plugin-dir` (no install); logs inspected for PIDs and counters.
 - Result: (1) Stop and UserPromptSubmit `mcp_tool` hooks reach the same server PID as model calls; a `{"decision":"block",...}` tool text blocks Stop, and the second Stop payload has `stop_hook_active=true`. (2) Skill-frontmatter hooks (Stop, PreToolUse) fire only after the skill is invoked; skill UserPromptSubmit did not fire in the invoking turn (not tested on a later turn). (3) Plugin-level hooks are session-global. (4) Hook stdin has `session_id`, `transcript_path`, `cwd`, `prompt_id`, etc.; MCP `initialize` params and tool-call `_meta` carry NO session_id; hook-originated calls carry no `_meta`. The server sees the session id only via env `CLAUDE_CODE_SESSION_ID` at spawn, which goes stale after `/clear`. (5) One server process per session (two concurrent `claude -p` gave two PIDs); `/compact` keeps PID and state; `/clear` changes session_id but keeps PID and counter (no respawn). (6) Plugin loads from a directory with no build; qualified server ref `plugin:spike:stub` works; `-p` needed `--allowedTools mcp__plugin_spike_stub`.
@@ -11,7 +11,7 @@ Files: `spike1/RESULTS.md`.
 - Producing command: `claude -p --plugin-dir <plug> --model haiku --allowedTools mcp__plugin_spike_stub ...` (stub logs: server*.log, hooks.log).
 
 ## Spike 2: five-language comparison
-Files: `spike2/SPEC.md` (shared spec), `spike2/<candidate>/RESULTS.{md,json}`.
+Files: none kept; the shared spec and the per-candidate RESULTS files were removed on 2026-12-07 and remain under git history and the v0.1.3 tag.
 - Question: which language suits a stdio MCP server (the "regspike" register: begin_interview, log_item, resolve, park, note_prompt, check_stop, status, resume; JSONL journal)?
 - Method: same spec and six offline tests per language, built in pinned podman containers (`podman` explicitly), artefact run on the host. Harness (host python3): spawn, MCP `initialize`, time to first response line, wait 1 s after `notifications/initialized`, read VmRSS, kill; 20 runs, median and p95. Build time is the median of 3 builds. Live gate: Stop `mcp_tool` hook -> `check_stop` in a plugin copy, `claude -p --plugin-dir <dir> --model haiku --allowedTools mcp__plugin_<plugin>_<server>`, at most 2 runs, PASS = Stop blocked via check_stop on the same server PID.
 
@@ -29,7 +29,7 @@ Files: `spike2/SPEC.md` (shared spec), `spike2/<candidate>/RESULTS.{md,json}`.
 
 Other facts from the files:
 - Protocol negotiated 2025-06-18 in all five. Offline tests: six per language, all passed in container.
-- Images: node:lts-slim (node v26.13.1; host v26.10.0), oven/bun:1 (bun 1.4.4), golang:1-bookworm (go1.27.4), rust:1-slim (rustc 1.100.0), python:3.12-slim. Digests are in each RESULTS file. Runtime versions differ between host and container for node and python (python host 3.14.7 vs container 3.12).
+- Images: node:lts-slim (node v26.13.1; host v26.10.0), oven/bun:1 (bun 1.4.4), golang:1-bookworm (go1.27.4), rust:1-slim (rustc 1.100.0), python:3.12-slim. Digests were in the per-candidate RESULTS files and are not kept. Runtime versions differ between host and container for node and python (python host 3.14.7 vs container 3.12).
 - Transitive counts are not one method: go = indirect entries in go.mod; ts-bun = bun.lock entries; rust = unique name+version from `cargo tree`; python = 28 dist-info minus mcp; ts-node = prod tree.
 - Rust glue about 45 lines of macros; Go about 100 lines; ts-bun about 15 lines of tool registration. Go: `Stale` exists in the type but no transition produces it (spec silent).
 - Live spend per candidate: ts-node USD 0.0123, ts-bun 0.0073, go about 0.013, rust 0.0079 (run 1 of 2), python about 0.018.
@@ -39,10 +39,10 @@ Caveats:
 - Invalid first live runs: with cwd inside the plugin dir, `claude` also loads the plugin's `.mcp.json` as a project server, shadowing the plugin server so hooks report "not connected". This invalidated ts-node run 1, go run 1 and python runs 1-2 (the python file says the cause was "unverified" until the corrected run 3 from a neutral cwd passed). Valid runs use a neutral cwd with `--plugin-dir ../plug`.
 - Build seconds are not comparable (different inclusion of dependency downloads, shown in the table). Artefact bytes are not like for like (runtime embedded or not).
 - Container-wrapped start was not measured (go: not measured; python: reply obtained, not timed).
-- Producing commands: per-candidate `build.sh` (rootless podman, `-v <dir>:/work:Z --userns=keep-id`), host `harness.py` for start/RSS, `claude -p ...` as above. The RESULTS.json files hold the same numbers.
+- Producing commands: per-candidate `build.sh` (rootless podman, `-v <dir>:/work:Z --userns=keep-id`), host `harness.py` for start/RSS, `claude -p ...` as above. The removed RESULTS.json files held the same numbers.
 
 ## Spike 3: change-request test (Rust vs TypeScript on Node)
-Files: `spike3/CHANGES.md`, `spike3/acceptance.py`, `spike3/acceptance-{rust,ts-node}.txt`, `spike3/{rust,ts-node}/RESULTS3.md` and `LOG.tsv`.
+Files: `spike3/acceptance.py` is kept; the change list, the acceptance outputs and the per-language RESULTS3 and LOG files were removed on 2026-12-07 and remain under git history and the v0.1.3 tag.
 - Question: how well does each language hold up when an agent changes a working server?
 - Method: each agent copied its spike 2 implementation and made three changes in order (C1 stale propagation with `depends_on`/`reopen`; C2 `decision` kind with user-only resolve; C3 journal schema versioning, `v: 2` and `ts`), building and testing only through a wrapper `run.sh` that logs to `LOG.tsv` (cap 12 invocations per change). A separate black-box script (`acceptance.py`) checks scenarios A1-A7 over MCP stdio.
 - Result:
@@ -61,7 +61,7 @@ Files: `spike3/CHANGES.md`, `spike3/acceptance.py`, `spike3/acceptance-{rust,ts-
 - Producing commands: `run.sh` (Rust: `build.sh test` via podman rust:1-slim; ts-node: podman node:lts-slim `build.sh`), `python3 acceptance.py` against each binary (output in `acceptance-*.txt`).
 
 ## Spike 4: skill-start detection
-Files: `spike4/RESULTS.md`.
+Files: none kept; the spike 4 RESULTS file was removed on 2026-12-07 and remains under git history and the v0.1.3 tag.
 - Question: can a hook detect that a skill has started (to start an interview), including typed `/skill`?
 - Method: documentation check (hooks.md) plus two live `claude -p` runs (haiku, plugin spike4, neutral cwd, each capped at `--max-budget-usd 0.05`); the stub server log records the substituted values.
 - Result: `mcp_tool` `input` supports `${path}` substitution from hook JSON. UserPromptSubmit `${prompt}` works (both a prose request and a raw `/probe hello world`). PreToolUse with matcher `Skill` gives `${tool_input.skill}` = `spike4:probe` (plugin-qualified; `name`/`args` are empty). A typed `/probe` does not trigger PreToolUse; UserPromptExpansion fires with `command_name="spike4:probe"`, `command_args="hello world"`, `prompt="/spike4:probe hello world"` (UserPromptSubmit also fires first). `session_id` substitution works; hook-called tools get no `_meta`.
@@ -69,8 +69,24 @@ Files: `spike4/RESULTS.md`.
 - Producing command: `claude -p --plugin-dir <spike4 plugin> --model haiku --max-budget-usd 0.05 ...`.
 
 ## Omitted by design
-Stub-server and candidate source, binaries, container build logs, node_modules, journals and plugin dirs are not copied. The spike 3 `RESULTS.md/.json` copies are identical to the spike 2 files and are not duplicated.
+Stub-server and candidate source, binaries, container build logs, node_modules, journals and plugin dirs are not copied. The spike 3 `RESULTS.md/.json` copies were identical to the spike 2 files and were not duplicated.
 
 ## Spike 5: Stop-hook message substitution (2026-11-16)
 
 One trial, haiku, Claude Code 2.1.325, USD 0.0074. A Stop-event `mcp_tool` hook with input `{"last_assistant_message":"${last_assistant_message}"}` delivered a 6,869-character final message (quotes, backslashes, newlines, `?`, unicode, JSON fragment) to the server with matching length and sha256; no `_meta` on the call. Short and empty messages were not tested. Notes: `spike5/RESULTS.md`.
+
+## Spike 6: session_id in UserPromptSubmit and Stop mcp_tool hooks (2026-11-16)
+
+Two runs, haiku, Claude Code 2.1.325, plugin spike6 (derived from the spike 5 plugin), USD 0.00508 and 0.00311. Files: none kept; the spike 6 RESULTS file was removed on 2026-12-07 and remains under git history and the v0.1.3 tag. Hooks: UserPromptSubmit to `note_prompt` with `session_id` and `prompt`; Stop to `check_stop` with `session_id` and `last_assistant_message`, plus a call to a tool that does not exist (`nonexistent_tool`) with `session_id`. Command: `claude -p --plugin-dir ../plug --model haiku --max-budget-usd 0.15 --output-format json` from a neutral working directory, with the hook mode text set to a marker line in run 1 and to `{}` in run 2.
+- Q-A pass: `session_id` was substituted in both hooks, each hook logged the same id per run, equal to the result's `session_id`, and the calls carried no `_meta`.
+- Q-B: the UserPromptSubmit return text was not visible to the model in either run (run 1 answered that the marker was not in its context; run 2 saw no bare {}).
+- Q-C: a Stop hook returning `{}` allowed the turn, and `nonexistent_tool` was still called on the server (logged), with no "hook error" or "nonexistent" text in the output.
+- Caveats: two single trials, haiku, one Claude Code version.
+
+## Evidence folded (2026-12-07)
+
+Added 2026-12-07 under #181; no decided text above is altered. Facts from the removed spike 1 and spike 4 RESULTS files that the sections above did not state. Each is from one haiku trial on one machine (<machine-A>) with Claude Code 2.1.325.
+- Spike 1: hook-originated calls carry only the static input (no `_meta`), and the UserPromptSubmit `mcp_tool` hook fired before the first model call, on the same server PID.
+- Spike 1: a manual `/compact` under stream-json `-p` kept the server PID and counter=1 unchanged.
+- Spike 1: on `/clear` the session_id changed (<session-01> to <session-02>, labels only) while the server PID and counter stayed, and the server's environment kept the old id.
+- Spike 4: per the documentation, the PreToolUse matcher accepts any tool name and a typed `/skill` bypasses PreToolUse (UserPromptExpansion fires instead), which the live run confirmed.

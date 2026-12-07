@@ -21,7 +21,7 @@ Expected: an `engage` row with `skill` `query-walkthrough` and `owner_skill` `qu
 Step 1, `/grill-me Choose a name for a small hiking-log app`, then Esc. The `start` row was written by the hook (verbatim):
 
 ```
-{"implicit":false,"interview_id":"iv-20261129T000112Z-90cc68b7","kind":"start","prompt_count":1,"route":"hook","seq":1,"session_id":"ef4fb455-283c-460b-a498-c6e7d785c53b","skill":"grill-me","ts":"2026-11-29T00:01:12Z","v":2}
+{"implicit":false,"interview_id":"iv-20261129T000112Z-90cc68b7","kind":"start","prompt_count":1,"route":"hook","seq":1,"session_id":"<session-08>","skill":"grill-me","ts":"2026-11-29T00:01:12Z","v":2}
 ```
 
 No `engage` row at that point. The first `status` call in the transcript (tool result, after 00:01:20) reported `"owner_skill":"grill-me"` and `"state":"pending"`, so the interview was pending when the second prompt arrived.
@@ -36,7 +36,7 @@ Step 2, the runner typed `/query-walkthrough Decide three small things ...`. The
 So the `query-walkthrough` skill was never invoked. The hook fired `skill_started` a second time (journal `hook` rows seq 4, tool `skill_started`), for `grill-me`. The resulting rows (verbatim; items and stop rows omitted):
 
 ```
-{"kind":"hook","seq":4,"session_id":"ef4fb455-283c-460b-a498-c6e7d785c53b","tool":"skill_started","ts":"2026-11-29T00:01:20Z","v":2}
+{"kind":"hook","seq":4,"session_id":"<session-08>","tool":"skill_started","ts":"2026-11-29T00:01:20Z","v":2}
 {"kind":"engage","seq":5,"skill":null,"ts":"2026-11-29T00:01:27Z","v":2,"via":"begin_interview"}
 ```
 
@@ -100,7 +100,7 @@ Pending at the time of the claim (`status` result, 09:32:42, before any `begin_i
 The claim (`begin_interview` with `skill` `query-walkthrough` at 09:32:52 returned `{"existing":true,...,"state":"active"}`). Journal rows (verbatim):
 
 ```
-{"implicit":false,"interview_id":"iv-20261129T093228Z-f632cb78","kind":"start","prompt_count":1,"route":"hook","seq":1,"session_id":"b8488376-d326-4209-8771-fee93c41a3cf","skill":"grill-me","ts":"2026-11-29T09:32:28Z","v":2}
+{"implicit":false,"interview_id":"iv-20261129T093228Z-f632cb78","kind":"start","prompt_count":1,"route":"hook","seq":1,"session_id":"<session-09>","skill":"grill-me","ts":"2026-11-29T09:32:28Z","v":2}
 {"kind":"engage","seq":5,"skill":"query-walkthrough","ts":"2026-11-29T09:32:52Z","v":2,"via":"begin_interview"}
 ```
 
@@ -117,7 +117,7 @@ Prompts: `/query-walkthrough Plan a small recipe-sharing website. ...`, an answe
 - Journal (verbatim):
 
 ```
-{"implicit":false,"interview_id":"iv-20261129T093320Z-189adf63","kind":"start","prompt_count":1,"route":"hook","seq":1,"session_id":"d4c1074f-cd6c-45a8-9b2c-121547649e54","skill":"query-walkthrough","ts":"2026-11-29T09:33:20Z","v":2}
+{"implicit":false,"interview_id":"iv-20261129T093320Z-189adf63","kind":"start","prompt_count":1,"route":"hook","seq":1,"session_id":"<session-10>","skill":"query-walkthrough","ts":"2026-11-29T09:33:20Z","v":2}
 {"kind":"engage","seq":2,"skill":null,"ts":"2026-11-29T09:33:33Z","v":2,"via":"begin_interview"}
 {"end_kind":"normal","kind":"end","mode":"register","reason":null,"seq":42,"ts":"2026-11-29T09:36:03Z","v":2}
 ```

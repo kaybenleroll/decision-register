@@ -67,7 +67,7 @@ Debug log and `/proc` (verbatim):
 
 ```
 "serverVersion":{"name":"register-ts","version":"0.1.3"}
-pid 1280416: exe=/home/mcooney/.local/share/mise/installs/node/26.10.0/bin/node cmd=node <run>/mise/data-ts/installs/github-kaybenleroll-decision-register/0.1.3/register.mjs
+pid 1280416: exe=<home>/.local/share/mise/installs/node/26.10.0/bin/node cmd=node <run>/mise/data-ts/installs/github-kaybenleroll-decision-register/0.1.3/register.mjs
     env REGISTER_IMPL=ts
     env REGISTER_TS_BUNDLE=<run>/mise/data-ts/installs/github-kaybenleroll-decision-register/0.1.3/register.mjs
 ```
