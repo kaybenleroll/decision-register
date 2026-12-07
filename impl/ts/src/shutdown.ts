@@ -5,10 +5,9 @@ export const SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 } as const;
 
 /**
  * How long an EOF shutdown waits for the client to read the queued stdout before it gives up and exits 0
- * with the reply tail dropped. The figure is the Rust build's SIGNAL_BOUND (impl/rust/src/shutdown.rs),
- * reused so the two builds share one declared number; the reason for a bound at all is that a client
- * that has closed stdin but never reads stdout would otherwise keep the server alive until SIGKILL.
- * Rust mirrors the figure (`DRAIN_BOUND` in impl/rust/src/main.rs): its reply writer runs on its own thread.
+ * with the reply tail dropped. The figure is the retired Rust build's SIGNAL_BOUND (impl/rust/src/shutdown.rs
+ * at the git tag `retired-rust`); the reason for a bound at all is that a client that has closed stdin but
+ * never reads stdout would otherwise keep the server alive until SIGKILL.
  */
 export const DRAIN_BOUND_MS = 5000;
 

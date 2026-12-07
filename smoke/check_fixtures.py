@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Offline smoke fixtures check (slices P3, P4; REQ-82); stdlib only; spends nothing and starts no claude session.
-Run: python3 -I smoke/check_fixtures.py [--rs CMD] [--ts CMD]   (defaults: the release Rust binary and the TS bundle; build both first)
+Run: python3 -I smoke/check_fixtures.py [--ts CMD]   (default: the TS bundle; build it first)
 
 1. Static: the stub skill is named exactly grill-me and lives outside plugin/; the hook inputs in plugin/hooks/hooks.json
    carry the argument names the scripted prompts below use; the skill name matches the hook matcher and tool_schema.
 2. Replay: the scripted prompts of smoke/fixtures/fixtures.json are sent as the three hook-facing tools (note_prompt,
-   skill_started, check_stop) to BOTH builds through conformance/run.py, one scenario per live-smoke check (2) to (6);
+   skill_started, check_stop) to the TS build through conformance/run.py, one scenario per live-smoke check (2) to (6);
    check 2 asserts prompt_seen true (state none never counts note_prompt), as smoke/run.sh does.
 """
 import importlib.util, json, os, re, sys
@@ -102,11 +102,10 @@ def replay(name, cmd):
 
 
 def main(a):
-    cmds = {"rs": [os.path.join(ROOT, "impl/rust/target/release/register-rs")],
-            "ts": ["node", os.path.join(ROOT, "impl/ts/dist/register.mjs")]}
+    cmds = {"ts": ["node", os.path.join(ROOT, "impl/ts/dist/register.mjs")]}
     while a:
         x = a.pop(0)
-        if x in ("--rs", "--ts") and a:
+        if x == "--ts" and a:
             cmds[x[2:]] = a.pop(0).split()
         else:
             print(__doc__.strip())

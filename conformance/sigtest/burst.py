@@ -1,5 +1,5 @@
 """4000 pipelined log_item calls with a signal sent mid-flight, repeated.
-Usage: python3 -I conformance/sigtest/burst.py <rust|ts> <SIGINT|SIGTERM|SIGHUP> ITERS DELAY_S TAG <late|live>
+Usage: python3 -I conformance/sigtest/burst.py <ts> <SIGINT|SIGTERM|SIGHUP> ITERS DELAY_S TAG <late|live>
 `late`: the reader starts after the signal (the pipe fills, the server blocks in a reply write); `live`: the reader runs throughout.
 Good = journal whole and gapless, journal items exceed received replies by 0 or 1 (a reply in flight at exit is journalled but not
 delivered), no pid file, one decision log flagged interrupted, exit code 128 plus the signal number. Note: for ts the `late` reader is not a valid pass criterion: only part of the replies arrive (not diagnosed), so the

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Release consistency check (slice R1, #32; REQ-77); Python standard library only; no network.
 
-Run: python3 -I .github/scripts/check_release.py [--tag vX.Y.Z] [--rs PATH] [--ts PATH]
+Run: python3 -I .github/scripts/check_release.py [--tag vX.Y.Z] [--ts PATH]
 
-Asserts that the plugin, the Rust crate and the TypeScript package carry one version, equal to the tag when --tag is
+Asserts that the plugin and the TypeScript package carry one version, equal to the tag when --tag is
 given (otherwise equal to the plugin version), and that the tool_schema in contract/tools.json equals the one the plugin
-hooks send. With --rs and/or --ts it also starts that built artefact, calls `status`, and checks that its server_version
+hooks send. With --ts it also starts that built artefact, calls `status`, and checks that its server_version
 and tool_schema equal the expected values (so the asset that would be uploaded is the one checked). Exit status 1 on any
 failure.
 
@@ -19,7 +19,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 bad = []
@@ -62,13 +61,10 @@ def status_of(cmd):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag")
-    ap.add_argument("--rs")
     ap.add_argument("--ts")
     a = ap.parse_args()
 
     plugin = jload("plugin/.claude-plugin/plugin.json")["version"]
-    with open(os.path.join(ROOT, "impl/rust/Cargo.toml"), "rb") as f:
-        cargo = tomllib.load(f)["package"]["version"]
     npm = jload("impl/ts/package.json")["version"]
     if a.tag is not None:
         check(re.fullmatch(r"v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", a.tag) is not None, "tag %r has the form vMAJOR.MINOR.PATCH" % a.tag)
@@ -76,7 +72,6 @@ def main():
     else:
         want = plugin
     check(plugin == want, "plugin.json version %s equals %s" % (plugin, want))
-    check(cargo == want, "Cargo.toml version %s equals %s" % (cargo, want))
     check(npm == want, "package.json version %s equals %s" % (npm, want))
 
     schema = jload("contract/tools.json")["tool_schema"]
@@ -84,7 +79,7 @@ def main():
     sent = {h["input"]["tool_schema"] for g in hooks.values() for x in g for h in x["hooks"] if "tool_schema" in h["input"]}
     check(sent == {schema}, "plugin hooks send tool_schema %s, contract is %s" % (sorted(sent), schema))
 
-    for name, cmd in (("register-rs", [a.rs] if a.rs else None), ("register.mjs", ["node", a.ts] if a.ts else None)):
+    for name, cmd in (("register.mjs", ["node", a.ts] if a.ts else None),):
         if cmd is None:
             continue
         st = status_of([os.path.abspath(c) if os.path.exists(c) else c for c in cmd])

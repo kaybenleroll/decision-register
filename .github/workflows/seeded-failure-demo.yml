@@ -11,28 +11,7 @@ on:
 permissions:
   contents: read
 
-env:
-  CARGO_TERM_COLOR: never
-
 jobs:
-  rust-unit:
-    name: Seeded Rust unit failure makes cargo test fail
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install the Rust toolchain pinned in impl/rust/rust-toolchain.toml
-        run: |
-          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' impl/rust/rust-toolchain.toml)
-          test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal
-
-      - name: Control passes, seeded unit test fails
-        run: python3 -I .github/scripts/seeded_failure_demo.py rust
-
   ts-unit:
     name: Seeded TypeScript unit failure makes npm test fail
     runs-on: ubuntu-24.04
@@ -57,23 +36,13 @@ jobs:
         run: python3 -I .github/scripts/seeded_failure_demo.py ts
 
   conformance:
-    name: Seeded conformance scenario makes the suite fail (both builds)
+    name: Seeded conformance scenario makes the suite fail (TypeScript build)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Install the Rust toolchain pinned in impl/rust/rust-toolchain.toml
-        run: |
-          channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' impl/rust/rust-toolchain.toml)
-          test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal
-
-      - name: Build the Rust binary
-        working-directory: impl/rust
-        run: cargo build --release --locked
 
       - name: Set up Node (version from impl/ts/.nvmrc), with the npm cache
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -87,9 +56,6 @@ jobs:
         run: |
           npm ci
           npm run build
-
-      - name: Control passes, seeded scenario fails (register-rs)
-        run: python3 -I .github/scripts/seeded_failure_demo.py conformance -- impl/rust/target/release/register-rs
 
       - name: Control passes, seeded scenario fails (register.mjs)
         run: python3 -I .github/scripts/seeded_failure_demo.py conformance -- node impl/ts/dist/register.mjs

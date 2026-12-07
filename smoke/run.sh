@@ -22,7 +22,7 @@
 # Cost: --max-budget-usd per call (a client-side estimate that can be passed, so the per-call cap is small), the running
 # total is printed after each call, and a total of USD 0.25 or more fails check (8) and the suite. Beyond about USD 1 needs
 # the user (REQ-3). Each call has a `timeout`; exit 124 is a FAIL, not a hang (an earlier probe timed out with no output).
-# Server build: SMOKE_IMPL=ts (default) or rs; the matching build must exist (see plugin/README.md).
+# Server build: SMOKE_IMPL=ts (the only build; the Rust build was retired, #168); the build must exist (see plugin/README.md).
 # A paid run first probes the chosen build locally (smoke/probe_server.py, no claude) and refuses a stale one. Claude Code ignores CLAUDE_PLUGIN_DATA for a --plugin-dir plugin (data root is $cfg/plugins/data/decision-register-inline/<hash>/, shared by all calls), so that directory is wiped before each call.
 # Requires: bash, jq, timeout, awk; claude for a paid run. Spends nothing and writes nothing in dry-run.
 set -u
@@ -73,9 +73,8 @@ result() { # $1 id, $2 PASS|FAIL, $3 detail
 # Environment for every claude call; exported only for the call (env), never to this shell's config.
 claude_env=(CLAUDE_CONFIG_DIR="$cfg" REGISTER_IMPL="$impl")
 case $impl in
-rs) claude_env+=(PATH="$root/impl/rust/target/release:$PATH") ;;
 ts) ;;
-*) echo "SMOKE_IMPL must be ts or rs" >&2; exit 2 ;;
+*) echo "SMOKE_IMPL must be ts" >&2; exit 2 ;;
 esac
 
 # call <id> <prompt>: runs one claude -p, leaves the stream in $out and sets cost/rc.
@@ -139,7 +138,6 @@ if [ "$spend" = 1 ]; then
     fi
     case $impl in
     ts) [ -f "$root/impl/ts/dist/register.mjs" ] || { echo "TS build missing: cd impl/ts && npm run build" >&2; exit 2; } ;;
-    rs) [ -x "$root/impl/rust/target/release/register-rs" ] || { echo "Rust build missing: cd impl/rust && cargo build --release" >&2; exit 2; } ;;
     esac
     # Pre-flight (nothing is rebuilt): start the chosen build locally, ask it for status, compare with the repository.
     want_schema=$(jq -r .tool_schema "$root/contract/tools.json") || exit 2
@@ -151,7 +149,6 @@ if [ "$spend" = 1 ]; then
     fi
     case $impl in
     ts) probe_cmd=(node "$root/impl/ts/dist/register.mjs"); rebuild="cd impl/ts && npm ci && npm run build" ;;
-    rs) probe_cmd=("$root/impl/rust/target/release/register-rs"); rebuild="cd impl/rust && cargo build --release" ;;
     esac
     mkdir -p "$root/.scratch" || exit 1
     probe=$(python3 -I "$root/smoke/probe_server.py" "$root/.scratch/smoke-probe-data" "${probe_cmd[@]}") || {
