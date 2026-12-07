@@ -80,3 +80,42 @@ For the user to confirm or change at approval of docs/requirements.md:
 - Port arm G (ADR 0001's base). Rejected by the user (REQ-4); additionally the arm G state design assumed a shared directory and cap counters that never reset (ADR 0001 section 2.8 R2). Its behaviour is kept as a specification only where requirements say so (REQ-81).
 - Enforcement in skill prose only (option c in E1, tool-response-only). Rejected: ADR 0001 evidence shows prose enforcement is the status quo (grill-me has no enforcement section), and tool responses cannot catch the model not calling the tool. A rule-only checklist matched the prototype in the earlier study [recalled, requirements section 11, not re-checked], so this rejection rests on REQ-2 (the user's decision), not on measured superiority.
 - Fork of the stock sequential-thinking server. Not chosen (REQ-4); it would also carry its licence notice (requirements-inputs E2).
+
+## 7. Evidence folded (2026-12-07)
+
+Added 2026-12-07 under #181; no decided text above is altered. This section keeps findings that appeared only in two live-run records removed in this unit: live run 3 (2026-11-19, issue #78, Claude Code 2.1.328, haiku, default permission mode, sessions A and D on the TypeScript build and session B on the Rust build, driven through `tmux`) and live run 5 (2026-11-25, issue #122, Claude Code 2.1.332, haiku, the 0.1.3 Rust build only). Both files remain in git history and under the v0.1.3 tag. Every result is a single trial on one machine (<machine-A>), and the "user" answers were typed by the driving agent.
+
+### 7.1 Live run 3 (2026-11-19)
+
+- V2 (#24): the launcher served the TypeScript build under REGSPIKE_IMPL=ts and the Rust binary when it was unset, but `.mcp.json` has no variable expansion, so the variable expansion itself was not exercised. Both builds listed 12 tools (nine model-facing, three hook-facing), also in `/mcp`.
+- D3: in default mode with no pre-existing allow rules every model-facing register call prompted (`status`, `begin_interview`, `log_item`, `resolve`, `end_interview`), while hook-facing tools never prompted and the hooks never stalled. `status`, `log_item` and `resolve` offered a "don't ask again" option; `begin_interview` and `end_interview` offered only yes or no. In default mode a "this time" answer means one prompt per call.
+- `/compact` (#26): `status` afterwards showed the same interview id, last_event 34, hook_health counts 7, 1 and 7 for `note_prompt`, `skill_started` and `check_stop`, with Q1 Resolved and Q2 to Q4 open.
+- V7 Q1 (#36): a SessionStart command hook with matcher `compact` returned additionalContext that reached the model after `/compact` (the control answered NONE before it). An `mcp_tool` hook, which is what the register would use, was not tested.
+- V7 Q2: the skill text was retained verbatim after `/compact`, but Claude Code itself re-injects invoked skills ("Skills restored (grill-me)"), so this is harness behaviour from a single trial.
+- V4 (#26): across `/clear` the server process survived and the session_id changed; the old interview ended `abandoned` with reason "session change". The leg "status in the new session reports a different interview id" was not shown, because haiku did not engage the skill's register mode and the hook-started interview ended `stood_down` ("skill did not engage"); that is a model-behaviour limit, not a server finding.
+- V6 (#28): a throwaway SessionEnd command hook fired, but its `mcp_tool` `end_interview` hook left no end row and the journal stayed live with its pid file; the cause (settings source, teardown order or reach) was not separated, and the shipped plugin has no SessionEnd hook.
+- V1 (#23), failing server: with a missing bundle the launcher serves a stub and nothing is visible; with a bundle that exits at once the server showed failed with 0 tools, a stop-hook-error notification ("stop hook reported a problem") appeared, and interactively the hooks showed "not connected". It was visible but not blocking, and a run cost USD 0.00286. A failed start is cached per project for 15 minutes, which affects install-order advice.
+- Not run: the Stop gate in default mode (check 11) and the `end_interview` abandon prompt (check 13). The run's spend was roughly USD 0.10 to 0.15 on haiku.
+
+### 7.2 Live run 5 (2026-11-25, `owner_skill`)
+
+Paths, each one session with haiku:
+- Path A (fresh owner) passed twice (`-p` and interactive): `status` after `/grill-me` read `pending` with owner_skill grill-me, and `begin_interview` returned existing:true with state `active`.
+- Path B (guest) passed: query-walkthrough stated "GUEST (query-walkthrough)", never called `begin_interview` or `end_interview`, and the only end row came from the later grill-me call.
+- Path C (re-invocation after `/compact`) passed: a second `/grill-me` was the owner, made no `begin_interview` call and ended the interview once with end_kind `normal`.
+- Path D1 (resume sets owner) passed: a leftover journal made `/grill-me` ask resume or discard, `resume` with a skill set the owner, and the hook-started pending interview ended `stood_down` with reason "replaced by resume".
+- Path D2 (handover) passed with the marker typed by hand ("from query-walkthrough (ownership handed over)"): grill-me stated "OWNER (grill-me, handover)", made no claim and ended the interview while owner_skill stayed query-walkthrough.
+- Path E (implicit null owner claimed by `begin_interview`) passed as test setup: `/grill-me` stated "OWNER (grill-me, claim)" and the journal gained an `engage` row with skill grill-me.
+- Path F (a different skill claiming a pending interview) and path G (the real `switch` flow) were not exercised.
+- Path H passed: version_mismatch was null in all 18 status results parsed by script, every one with tool_schema 5.
+
+Anomalies and skill defects:
+1. `claude -p` with `--resume` starts a new server process, so a multi-turn interview cannot be tested under `-p`; `log_item` and `resolve` failed with "unfinished journal" until `resume` was called, and the user-answer budget was then 0.
+2. hook_health.prompt_seen read false in every interactive `status` after a skill started, although `note_prompt` counted 1 to 4 (it read true on the first status before any skill). This was not diagnosed and no cause is recorded.
+3. Under `-p` haiku ignored the skill rule "never pass `id` to `log_item`" and the server accepted the first such id; interactive calls did not pass `id`. Model behaviour, single trial.
+4. As guest, query-walkthrough asked whether to close the grill-me interview instead of continuing into the host skill's next step; the guest rule (no `end_interview`) held.
+5. The Stop gate blocked the guest's closing question as unlogged, so the guest logged its own Q2 as a question item.
+6. In D2 one prompt answered Q1 and asked to park Q2, and `park` failed because the per-prompt budget allowed one answer; this is the budget working as designed (H1) but it cost a turn.
+7. No status field was missing or malformed in any saved response.
+
+Spend was USD 0.0325 for three `-p` calls plus an estimate of about USD 0.16 for the unmetered interactive session (uncertain to within a factor of 2). The paid evaluation, `smoke/run.sh --spend` and any TypeScript-build live session were not run.

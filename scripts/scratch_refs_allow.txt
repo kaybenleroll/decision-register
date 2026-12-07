@@ -15,7 +15,6 @@ docs/evidence/spike2/python/RESULTS.json	Corrected run 3 with cwd=.scratch/spike
 docs/evidence/spike2/python/RESULTS.md	Corrected run 3 with cwd=.scratch/spike2/python/cwd and --pl
 docs/evidence/spike3/CHANGES.md	 the server described in .scratch/spike2/SPEC.md. Work on a 
 docs/evidence/spike3/ts-node/LOG.tsv	.scratch/spike3/ts-node:/work
-docs/evidence/spikes.md	committed (they stay in `.scratch/`).
 docs/plan.md	rview into the project's .scratch/; grill-me step 8 replay r
 docs/requirements-inputs.md	rview into the project's .scratch/; grill-me step 8 replay r
 docs/requirements.md	t goes in the project's `.scratch/` if that directory exists

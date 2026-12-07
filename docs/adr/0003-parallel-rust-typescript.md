@@ -78,3 +78,53 @@ REQ-72 lists "failed acceptance runs per change" as a measure but also says "fix
 - Evidence: a near-tie. A six-member panel reading only measured facts split 3-3, all low confidence (L2). An earlier panel split 5 Rust, 1 TypeScript but leaned on the Rust tie-break (L1). Per-run jury output was ephemeral and not kept.
 - The 20% margin rule (section 4, step 5) and the Rust tie-break were not applied. They are superseded by this decision; the original text above is kept so the history stays visible.
 - Retirement is pending. Retirement is reversible only by restoring from a tag. The procedure (section 4, step 7: tag `retired-rust`, archive, remove Rust from CI and the release assets, make TypeScript the launcher default per REQ-73) is not done by this record. It is a later, separate unit with its own approval, after release milestone R1 (#32), under issue #33. Until then REQ-73 is unchanged and the launcher default stays `register-rs`.
+
+## 9. Evidence folded (2026-12-07)
+
+Added 2026-12-07 under #181; no decided text above is altered. This section keeps the findings that appeared only in the evidence files removed in this unit: the performance comparison, the I5 parity check, the early-stop memo and the power-simulation files. Those files remain in git history; the performance comparison and the I5 parity check are also under the v0.1.3 tag, but the early-stop memo and the power-simulation files were added after it and are in git history only. The figures are single measurement sets taken on one development machine (<machine-A>) on a normal desktop session that was not quiesced (load average 4.33 at the start of the full run, no CPU pinning); the client was a Python process over pipes, not Claude Code's MCP client, so absolute figures are lower bounds on what a hook costs end to end. Nothing here changes the retirement rule in section 4 or the decision in section 8.
+
+### 9.1 Performance comparison, measured 2026-11-19 (refs #32)
+
+This was not one of the five counted changes and it does not touch the token test; it informs only which build to run day to day. The first full run overlapped the author's own polling shells and was 1.5 to 4 times slower on warm calls; the cold start, latency and scaling tables used the second run (the third agreed within a few percent), while the RSS, robustness and artefact figures below came from the first, noisy run (not timing-sensitive), and the ranking of the builds was the same in every run.
+
+- Cold start to the `initialize` reply through the launcher, median over 50 starts: Rust 4.1 ms (p95 5.0), TypeScript 41.0 ms (p95 45.8). The launcher adds about 3 ms to the Rust start and about 1.6 ms to the TypeScript one.
+- Idle resident memory, median of 30 servers: Rust 2.8 MiB, TypeScript 53.4 MiB, a 19-fold ratio; after a 45-call scripted interview 3.0 and 55.3 MiB.
+- Model-facing `status` at about 260 items: median 1.236 ms (Rust) against 0.279 ms (TypeScript). Hook-facing calls stayed under 0.5 ms (maximum over 600 calls) in both builds.
+- At 100,000 events with about 50,000 items, replay is 11.1 s (Rust) against 8.1 s (TypeScript), superlinear in the item count, so Rust is slower only at register sizes no interview reaches. At that size Rust's `status` takes 263 ms against 72 ms and `log_item` 8.7 ms against 0.55 ms (TypeScript).
+- Large prompt payload: a 16 MiB `note_prompt` takes 71.7 ms (Rust) and 72.4 ms (TypeScript), leaving 6.9 MiB (Rust) against 149.7 MiB (TypeScript) resident.
+- Robustness as measured on 2026-11-19, before issue #90: SIGINT, SIGTERM, SIGHUP and SIGKILL (return codes -2, -15, -1, -9) killed both builds, leaving 1 event on disk (7 after one Stop check, 8 on EOF), the pid file and no decision log, and a new server's `resume` succeeded. A signal already ignored by the parent (`nohup`, a trailing `&`) stayed ignored in the Rust build (still running after 2 s) but was reset to default and killed the TypeScript build. Issue #90 superseded this for signals; both builds now handle them like stdin EOF.
+- Recommendation recorded then: run Rust first (the launcher default); speed alone is a coin flip, so install footprint (no Node 26 prerequisite) decides, and this says nothing about which language to retire.
+
+### 9.2 I5 parity check, run 2026-11-18 (REQ-71, AC3 of #67)
+
+One 21-call session was sent to the Rust build at the S-90a harness commit and to the TypeScript build of branch issue-68-i5-ts, leaving the contract and both builds unchanged. After normalising only timestamps, the interview id and the scratch path prefix, the results were identical for tool replies on 20 of 21 calls, all 22 events in the journal except the `end.reason` field, the set of files written, the journal file mode and the decision-log header, with empty stderr on both. Four differences were found:
+
+1. For `end_interview` on a complete interview (end_kind `ended_after_completion`), Rust writes `end.reason` as null and TypeScript writes "end_interview".
+2. The `check_stop` block reason for a question missing from the register differs in wording (the suite checks the block decision, not the text).
+3. The decision-log body differs (Rust one section per item; TypeScript a bullet list plus a hook-health section); only the header is fixed by the contract.
+4. JSON key order: Rust sorts keys alphabetically, TypeScript uses schema order; equal as JSON, different as text.
+
+Three of the four were later closed by editing a build (two in TypeScript, one in Rust), and the fourth was ruled not significant on 2026-11-19 (key order is not significant in replies and journals except in the pid file). It was one session, so it is a spot check and not a permanent harness.
+
+### 9.3 Early-stop memo of 2026-11-29 and the power simulation
+
+The memo (2026-11-29, assistant-authored) proposed ending the five-change count (Proposal A) and found the language choice not determined by the evidence (Proposal B). It decided nothing itself: ending the count would override EXP Q8 ("E1 waits for both, no interim decision"), needs the user's approval and retires nothing.
+
+Why the count could not proceed or carry the decision:
+- Counting position: zero of five changes were counted. #80 was named change 1 but its issue said "not yet chosen"; it was moved back to M5 and is behaviour-neutral (suite stays 135/135), so it counts only by the 2026-11-23 default designation.
+- Arrival rate: seven server-behaviour PRs (#91, #103, #110, #115, #118, #120, #129) from 2026-11-19 to 2026-11-25 and none since, with only #80 queued; the burst came from live-run discoveries, not a pipeline.
+- Excluded changes could not be re-costed per language (subagent-only lower bounds, one agent editing both languages in the same calls).
+- Power: the limiter is per-change noise in which language is cheaper, not the count or raw-total weighting, and more changes do not fix it (power at a 30% gap about 0.53 at n=1 and 0.55 at n=5 at high noise).
+
+Simulation method: a Python script (stdlib only, seed 20261129, 4000 runs per cell, about 7 s, output reproduced byte for byte on 2026-11-29) compared four readings of the 20% margin: (a) sum R / sum T, (b) mean of per-change R/T, (c) mean difference over the mean of the two language means, (d) median difference over the median pair mean. Inputs were rough lower bounds from three non-counted build slices (I1, I4, I5: subagent tokens only, main-thread tokens excluded), so the magnitudes are order-of-magnitude only and the results are simulation outputs, not measurements. The "cannot resolve below roughly 30%" conclusion rests on two or three confounded slices (I1 order effect; I5 needed no TypeScript change). Reading (b) is biased by Jensen's inequality and worsens as n grows, so it should be avoided.
+- With truly equal languages the 20% rule recommends TypeScript in 19-38% of runs at moderate noise and 29-66% at high noise (the top figure from biased reading b).
+- A true 30% gap (Rust 1.3x TypeScript) is recommended as TypeScript only 54-64% of the time at n=5 at moderate noise and 45-55% at high noise (readings a, c, d).
+- A bias toward TypeScript at odd n exists only if a second-implementer discount exists (Rust goes first at n=1, 3, 5); the I4 and I5 slices do not support one and I1 is confounded, so the base case assumed no discount, with sensitivity at 15% and 30%.
+
+Evidence dossier in the memo (HEAD 94e6f5b, measured on 2026-11-29 unless stated; single measurements):
+- Non-test source: Rust 3,410 lines, TypeScript 2,817 lines (17.4% smaller); the Rust figure came from inline-test brace matching, and an earlier draft's 21% was wrong. Dependencies: 3 direct crates (22 locked) against 0 runtime dependencies in TypeScript today (61 locked, all dev), with #80 to add zod as the first runtime dependency.
+- Start time 2 ms against 39 ms, idle RSS 2.9 against 52.2 MiB, parity 158/158 on both builds; CI job time median 54 s against 56 s (n=59), conformance step 16 s against 24 s.
+- Defects (7 found): Rust-only 2 (#73, #104), TypeScript-only 1 (#102, the P1), both 2 (#90, #113), spec 2; two reports disagreed on #94 (spec/plugin or TypeScript). Tiny n, so low reliability.
+- Overall verdict: mostly ties, with no large, reliable, decision-relevant difference; the measured performance rows split both ways, and "type guarantees" had no observed support in the spike or in the I1 to I5 builds.
+
+Caveat on all of 9.3: the per-language token figures behind the dossier and the simulation are partial lower bounds taken from subagent token counts only, which is why they carry the single-run and single-machine caveats above.
