@@ -144,7 +144,7 @@ Tags: [user] decided by the user; [verified] observed by a run, source named; [a
 
 - Spikes 1, 3 and 4 are single trials on the cheapest model and one Claude Code version; spike 2's timings are 20-run medians per candidate, but from one build per candidate on one machine; details in `docs/evidence/spikes.md`.
 - The earlier study found a rule-only checklist matched the prototype at about three real losses each and cost less [recalled: from the research repository's `notes/seq-study-closeout-20261114.md`, not re-checked in this session]. Nothing yet shows the register improves interviews; this build is justified by REQ-1, and its effect is measured by the research session.
-- The change-request test did not discriminate between the languages: both agents batched the three changes, so fix-cycle counts tie. Tokens favoured TypeScript by about 30% (54.9k Rust, 38.7k TypeScript), from one trial each [recalled: figures came from agent completion notifications, not stored in the evidence files; `docs/evidence/spike3/rust/LOG.tsv` and `docs/evidence/spike3/ts-node/LOG.tsv` hold the call logs only].
+- The change-request test did not discriminate between the languages: both agents batched the three changes, so fix-cycle counts tie. Tokens favoured TypeScript by about 30% (54.9k Rust, 38.7k TypeScript), from one trial each [recalled: figures came from agent completion notifications, not stored in the evidence files; the per-change call logs held no token figures and are not kept].
 
 ## 12. Risks and open items
 

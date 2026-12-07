@@ -19,12 +19,12 @@ The user would not reuse Python merely because it exists, leaned towards TypeScr
 
 Source: docs/evidence/spikes.md. Judgement is labelled.
 
-Spike 2 (docs/evidence/spike2/; five candidates, same spec, six offline tests each, live Stop-hook gate):
+Spike 2 (docs/evidence/spikes.md; the per-candidate files were removed in #181 and remain under git history and the v0.1.3 tag; five candidates, same spec, six offline tests each, live Stop-hook gate):
 - All five passed the live gate. Start median/p95 ms: Rust 2.85/3.21, Go 3.6/4.1, ts-bun 51.1/54.9, ts-node 82.3/85.2, Python 586.7/636.0. Idle RSS MB: Rust 5.04, Go 8.8, ts-bun 42.5, ts-node 67.0, Python 73.5. Start and RSS are 20-run medians but from one build per candidate on one machine. All five meet REQ-90 (start under 1 s, idle memory under 200 MB), so it does not discriminate between them.
 - Not like-for-like and must not be used to rank: dependency counts (transitive counts use five different methods), build seconds (different inclusion of downloads), artefact bytes (ts-bun embeds the runtime at 109 MB; ts-node needs Node).
 - Type safety (spike 2 table): Rust makes a Resolved item without an answer a compile error, transition legality is runtime; TypeScript makes it a compile error via a discriminated union, but only in tsc, erased at runtime, so journal replay is untyped `JSON.parse`; Go can build empty-string values. Judgement: this is why REQ-31 also requires the check at the interface where the language cannot enforce it.
 
-Spike 3 (docs/evidence/spike3/; Rust vs TypeScript on Node, three changes each):
+Spike 3 (docs/evidence/spikes.md and `docs/evidence/spike3/acceptance.py`; the other spike 3 files were removed in #181 and remain under git history and the v0.1.3 tag; Rust vs TypeScript on Node, three changes each):
 - Both reached green first time on each change (1/1/1), 0 failing invocations, 7/7 black-box scenarios. The test did not discriminate: both agents batched all three changes into one patch, so fix-cycle counts tie and are not independent.
 - Tokens, tool calls and time: Rust 54.9k / 14 / 134 s, TypeScript 38.7k / 7 / 60 s. These came from harness task notifications and are not in the evidence files [recalled]. n = 1 per language. Judgement: they suggest TypeScript was cheaper for this task; they do not establish it.
 - No compiler or type-checker catch was observed in either.
@@ -74,7 +74,7 @@ REQ-72 lists "failed acceptance runs per change" as a measure but also says "fix
 ## 8. Decision of 2026-11-30 [user, 2026-11-30]
 
 - Decision [user, 2026-11-30]: keep TypeScript and retire Rust. The user chose TypeScript because cross-platform use is easier.
-- The five-change count in section 4 (and EXP, `docs/evidence/language-experiment.md`) ended early, with zero changes counted. No qualifying change arrived; the per-language token cost of the excluded changes could not be recovered; a power simulation showed the 20% rule cannot resolve gaps below about 30% (`docs/evidence/language-power-simulation/`).
+- The five-change count in section 4 (and EXP, `docs/evidence/language-experiment.md`) ended early, with zero changes counted. No qualifying change arrived; the per-language token cost of the excluded changes could not be recovered; a power simulation showed the 20% rule cannot resolve gaps below about 30% (the simulation files, removed in #181 and kept in git history only: they were added after the v0.1.3 tag; see section 9.3).
 - Evidence: a near-tie. A six-member panel reading only measured facts split 3-3, all low confidence (L2). An earlier panel split 5 Rust, 1 TypeScript but leaned on the Rust tie-break (L1). Per-run jury output was ephemeral and not kept.
 - The 20% margin rule (section 4, step 5) and the Rust tie-break were not applied. They are superseded by this decision; the original text above is kept so the history stays visible.
 - Retirement is pending. Retirement is reversible only by restoring from a tag. The procedure (section 4, step 7: tag `retired-rust`, archive, remove Rust from CI and the release assets, make TypeScript the launcher default per REQ-73) is not done by this record. It is a later, separate unit with its own approval, after release milestone R1 (#32), under issue #33. Until then REQ-73 is unchanged and the launcher default stays `register-rs`.

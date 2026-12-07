@@ -65,7 +65,7 @@ Where the source material is silent: "not established".
 - [user] The F11 Go (enablement) is recorded as a trial on <machine-A> first, with rollback kept (revert and disable the plugin). Other machines (<machine-B>, <machine-C>) follow once the five live checks below pass. Decided 2026-11-21 (decision 2 in a private note in the research repo, issue #98). Superseded: a Go that enabled the plugin everywhere at once, with the rollback applying only on No-go.
 - [assistant] The five live checks, as run on <machine-A> on 2026-11-21 (status when recorded):
   1. The plugin loads without `--plugin-dir`: PASS.
-  2. `/grill-me` records and writes a decision log: covered by the earlier live runs, which used `--plugin-dir` (`docs/evidence/live-run-2026-11-19.md`, `docs/evidence/live-run-4.md` check 13), not by a run on the installed build. To be re-recorded on the installed build if the user wants that stricter evidence.
+  2. `/grill-me` records and writes a decision log: covered by the earlier live runs, which used `--plugin-dir` (the live run of 2026-11-19, whose record was removed in #181 and remains under git history and the v0.1.3 tag, with its findings in the evidence addendum below; `docs/evidence/live-run-4.md` check 13), not by a run on the installed build. To be re-recorded on the installed build if the user wants that stricter evidence.
   3. Plugin-off fallback shows both notices: PASS. The skill notice appears; the launcher notice appears on stderr and in the MCP log only. The user's delegate accepted that as sufficient on 2026-11-21.
   4. An unrelated session is untouched: PASS.
   5. Ctrl-C leaves an `interrupted` decision log: PASS, headless and interactive, build a39ba54.

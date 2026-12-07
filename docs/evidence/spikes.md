@@ -29,7 +29,7 @@ Files: none kept; the shared spec and the per-candidate RESULTS files were remov
 
 Other facts from the files:
 - Protocol negotiated 2025-06-18 in all five. Offline tests: six per language, all passed in container.
-- Images: node:lts-slim (node v26.13.1; host v26.10.0), oven/bun:1 (bun 1.4.4), golang:1-bookworm (go1.27.4), rust:1-slim (rustc 1.100.0), python:3.12-slim. Digests are in each RESULTS file. Runtime versions differ between host and container for node and python (python host 3.14.7 vs container 3.12).
+- Images: node:lts-slim (node v26.13.1; host v26.10.0), oven/bun:1 (bun 1.4.4), golang:1-bookworm (go1.27.4), rust:1-slim (rustc 1.100.0), python:3.12-slim. Digests were in the per-candidate RESULTS files and are not kept. Runtime versions differ between host and container for node and python (python host 3.14.7 vs container 3.12).
 - Transitive counts are not one method: go = indirect entries in go.mod; ts-bun = bun.lock entries; rust = unique name+version from `cargo tree`; python = 28 dist-info minus mcp; ts-node = prod tree.
 - Rust glue about 45 lines of macros; Go about 100 lines; ts-bun about 15 lines of tool registration. Go: `Stale` exists in the type but no transition produces it (spec silent).
 - Live spend per candidate: ts-node USD 0.0123, ts-bun 0.0073, go about 0.013, rust 0.0079 (run 1 of 2), python about 0.018.
@@ -39,7 +39,7 @@ Caveats:
 - Invalid first live runs: with cwd inside the plugin dir, `claude` also loads the plugin's `.mcp.json` as a project server, shadowing the plugin server so hooks report "not connected". This invalidated ts-node run 1, go run 1 and python runs 1-2 (the python file says the cause was "unverified" until the corrected run 3 from a neutral cwd passed). Valid runs use a neutral cwd with `--plugin-dir ../plug`.
 - Build seconds are not comparable (different inclusion of dependency downloads, shown in the table). Artefact bytes are not like for like (runtime embedded or not).
 - Container-wrapped start was not measured (go: not measured; python: reply obtained, not timed).
-- Producing commands: per-candidate `build.sh` (rootless podman, `-v <dir>:/work:Z --userns=keep-id`), host `harness.py` for start/RSS, `claude -p ...` as above. The RESULTS.json files hold the same numbers.
+- Producing commands: per-candidate `build.sh` (rootless podman, `-v <dir>:/work:Z --userns=keep-id`), host `harness.py` for start/RSS, `claude -p ...` as above. The removed RESULTS.json files held the same numbers.
 
 ## Spike 3: change-request test (Rust vs TypeScript on Node)
 Files: `spike3/acceptance.py` is kept; the change list, the acceptance outputs and the per-language RESULTS3 and LOG files were removed on 2026-12-07 and remain under git history and the v0.1.3 tag.
@@ -69,7 +69,7 @@ Files: none kept; the spike 4 RESULTS file was removed on 2026-12-07 and remains
 - Producing command: `claude -p --plugin-dir <spike4 plugin> --model haiku --max-budget-usd 0.05 ...`.
 
 ## Omitted by design
-Stub-server and candidate source, binaries, container build logs, node_modules, journals and plugin dirs are not copied. The spike 3 `RESULTS.md/.json` copies are identical to the spike 2 files and are not duplicated.
+Stub-server and candidate source, binaries, container build logs, node_modules, journals and plugin dirs are not copied. The spike 3 `RESULTS.md/.json` copies were identical to the spike 2 files and were not duplicated.
 
 ## Spike 5: Stop-hook message substitution (2026-11-16)
 

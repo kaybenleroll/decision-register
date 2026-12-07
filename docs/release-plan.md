@@ -92,8 +92,8 @@ independent versions are wanted.
 ## 3. Where the launcher finds the server, and choosing an implementation
 
 The plugin always starts `plugin/bin/register-launch` (REQ-73, REQ-77). `REGISTER_IMPL` is read by the launcher from the
-environment of the Claude Code process (the start command has no variable expansion, V2 #24; the live run in
-`docs/evidence/live-run-3.md` set it in the shell before `claude`):
+environment of the Claude Code process (the start command has no variable expansion, V2 #24; the live run of
+2026-11-19 (live run 3; its record was removed in #181 and remains under git history and the v0.1.3 tag, with its findings in ADR 0002 section 7) set it in the shell before `claude`):
 
 | `REGISTER_IMPL` | The launcher runs | Where it looks |
 |---|---|---|
