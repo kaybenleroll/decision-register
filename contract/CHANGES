@@ -19,6 +19,12 @@ without a valid precedence number.
 
 Log (newest first)
 
+(no bump, 2026-12-07, issue #168, user decision 2026-11-30)  runtime.md: argv names TypeScript only
+(`node register.mjs`); the Rust-specific shutdown wording (signal-thread 5 s bound, reply-writer thread,
+start-up window) in "Signals and shutdown limits" is removed, with a historical pointer to the git tag
+`retired-rust`. Wording only: no tool, parameter, result shape, matched error text or journal shape
+changes, so tool_schema stays 5 and journal_schema stays 2.
+
 (no bump, 2026-12-07, issue #178, user decision D10)  journal.md `end` row: an end caused by a session change
 writes `reason` "session change" on every path (stood_down, ended_after_completion, abandoned, normal). Pins
 the TypeScript behaviour with scenario S-26k (complete and normal paths); the retired Rust build wrote null.

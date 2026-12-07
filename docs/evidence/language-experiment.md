@@ -100,6 +100,8 @@ Baseline caveat [assistant]: from #118 and #120 the builds serve `tool_schema` 5
 
 ## 7. Recommendation and decision
 
+Outcome (added 2026-12-07, unit #168): the experiment ended on 2026-11-30 with TypeScript kept and Rust retired, by user decision with zero changes counted (ADR 0003 section 8). The retirement was executed on 2026-12-07 (ADR 0003 section 10): the Rust build is removed from main and archived in the git tag `retired-rust`. The tables below are kept as written. Historical evidence in this directory that cites `impl/rust` refers to the content of that tag, not to a path on main.
+
 Recommendation by the rule: (blank until the table is complete). Decision by the user and date: (blank). ADR 0003 was accepted by the user on 2026-11-18; this file does not change it.
 
 ## 8. Out of scope

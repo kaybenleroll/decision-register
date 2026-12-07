@@ -128,3 +128,14 @@ Evidence dossier in the memo (HEAD 94e6f5b, measured on 2026-11-29 unless stated
 - Overall verdict: mostly ties, with no large, reliable, decision-relevant difference; the measured performance rows split both ways, and "type guarantees" had no observed support in the spike or in the I1 to I5 builds.
 
 Caveat on all of 9.3: the per-language token figures behind the dossier and the simulation are partial lower bounds taken from subagent token counts only, which is why they carry the single-run and single-machine caveats above.
+
+## 10. Execution record: Rust retired (2026-12-07, unit #168)
+
+Section 8 recorded the retirement as pending ("Until then REQ-73 is unchanged and the launcher default stays `register-rs`"). That sentence is historical from the date of this record; section 4 step 7 and section 8 are not edited. The retirement ran as unit #168 (closes #33), after release milestone R1 (#32) and the TypeScript live session of #167 (go, 2026-12-07).
+
+- Tag: `retired-rust`, an annotated tag on the last main commit holding `impl/rust` (2f29671). It is the archive; there is no archive branch. The tag also holds the 12 kept evidence files under `docs/evidence/` (the files removed in #181 are not in it).
+- Removed from main: `impl/rust/`, the `rust` CI job, the Rust build and glibc-guard steps of the release workflow and its `register-rs-linux-x86_64` asset, `bin/register-use` and `smoke/check_register_use.sh`, `conformance/bench/bench.py` (it built the Rust binary), and the Rust parts of the seeded-failure demo and the sigtest scripts.
+- Launcher: `plugin/bin/register-launch` defaults to the TypeScript bundle. `REGISTER_IMPL=rs` serves the no-op stub with a retirement reason and exit 0.
+- Naming: the environment variable `REGSPIKE_IMPL` was renamed `REGISTER_IMPL` on 2026-11-21 (set A names, #96), so earlier records that say `REGSPIKE_IMPL` mean `REGISTER_IMPL`.
+- Requirements: REQ-70 to REQ-74 and REQ-81 carry dated notes approved by the user on 2026-12-07; the [user] sentences are kept verbatim.
+- Reversal: restore from the tag; the release asset `register-rs-linux-x86_64` of v0.1.0 to v0.1.3 stays on those GitHub releases.
