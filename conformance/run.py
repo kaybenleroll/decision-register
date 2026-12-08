@@ -797,8 +797,8 @@ class Run:
                 last = dict(four[-1], seq=len(four))
                 out = [v1(e) for e in four[:-1]] + [json.dumps(last)]
                 self.vars["v1_n"] = len(out)
-            elif form == "orig_plus_v3":
-                bad = dict(evs[-1], v=3, seq=len(evs) + 1)
+            elif form == "orig_plus_v4":
+                bad = dict(evs[-1], v=4, seq=len(evs) + 1)
                 out = list(lines) + [json.dumps(bad)]
             else:
                 raise AssertionError("unknown journal form %r" % form)
@@ -1067,7 +1067,7 @@ def validate_step(where, st, tools, validator, errs):
         for k in st:
             if k not in ("op", "action") and k not in per_action.get(action, set()):
                 errs.append("%s: key %r does not apply to journal %s" % (where, k, action))
-        if action == "write" and st.get("form") not in ("orig", "v1_all", "v1_but_last", "orig_plus_v3"):
+        if action == "write" and st.get("form") not in ("orig", "v1_all", "v1_but_last", "orig_plus_v4"):
             errs.append("%s: journal write needs a known form" % where)
         if action == "assert_events" and not any(k in st for k in ("events", "last", "count", "absent", "total", "prefix", "at", "each")):
             errs.append("%s: assert_events asserts nothing" % where)

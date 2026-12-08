@@ -56,6 +56,8 @@ const KINDS: readonly string[] = [
   "complete",
   "mismatch",
   "resume",
+  "suspend",
+  "restore",
   "end",
 ];
 /** The only kinds a v1 (spike 3) line may have. */
@@ -104,7 +106,8 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       break;
     }
     case "engage":
-    case "resume": {
+    case "resume":
+    case "restore": {
       // A claim: the call that wrote the event took the interview for this skill.
       const claimed = strOrNull(e, "skill");
       if (claimed !== null) s.skill = claimed;
@@ -167,7 +170,7 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       s.ended = true;
       break;
     default:
-      break; // prompt, complete, mismatch: no register data
+      break; // prompt, complete, mismatch, suspend: no register data
   }
 }
 
@@ -210,7 +213,7 @@ export function replay(text: string): ReplayResult {
     }
     const e = parsed as Record<string, unknown>;
     const v = e["v"] === undefined ? 1 : e["v"];
-    if (v !== 1 && v !== 2)
+    if (v !== 1 && v !== 2 && v !== 3)
       return { ok: false, line: lineNo, why: "unsupported v" };
     const kind = e["kind"];
     if (typeof kind !== "string" || !KINDS.includes(kind)) {

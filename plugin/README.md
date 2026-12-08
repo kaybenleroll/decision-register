@@ -4,8 +4,10 @@ Hooks, an MCP server entry (`register`) and a launcher for the structured decisi
 contains no skill text and nothing compiled (REQ-12, REQ-15): the `grill-me` skill stays in the user's
 dotfiles, and the server is a separate build.
 
-Status: version 0.1.3 (released 2026-11-26), `tool_schema` 5. The TypeScript implementation serves all twelve tools
-(`contract/tools.json`), including the `check_stop` finish gate and hook-started interviews. `status` reports
+Status: version 0.1.3 (released 2026-11-26), `tool_schema` 5; the branch under unit #187 (suspend, restore, pause and defer) declares `tool_schema` 6 and
+`journal_schema` 3, and its hook pins send 6, so it needs a register-mode skill that accepts 6 (dotfiles) and the matching server. The
+TypeScript implementation serves all twelve tools
+(`contract/tools.json`; fourteen once `suspend` and `restore` land in the server), including the `check_stop` finish gate and hook-started interviews. `status` reports
 `owner_skill`, the skill that owns the interview (REQ-15, #113); `begin_interview` and `resume` claim or set it.
 The register-mode skills in the user's dotfiles accept `tool_schema` 4 and 5; a handover from another skill is a
 skill-side exception (docs/status.md, 2026-11-24).
@@ -68,7 +70,7 @@ Through the marketplace in this repository (root `.claude-plugin/marketplace.jso
 
 The enabled-plugin key is `decision-register@decision-register`. Model-facing tools appear as
 `mcp__plugin_decision-register_register__<tool>`; the hook-facing tools (`note_prompt`, `skill_started`,
-`check_stop`) are called by hooks and need no permission rule.
+`check_stop`, and from `tool_schema` 6 `suspend` and `restore`) are called by hooks and need no permission rule.
 
 Install order: (1) put `register.mjs` and `node` on the `PATH` of the
 Claude Code process, for example through `mise activate` or `~/.local/bin`; (2) then enable the plugin; (3) restart the

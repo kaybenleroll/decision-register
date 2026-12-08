@@ -1,8 +1,9 @@
 {
  "id": "S-26h",
- "title": "resume before any hook call: the first later hook call (note_prompt, check_stop or skill_started) binds the session, and a later different id ends the interview",
+ "title": "resume before any hook call: the first later hook call (note_prompt, check_stop or skill_started) binds the session, and a later different id suspends the interview",
  "req": [
-  "REQ-26"
+  "REQ-26",
+  "REQ-95"
  ],
  "env": {
   "CLAUDE_CODE_SESSION_ID": "env-26h"
@@ -18,7 +19,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -102,15 +103,14 @@
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   },
   {
@@ -123,7 +123,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -207,15 +207,14 @@
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   },
   {
@@ -228,7 +227,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -261,7 +260,7 @@
   {
    "call": "skill_started",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "session_id": "sess-26h-2-a",
     "skill": "unlisted-skill"
    }
@@ -313,15 +312,14 @@
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   }
  ]

@@ -1,0 +1,194 @@
+{
+ "id": "S-95b",
+ "title": "suspend is refused with {} and the error nothing to suspend in status.last_command when the state is none or pending or every item is Resolved; a refusal changes nothing and writes no journal event",
+ "req": [
+  "REQ-95",
+  "REQ-41"
+ ],
+ "steps": [
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-95b"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "suspend",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "nothing to suspend"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "skill_started",
+   "args": {
+    "tool_schema": 6,
+    "session_id": "sess-95b",
+    "skill": "grill-me"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "save": {
+    "iid": "interview_id"
+   },
+   "assert": [
+    {
+     "path": "state",
+     "eq": "pending"
+    }
+   ]
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-95b"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "pending"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "suspend",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "nothing to suspend"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "absent": [
+    "suspend"
+   ]
+  },
+  {
+   "call": "end_interview",
+   "args": {
+    "mode": "plain"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-95b-b",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid2": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "only item"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q1",
+    "answer": "an",
+    "source": "model",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-95b-b"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "items",
+     "eq": {
+      "open": 0,
+      "resolved": 1,
+      "parked": 0,
+      "stale": 0
+     }
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "suspend",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "nothing to suspend"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/${iid2}.jsonl",
+     "nonempty": true
+    }
+   ]
+  }
+ ]
+}

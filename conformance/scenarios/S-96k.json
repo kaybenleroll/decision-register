@@ -1,0 +1,142 @@
+{
+ "id": "S-96k",
+ "title": "restore in state pending replaces the pending interview: it is stood down (end event stood_down, not_engaged, reason 'replaced by restore') and archived, and the restored journal is the live interview, active",
+ "req": [
+  "REQ-96",
+  "REQ-27",
+  "REQ-41"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96k",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iids": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-96k"
+   }
+  },
+  {
+   "call": "skill_started",
+   "args": {
+    "tool_schema": 6,
+    "session_id": "sess-96k",
+    "skill": "grill-me"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "pending"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    }
+   ],
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96k"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iids"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "items.open",
+     "eq": 1
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/${iid}.jsonl",
+     "exists": false
+    },
+    {
+     "path": "$key/archive/${iid}.jsonl",
+     "nonempty": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load",
+   "where": "archive"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": true
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "start": 1,
+    "end": 1
+   },
+   "last": {
+    "kind": "end",
+    "end_kind": "stood_down",
+    "mode": "not_engaged",
+    "reason": "replaced by restore"
+   }
+  }
+ ]
+}

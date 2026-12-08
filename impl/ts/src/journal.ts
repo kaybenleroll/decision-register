@@ -90,13 +90,20 @@ export class Journal {
   append(kind: string, fields: JournalFields): void {
     this.seq += 1;
     const event = {
-      v: 2,
+      v: 3,
       ts: new Date().toISOString(),
       seq: this.seq,
       kind,
       ...fields,
     };
     this.queue.push(JSON.stringify(event));
+  }
+
+  /** Drops the last queued event (it was not written), so a refused action leaves no trace. */
+  retractLast(): void {
+    if (this.queue.length === 0) return;
+    this.queue.pop();
+    this.seq -= 1;
   }
 
   /**

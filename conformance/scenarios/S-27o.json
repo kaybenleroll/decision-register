@@ -1,0 +1,170 @@
+{
+ "id": "S-27o",
+ "title": "graceful exit on SIGTERM: a complete interview with a user-parked item is suspended (by session_change, journal kept, log state suspended), listed in status.suspended after a restart and restorable",
+ "req": [
+  "REQ-27",
+  "REQ-23",
+  "REQ-52",
+  "REQ-95"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-27o",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "parked one"
+   }
+  },
+  {
+   "call": "park",
+   "args": {
+    "id": "q1",
+    "reason": "later",
+    "parked_by": "user"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-27o",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    }
+   ]
+  },
+  {
+   "op": "signal",
+   "signal": "SIGTERM",
+   "exit": 143
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/${iid}.jsonl",
+     "nonempty": true
+    },
+    {
+     "path": "$key/${iid}.pid",
+     "exists": false
+    },
+    {
+     "path": "$key/archive/${iid}.jsonl",
+     "exists": false
+    },
+    {
+     "path": "decision-logs/decision-${iid}.md",
+     "root": "project",
+     "matches": "(?s)\\Ainterview_id: ${iid}\njournal_position: [^\\n]+\nstate: suspended\nmode: register\nend_kind: none\nimplicit_start: [^\\n]+\n"
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "last": {
+    "kind": "suspend",
+    "by": "session_change"
+   }
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "resumable",
+     "eq": []
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-27o-b"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  }
+ ]
+}

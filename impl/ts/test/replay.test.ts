@@ -81,12 +81,12 @@ test("a torn final line is ignored, a bad middle line fails", () => {
   assert.equal(failLine(`${start}\n{"v":2,"ts"\n${item(3, "q1")}\n`), 2);
 });
 
-test("seq gaps, repeats, unknown kinds and v above 2 fail naming the line", () => {
+test("seq gaps, repeats, unknown kinds and v above 3 fail naming the line", () => {
   assert.equal(failLine(`${start}\n${item(3, "q1")}\n`), 2);
   assert.equal(failLine(`${start}\n${item(1, "q1")}\n`), 2);
   assert.equal(failLine(`${start}\n${ev(2, "bogus")}\n`), 2);
   assert.equal(
-    failLine(`${start}\n${JSON.stringify({ v: 3, seq: 2, kind: "hook" })}\n`),
+    failLine(`${start}\n${JSON.stringify({ v: 4, seq: 2, kind: "hook" })}\n`),
     2,
   );
 });

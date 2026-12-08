@@ -1,0 +1,172 @@
+{
+ "id": "S-95e",
+ "title": "defer-ready: an interview whose items are all parked by the user is allowed to finish (complete), and a session change then suspends it (a parked item is not Resolved) instead of ending it; the journal is kept and the log says suspended",
+ "req": [
+  "REQ-95",
+  "REQ-26",
+  "REQ-23"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-95e-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "parked one"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "parked two"
+   }
+  },
+  {
+   "call": "park",
+   "args": {
+    "id": "q1",
+    "reason": "later",
+    "parked_by": "user"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-95e-a",
+    "prompt": "another prompt"
+   }
+  },
+  {
+   "call": "park",
+   "args": {
+    "id": "q2",
+    "reason": "later",
+    "parked_by": "user"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-95e-a",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    },
+    {
+     "path": "items",
+     "eq": {
+      "open": 0,
+      "resolved": 0,
+      "parked": 2,
+      "stale": 0
+     }
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-95e-b",
+    "prompt": "new session"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
+    },
+    {
+     "path": "last_command",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "decision-logs/decision-${iid}.md",
+     "root": "project",
+     "matches": "(?s)\\Ainterview_id: ${iid}\njournal_position: [^\\n]+\nstate: suspended\nmode: register\nend_kind: none\nimplicit_start: [^\\n]+\n",
+     "mode": "600"
+    },
+    {
+     "path": "$key/${iid}.jsonl",
+     "nonempty": true
+    },
+    {
+     "path": "$key/${iid}.pid",
+     "exists": false
+    },
+    {
+     "path": "$key/archive/${iid}.jsonl",
+     "exists": false
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "last": {
+    "kind": "suspend",
+    "by": "session_change"
+   }
+  }
+ ]
+}

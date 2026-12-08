@@ -1,0 +1,86 @@
+{
+ "id": "S-96l",
+ "title": "restore of a suspended journal that cannot be replayed (invalid JSON on a non-final line) is refused with 'replay failed at line 2' in status.last_command, the call returns {}, no pid file is left, and the journal stays suspended",
+ "req": [
+  "REQ-96",
+  "REQ-60",
+  "REQ-98"
+ ],
+ "steps": [
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093015Z-a3f9c2d1.jsonl",
+   "lines": [
+    "{\"kind\": \"start\", \"interview_id\": \"iv-20261116T093015Z-a3f9c2d1\", \"route\": \"begin_interview\", \"skill\": \"grill-me\", \"session_id\": \"old\", \"implicit\": false, \"prompt_count\": 0, \"v\": 3, \"ts\": \"2026-11-16T09:30:15Z\", \"seq\": 1}",
+    "this line is not json",
+    "{\"v\": 3, \"ts\": \"2026-11-16T09:30:17Z\", \"seq\": 3, \"kind\": \"suspend\", \"by\": \"user\"}"
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96l",
+    "id": "iv-20261116T093015Z-a3f9c2d1"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "iv-20261116T093015Z-a3f9c2d1"
+    },
+    {
+     "path": "last_command.ok",
+     "eq": false
+    },
+    {
+     "path": "last_command.errors.0",
+     "matches": "^replay failed at line 2"
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/iv-20261116T093015Z-a3f9c2d1.jsonl",
+     "nonempty": true
+    },
+    {
+     "path": "$key/iv-20261116T093015Z-a3f9c2d1.pid",
+     "exists": false
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96l"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "last_command.errors.0",
+     "matches": "^replay failed at line 2"
+    }
+   ]
+  }
+ ]
+}

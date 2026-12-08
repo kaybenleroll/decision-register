@@ -1,14 +1,15 @@
 {
  "id": "S-26i",
- "title": "an interview started with no known session (begin_interview or implicit) is bound by the first later hook call, and a later different id ends it",
+ "title": "an interview started with no known session (begin_interview or implicit) is bound by the first later hook call, and a later different id suspends it",
  "req": [
-  "REQ-26"
+  "REQ-26",
+  "REQ-95"
  ],
  "steps": [
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -61,15 +62,14 @@
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   },
   {
@@ -127,15 +127,14 @@
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   },
   {

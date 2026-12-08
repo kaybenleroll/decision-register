@@ -78,7 +78,7 @@ EXPECTED_ERRORS = [  # (tools, precedence check, fragment of message_names); the
     ("resolve|park|log_item", 10, "hooks are not firing"),
     ("log_item", 7, "duplicate id: q1"),
     ("end_interview", 11, "the open item ids"),
-    ("note_prompt|skill_started|check_stop", 2, "hook-facing"),
+    ("note_prompt|skill_started|check_stop|suspend|restore", 2, "hook-facing"),
     ("end_interview", 6, "no interview to end"),
     ("end_interview", 6, "pending interview: use mode plain"),
     ("end_interview", 6, "mode plain applies only to a pending interview"),
@@ -89,6 +89,15 @@ EXPECTED_ERRORS = [  # (tools, precedence check, fragment of message_names); the
     ("resume|discard", 6, "journal is live-owned: <id>"),
     ("resume|discard", 6, "several unfinished journals:"),
     ("resume|discard", 6, "wrong state:"),
+    ("resume", 6, "suspended journal: call restore"),
+    ("suspend", 6, "nothing to suspend"),
+    ("restore", 6, "interview active: suspend or end it first"),
+    ("restore", 6, "no suspended journal"),
+    ("restore", 6, "unknown suspended id: <id>"),
+    ("restore", 6, "journal is live-owned: <id>"),
+    ("restore", 6, "several suspended journals:"),
+    ("restore", 6, "journal already claimed"),
+    ("restore", 6, "replay failed at line"),
     ("resume", 6, "journal already claimed"),
     ("resume", 6, "replay failed at line"),
     ("*", 3, "invalid arguments:"),
@@ -100,16 +109,17 @@ EXPECTED_ERRORS = [  # (tools, precedence check, fragment of message_names); the
 ]
 MUTATING = {"log_item", "resolve", "park", "reopen"}
 ENGAGES_PENDING = {"begin_interview", "log_item", "resolve", "park", "reopen"}
-HOOK_FACING = {"note_prompt", "skill_started", "check_stop"}
+HOOK_FACING = {"note_prompt", "skill_started", "check_stop", "suspend", "restore"}
 ENUMS = {"kind": ["question", "subquestion", "decision"], "source": ["user", "model"],
          "status": ["Open", "Resolved", "Parked", "Stale"], "state": ["none", "pending", "active", "complete"]}
 ITEM_STATUS_CONSTS = ["Open", "Stale", "Parked", "Resolved"]
 STATUS_REQUIRED = {"server_version", "tool_schema", "journal_schema", "state", "interview_id", "owner_skill", "items", "tree", "hook_health",
-                   "last_event", "resumable", "version_mismatch", "decision_log", "write_error"}
+                   "last_event", "resumable", "version_mismatch", "decision_log", "write_error", "suspended", "last_command"}
 EXAMPLE_FLOORS = {  # input_good, input_bad, result_good, result_bad
     "begin_interview": [1, 4, 3, 5], "log_item": [3, 11, 2, 3], "resolve": [1, 5, 1, 2], "park": [1, 3, 1, 2],
-    "reopen": [1, 2, 1, 1], "status": [1, 1, 4, 11], "resume": [2, 2, 1, 2], "discard": [2, 3, 1, 1],
-    "end_interview": [3, 8, 1, 3], "note_prompt": [2, 3, 1, 2], "skill_started": [1, 3, 1, 1], "check_stop": [2, 2, 2, 3]}
+    "reopen": [1, 2, 1, 1], "status": [1, 1, 7, 17], "resume": [2, 2, 1, 2], "discard": [2, 3, 1, 1],
+    "end_interview": [3, 8, 1, 3], "note_prompt": [2, 3, 1, 2], "skill_started": [1, 3, 1, 1], "check_stop": [2, 2, 2, 3],
+    "suspend": [2, 3, 1, 2], "restore": [3, 4, 1, 2]}
 
 
 def check_pins(d, fails):
@@ -198,8 +208,8 @@ def check_journal(d, fails):
     defs = dict(d["$defs"], **js["$defs"])
     for what, v in (("tools.json", d["journal_schema"]), ("journal.schema.json", js["journal_schema"]),
                     ("status result const", d["tools"]["status"]["result"]["properties"]["journal_schema"].get("const"))):
-        if v != 2:
-            fails.append("journal_schema in %s is %r, expected 2" % (what, v))
+        if v != 3:
+            fails.append("journal_schema in %s is %r, expected 3" % (what, v))
     m = re.match(r"# Journal contract \(journal_schema (\d+)\)", md)
     if not m or int(m.group(1)) != d["journal_schema"]:
         fails.append("journal.md heading does not state journal_schema %d" % d["journal_schema"])
@@ -217,7 +227,7 @@ def check_journal(d, fails):
             fails.append("journal kind %s: journal.md fields %s differ from journal.schema.json %s" % (kind, sorted(want), sorted(got)))
         if set(sch["required"]) != set(sch["properties"]) or sch.get("additionalProperties") is not False:
             fails.append("journal kind %s: every field must be required and additionalProperties false" % kind)
-        if sch["properties"]["kind"] != {"const": kind} or sch["properties"]["v"] != {"const": 2}:
+        if sch["properties"]["kind"] != {"const": kind} or sch["properties"]["v"] != {"enum": [2, 3]}:
             fails.append("journal kind %s: envelope kind/v constants wrong" % kind)
         for field, vals in md_enums(extra).items():
             enum = sch["properties"].get(field, {}).get("enum")
@@ -261,10 +271,10 @@ def main():
     d = json.load(open(os.path.join(HERE, "tools.json")))
     defs = d["$defs"]
     fails, n_good, n_bad = [], 0, 0
-    if d["tool_schema"] != 5:
-        fails.append("tool_schema is %r, expected 5" % d["tool_schema"])
+    if d["tool_schema"] != 6:
+        fails.append("tool_schema is %r, expected 6" % d["tool_schema"])
     expected = {"begin_interview", "log_item", "resolve", "park", "reopen", "status", "resume",
-                "discard", "end_interview", "note_prompt", "skill_started", "check_stop"}
+                "discard", "end_interview", "note_prompt", "skill_started", "check_stop", "suspend", "restore"}
     if set(d["tools"]) != expected:
         fails.append("tool list differs from REQ-40: %s" % sorted(set(d["tools"]) ^ expected))
     for name, t in d["tools"].items():

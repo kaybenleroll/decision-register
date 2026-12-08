@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -21,7 +27,7 @@ function call(app: App, name: string, args: unknown, model = true) {
   return JSON.parse(r.text) as Record<string, any>;
 }
 
-const BEGIN = { tool_schema: 5, skill: "grill-me", mode: "register" };
+const BEGIN = { tool_schema: 6, skill: "grill-me", mode: "register" };
 const dir = join(data, projectKey());
 const logOf = (id: string): string =>
   readFileSync(join(proj, "decision-logs", `decision-${id}.md`), "utf8");
@@ -50,7 +56,7 @@ test("EOF on a pending interview stands it down and archives it", () => {
   call(
     app,
     "skill_started",
-    { tool_schema: 5, session_id: "s-eof", skill: "grill-me" },
+    { tool_schema: 6, session_id: "s-eof", skill: "grill-me" },
     false,
   );
   const id = call(app, "status", {})["interview_id"];
@@ -58,4 +64,73 @@ test("EOF on a pending interview stands it down and archives it", () => {
   const lines = readFileSync(join(dir, "archive", `${id}.jsonl`), "utf8");
   assert.match(lines, /server exit while pending/);
   assert.match(logOf(id), /^mode: not engaged$/m);
+});
+
+test("EOF on a complete interview with a user-parked item suspends it", () => {
+  rmSync(dir, { recursive: true, force: true });
+  const app = new App();
+  call(
+    app,
+    "note_prompt",
+    { session_id: "s-eof-p", prompt: "my answer" },
+    false,
+  );
+  const id = call(app, "begin_interview", BEGIN)["interview_id"];
+  call(app, "log_item", { id: "q1", kind: "question", text: "parked" });
+  call(app, "park", { id: "q1", reason: "later", parked_by: "user" });
+  call(
+    app,
+    "check_stop",
+    { session_id: "s-eof-p", last_assistant_message: "all done" },
+    false,
+  );
+  assert.equal(call(app, "status", {})["state"], "complete");
+  app.onEof();
+  assert.ok(existsSync(join(dir, `${id}.jsonl`)));
+  assert.ok(!existsSync(join(dir, `${id}.pid`)));
+  assert.ok(!existsSync(join(dir, "archive", `${id}.jsonl`)));
+  assert.match(logOf(id), /^state: suspended$/m);
+  const lines = readFileSync(join(dir, `${id}.jsonl`), "utf8")
+    .trim()
+    .split("\n");
+  assert.match(
+    lines[lines.length - 1] as string,
+    /"kind":"suspend".*"by":"session_change"/,
+  );
+  const next = new App();
+  const st = call(next, "status", {});
+  assert.deepEqual(st["resumable"], []);
+  assert.equal(st["suspended"].length, 1);
+  assert.equal(st["suspended"][0]["interview_id"], id);
+  call(next, "restore", { session_id: "s-eof-q" }, false);
+  assert.equal(call(next, "status", {})["interview_id"], id);
+});
+
+test("EOF on a complete interview with every item Resolved ends it after completion", () => {
+  rmSync(dir, { recursive: true, force: true });
+  const app = new App();
+  call(
+    app,
+    "note_prompt",
+    { session_id: "s-eof-r", prompt: "my answer" },
+    false,
+  );
+  const id = call(app, "begin_interview", BEGIN)["interview_id"];
+  call(app, "log_item", { id: "q1", kind: "question", text: "t" });
+  call(app, "resolve", {
+    id: "q1",
+    answer: "a",
+    source: "model",
+    rationale: "r",
+  });
+  call(
+    app,
+    "check_stop",
+    { session_id: "s-eof-r", last_assistant_message: "all done" },
+    false,
+  );
+  assert.equal(call(app, "status", {})["state"], "complete");
+  app.onEof();
+  assert.ok(existsSync(join(dir, "archive", `${id}.jsonl`)));
+  assert.match(logOf(id), /^end_kind: ended_after_completion$/m);
 });

@@ -1,0 +1,227 @@
+{
+ "id": "S-96a",
+ "title": "restore of a suspended interview in another session brings the register back: status.tree after the restore equals the tree before the suspend (parent, sub-questions, decision, resolved, parked), the id is the same, a restore event binds the new session and the Stop gate applies again; last_command records restore",
+ "req": [
+  "REQ-96",
+  "REQ-95",
+  "REQ-27",
+  "REQ-26"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96a-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "p1",
+    "kind": "question",
+    "text": "parent question"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c1",
+    "kind": "subquestion",
+    "text": "first sub",
+    "parent": "p1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c2",
+    "kind": "subquestion",
+    "text": "second sub",
+    "parent": "p1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "d1",
+    "kind": "decision",
+    "text": "a decision"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q9",
+    "kind": "question",
+    "text": "to park"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "c1",
+    "answer": "an",
+    "source": "model",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "park",
+   "args": {
+    "id": "q9",
+    "reason": "later",
+    "parked_by": "model"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "save": {
+    "tree_before": "tree",
+    "items_before": "items"
+   },
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-96a-a"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "tree",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96a-b",
+    "prompt": "after clear"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96a-b"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "tree",
+     "eq": "$tree_before"
+    },
+    {
+     "path": "items",
+     "eq": "$items_before"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-96a-b",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96a-b",
+    "prompt": "again"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "suspend": 1,
+    "restore": 1
+   },
+   "events": [
+    {
+     "kind": "suspend",
+     "by": "user"
+    },
+    {
+     "kind": "restore",
+     "session_id": "sess-96a-b"
+    }
+   ]
+  }
+ ]
+}

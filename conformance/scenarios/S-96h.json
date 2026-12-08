@@ -1,0 +1,122 @@
+{
+ "id": "S-96h",
+ "title": "a journal_schema 2 unfinished journal is resumed by this server and the v 3 lines appended after its v 2 lines still validate against contract/journal.schema.json (a mixed v 2 and v 3 journal)",
+ "req": [
+  "REQ-60",
+  "REQ-52",
+  "REQ-77"
+ ],
+ "steps": [
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093015Z-a3f9c2d1.jsonl",
+   "lines": [
+    {
+     "v": 2,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20261116T093015Z-a3f9c2d1",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 2,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "op": "utime",
+   "path": "$key/iv-20261116T093015Z-a3f9c2d1.jsonl",
+   "age_seconds": 300
+  },
+  {
+   "call": "resume",
+   "args": {
+    "id": "iv-20261116T093015Z-a3f9c2d1"
+   },
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "iv-20261116T093015Z-a3f9c2d1"
+    },
+    {
+     "path": "items.open",
+     "eq": 1
+    }
+   ],
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "added after resume"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96h",
+    "prompt": "a prompt"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-96h",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "at": {
+    "1": {
+     "v": 2
+    },
+    "2": {
+     "v": 2
+    },
+    "-1": {
+     "v": 3
+    }
+   },
+   "count": {
+    "resume": 1
+   }
+  }
+ ]
+}

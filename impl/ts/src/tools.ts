@@ -15,7 +15,15 @@ import {
   type ReopenRecord,
 } from "./declog.ts";
 import { Journal, projectDir } from "./journal.ts";
-import { ClaimError, claim, pidPath, readPid, removeFile } from "./pidfile.ts";
+import {
+  ClaimError,
+  claim,
+  holdsClaim,
+  ownerAlive,
+  pidPath,
+  readPid,
+  removeFile,
+} from "./pidfile.ts";
 import {
   type Actor,
   type Answer,
@@ -30,8 +38,13 @@ import {
   Register,
   RegisterError,
 } from "./register.ts";
-import { replay } from "./replay.ts";
-import { archiveJournal, scanUnfinished } from "./store.ts";
+import { type Replayed, replay } from "./replay.ts";
+import {
+  archiveJournal,
+  type SuspendedBy,
+  scanSuspended,
+  scanUnfinished,
+} from "./store.ts";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -49,6 +62,8 @@ export const IMPLEMENTED: readonly string[] = [
   "end_interview",
   "resume",
   "discard",
+  "suspend",
+  "restore",
 ];
 
 /** Tools in the contract that a later slice builds (none: resume and discard only refuse until I4). */
@@ -59,10 +74,12 @@ export const HOOK_FACING: readonly string[] = [
   "note_prompt",
   "skill_started",
   "check_stop",
+  "suspend",
+  "restore",
 ];
 
-const TOOL_SCHEMA = 5;
-const JOURNAL_SCHEMA = 2;
+const TOOL_SCHEMA = 6;
+const JOURNAL_SCHEMA = 3;
 /** Harness-injected subagent hand-back prompts start with exactly this (REQ-41). */
 const AGENT_MESSAGE_PREFIX = "<agent-message ";
 /**
@@ -252,6 +269,13 @@ export class App {
   private presentedUnknown = false;
   // Block caps (REQ-42), per interview.
   private blocks = { prompt: 0, finish: 0, unlogged: 0 };
+  /** The most recent typed command's outcome (REQ-98); server state, never journalled. */
+  private lastCommand: {
+    name: string;
+    args: string;
+    ok: boolean;
+    errors: string[];
+  } | null = null;
 
   /** The session id of the latest hook call that carried one (REQ-27 rule 1). */
   get lastSeen(): string | null {
@@ -316,6 +340,10 @@ export class App {
         return this.resume(args);
       case "discard":
         return this.discard(args);
+      case "suspend":
+        return this.suspendCommand(args);
+      case "restore":
+        return this.restoreCommand(args);
       default:
         throw new ToolError(`tool not implemented: ${name}`);
     }
@@ -399,6 +427,12 @@ export class App {
     });
   }
 
+  /** Whether any item is not Resolved: Open, Stale or Parked by anyone (REQ-95). */
+  private hasUnresolved(): boolean {
+    const c = this.register.counts();
+    return c.open + c.parked + c.stale > 0;
+  }
+
   /** Writes (replaces) the decision log from the current state (REQ-23, REQ-62). */
   private writeLog(
     state: LogState,
@@ -444,6 +478,12 @@ export class App {
     this.journal?.removePidFile();
     this.writeLog("ended", logMode, endKind, note);
     const path = this.declog?.path ?? null;
+    this.resetInterview();
+    return path;
+  }
+
+  /** Back to no interview: the in-memory interview fields are cleared. */
+  private resetInterview(): void {
     this.register = new Register();
     this.reopens = [];
     this.state = "none";
@@ -456,12 +496,37 @@ export class App {
     this.hookNotePrompt = 0;
     this.hookSkillStarted = 0;
     this.hookCheckStop = 0;
-    return path;
+  }
+
+  /**
+   * Suspends an active or complete interview (REQ-95): the `suspend` event, the journal
+   * flushed, the decision log marked suspended, the pid file removed, the live state
+   * `none`. No `end` event and the journal stays where it is. Returns false, with nothing
+   * changed, when the journal cannot be written (the interview stays live).
+   */
+  private suspendInterview(by: SuspendedBy): boolean {
+    this.emit("suspend", { by });
+    this.journal?.flush();
+    if (this.journal?.writeError != null) {
+      // Not on disk: the journal would not say suspended, so refuse and stay live.
+      this.journal.retractLast();
+      return false;
+    }
+    this.writeLog(
+      "suspended",
+      "register",
+      "none",
+      `suspended by ${by === "user" ? "the user" : "a session change"}`,
+    );
+    this.journal?.removePidFile();
+    this.resetInterview();
+    return true;
   }
 
   /**
    * Graceful exit on stdin EOF (runtime.md "Interview ends and server exit"): pending is
-   * stood down, complete is ended, an active interview keeps its journal unfinished
+   * stood down, complete is ended (suspended instead when an item is not Resolved,
+   * REQ-23), an active interview keeps its journal unfinished
    * (pid file removed, log flagged `interrupted`), none does nothing.
    */
   onEof(): void {
@@ -473,7 +538,13 @@ export class App {
         "server exited before the skill engaged",
       );
     } else if (this.state === "complete") {
-      this.finish("ended_after_completion", "register", "server exit", null);
+      if (this.hasUnresolved()) {
+        // REQ-23 (amended): a complete interview with an item not Resolved is
+        // suspended on exit, so it can be restored; it is not archived.
+        this.suspendInterview("session_change");
+      } else {
+        this.finish("ended_after_completion", "register", "server exit", null);
+      }
     } else if (this.state === "active") {
       this.writeLog(
         "active",
@@ -486,9 +557,10 @@ export class App {
   }
 
   /**
-   * REQ-26: a hook call whose session id differs from the bound one ends the interview
-   * (normal, abandoned if items are open, "ended after completion", or stood down if
-   * pending); the caller then behaves as with no interview. An interview with no bound
+   * REQ-26: a hook call whose session id differs from the bound one suspends the
+   * interview if it is active or complete with an item not Resolved (REQ-95), else ends it
+   * (normal, "ended after completion", or stood down if pending); the caller then
+   * behaves as with no interview. An interview with no bound
    * session is bound to this call's id instead, and that is not a session change.
    */
   private sessionChange(sessionId: string): void {
@@ -505,15 +577,10 @@ export class App {
         "session change",
         "session changed before the skill engaged",
       );
+    } else if (this.hasUnresolved()) {
+      this.suspendInterview("session_change");
     } else if (this.state === "complete") {
       this.finish("ended_after_completion", "register", "session change", null);
-    } else if (this.openItems().length > 0) {
-      this.finish(
-        "abandoned",
-        "register",
-        "session change",
-        "abandoned: items were open at the session change",
-      );
     } else {
       this.finish("normal", "register", "session change", null);
     }
@@ -595,7 +662,11 @@ export class App {
    * Picks the journal `resume` or `discard` acts on (REQ-52). Errors, in order: wrong
    * state; for an id, live-owned or unknown; without one, none or several.
    */
-  private pickUnfinished(args: JsonObject, allowed: readonly string[]): string {
+  private pickUnfinished(
+    args: JsonObject,
+    allowed: readonly string[],
+    forDiscard = false,
+  ): string {
     checkKnown(args, allowed);
     const id = optIdArg(args, "id");
     if (this.state === "active" || this.state === "complete") {
@@ -603,6 +674,16 @@ export class App {
     }
     const all = scanUnfinished(projectDir(), this.interviewId);
     if (id !== null) {
+      const sus = scanSuspended(projectDir(), this.interviewId).find(
+        (j) => j.id === id,
+      );
+      if (sus !== undefined) {
+        if (!forDiscard) {
+          throw new ToolError(`suspended journal: call restore: ${id}`);
+        }
+        if (sus.alive) throw new ToolError(`journal is live-owned: ${id}`);
+        return id;
+      }
       const found = all.find((j) => j.id === id);
       if (found === undefined && id !== this.interviewId) {
         throw new ToolError(`unknown interview id: ${id}`);
@@ -624,7 +705,7 @@ export class App {
 
   /** `discard`: archives an unfinished journal and starts nothing (REQ-52). */
   private discard(args: JsonObject): JsonObject {
-    const id = this.pickUnfinished(args, ["id"]);
+    const id = this.pickUnfinished(args, ["id"], true);
     try {
       archiveJournal(projectDir(), id);
     } catch (e) {
@@ -647,10 +728,39 @@ export class App {
     optIdArg(args, "id");
     const skill = args["skill"] === undefined ? null : textArg(args, "skill");
     const id = this.pickUnfinished(args, ["id", "skill"]);
+    const s = this.claimAndReplay(id);
+    this.adopt(id, s, skill === null ? s.skill : skill, "resume", { skill });
+    const c = s.register.counts();
+    return {
+      interview_id: id,
+      state: "active",
+      last_event: s.lastSeq,
+      items: {
+        open: c.open,
+        resolved: c.resolved,
+        parked: c.parked,
+        stale: c.stale,
+      },
+    };
+  }
+
+  /**
+   * Claims the pid file (rename-aside, verify, exclusive create), then replays the
+   * journal. A failure removes the new pid file, so the journal stays as it was. A torn
+   * final line is cut off so the next event does not glue to it. Shared by `resume` and
+   * `restore`.
+   */
+  private claimAndReplay(id: string, recheckOwner = false): Replayed {
     const dir = projectDir();
     const pid = pidPath(dir, id);
     try {
-      claim(dir, id, readPid(pid));
+      const seen = readPid(pid);
+      // A suspended journal has no pid file, so a live owner's file now there is a competitor
+      // that won since the scan: refuse (a dead owner's stale file is still taken over).
+      if (recheckOwner && ownerAlive(seen, holdsClaim(id))) {
+        throw new ClaimError("journal already claimed");
+      }
+      claim(dir, id, seen);
     } catch (e) {
       if (e instanceof ClaimError) throw new ToolError(e.message);
       throw new ToolError(
@@ -675,9 +785,7 @@ export class App {
         `replay failed at line ${result.line}: ${result.why}`,
       );
     }
-    const s = result.state;
     try {
-      // A torn final line must go, or the next event would be glued to it.
       if (text !== "" && !text.endsWith("\n")) {
         truncateSync(
           file,
@@ -687,13 +795,24 @@ export class App {
     } catch {
       // fail open: the append below may then fail and set write_error
     }
+    return result.state;
+  }
+
+  /**
+   * Takes over a claimed and replayed journal as the live `active` interview, bound to
+   * the last session id seen, and writes the `resume` or `restore` event. A pending
+   * interview is stood down first (it holds no items).
+   */
+  private adopt(
+    id: string,
+    s: Replayed,
+    owner: string | null,
+    kind: "resume" | "restore",
+    fields: Record<string, unknown>,
+  ): void {
     if (this.state === "pending") {
-      this.finish(
-        "stood_down",
-        "not_engaged",
-        "replaced by resume",
-        "replaced by resume",
-      );
+      const why = `replaced by ${kind}`;
+      this.finish("stood_down", "not_engaged", why, why);
     }
     this.register = s.register;
     this.reopens = s.reopens;
@@ -705,31 +824,105 @@ export class App {
     this.state = "active";
     this.implicitStart = s.implicit;
     // The skill the caller names is the owner; else the journal's last recorded owner.
-    this.ownerSkill = skill ?? s.skill;
+    this.ownerSkill = owner;
     this.boundSession = this.lastSeenSessionId;
     this.promptSeen = false;
     this.hookNotePrompt = s.hookNotePrompt;
     this.hookSkillStarted = s.hookSkillStarted;
     this.hookCheckStop = s.hookCheckStop;
     this.blocks = { ...s.blocks };
-    this.emit("resume", {
+    this.emit(kind, {
       session_id: this.lastSeenSessionId,
       from_seq: s.lastSeq,
-      skill,
+      ...fields,
     });
     journal.flush();
-    const c = s.register.counts();
-    return {
-      interview_id: id,
-      state: "active",
-      last_event: s.lastSeq,
-      items: {
-        open: c.open,
-        resolved: c.resolved,
-        parked: c.parked,
-        stale: c.stale,
-      },
+  }
+
+  /** Records a typed command's outcome for `status.last_command` (REQ-98). */
+  private recordCommand(
+    name: string,
+    args: string,
+    errors: readonly string[],
+  ): JsonObject {
+    this.lastCommand = {
+      name,
+      args,
+      ok: errors.length === 0,
+      errors: [...errors],
     };
+    return {};
+  }
+
+  /**
+   * Hook-facing `suspend` (REQ-95): an active or complete interview with an item not
+   * Resolved is suspended by the user; otherwise `nothing to suspend` goes to
+   * `status.last_command`. The result is always `{}`.
+   */
+  private suspendCommand(args: JsonObject): JsonObject {
+    checkKnown(args, ["session_id"]);
+    const sessionId = textArg(args, "session_id");
+    this.sessionChange(sessionId);
+    this.lastSeenSessionId = sessionId;
+    if (
+      (this.state === "active" || this.state === "complete") &&
+      this.hasUnresolved()
+    ) {
+      if (!this.suspendInterview("user")) {
+        return this.recordCommand("suspend", "", ["journal write failed"]);
+      }
+      return this.recordCommand("suspend", "", []);
+    }
+    return this.recordCommand("suspend", "", ["nothing to suspend"]);
+  }
+
+  /** Hook-facing `restore` (REQ-96). Refusals go to `status.last_command`; result `{}`. */
+  private restoreCommand(args: JsonObject): JsonObject {
+    checkKnown(args, ["session_id", "id"]);
+    const sessionId = textArg(args, "session_id");
+    const wanted = optIdArg(args, "id");
+    this.sessionChange(sessionId);
+    this.lastSeenSessionId = sessionId;
+    const shown = wanted ?? "";
+    const refuse = (msg: string): JsonObject =>
+      this.recordCommand("restore", shown, [msg]);
+    if (this.state === "active" || this.state === "complete") {
+      return refuse("interview active: suspend or end it first");
+    }
+    const all = scanSuspended(projectDir(), this.interviewId);
+    let id: string;
+    if (wanted !== null) {
+      const found = all.find((j) => j.id === wanted);
+      if (found === undefined) return refuse(`unknown suspended id: ${wanted}`);
+      if (found.alive) return refuse(`journal is live-owned: ${wanted}`);
+      id = wanted;
+    } else {
+      // Only restorable journals count: one live-owned by another server is not a choice.
+      const free = all.filter((j) => !j.alive);
+      const first = free[0];
+      if (first === undefined) {
+        const held = all[0];
+        return refuse(
+          held === undefined
+            ? "no suspended journal"
+            : `journal is live-owned: ${held.id}`,
+        );
+      }
+      if (free.length > 1) {
+        return refuse(
+          `several suspended journals: ${free.map((j) => j.id).join(", ")}`,
+        );
+      }
+      id = first.id;
+    }
+    try {
+      const s = this.claimAndReplay(id, true);
+      this.adopt(id, s, s.skill, "restore", {});
+    } catch (e) {
+      if (e instanceof ToolError) return refuse(e.message);
+      throw e;
+    }
+    return this.recordCommand("restore", shown, []);
   }
 
   private endResult(
@@ -992,6 +1185,13 @@ export class App {
             },
       decision_log: this.declog?.written ? this.declog.path : null,
       write_error: this.journal?.writeError ?? this.declog?.writeError ?? null,
+      suspended: scanSuspended(projectDir(), this.interviewId).map((j) => ({
+        interview_id: j.id,
+        last_event: j.lastEvent,
+        suspended_by: j.by,
+        suspended_at: j.at,
+      })),
+      last_command: this.lastCommand,
     };
   }
 

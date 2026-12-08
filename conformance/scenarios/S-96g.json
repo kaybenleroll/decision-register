@@ -1,0 +1,141 @@
+{
+ "id": "S-96g",
+ "title": "suspend then restore then kill -9: once the restore event is flushed the journal's last lifecycle event is restore, so after the crash it is unfinished with a dead owner: resumable, not suspended, and the REQ-52 refusal applies until resume or discard",
+ "req": [
+  "REQ-96",
+  "REQ-52",
+  "REQ-95",
+  "REQ-27"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96g-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-96g-a"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96g-b"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "after restore"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-96g-b",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "resumable",
+     "len": 1
+    },
+    {
+     "path": "resumable.0.interview_id",
+     "eq": "$iid"
+    }
+   ]
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "expect": "error",
+   "mention": "unfinished journal"
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "z",
+    "kind": "question",
+    "text": "refused"
+   },
+   "expect": "error",
+   "mention": "unfinished journal"
+  },
+  {
+   "call": "resume",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "items",
+     "eq": {
+      "open": 2,
+      "resolved": 0,
+      "parked": 0,
+      "stale": 0
+     }
+    }
+   ]
+  }
+ ]
+}

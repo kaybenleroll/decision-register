@@ -19,6 +19,41 @@ without a valid precedence number.
 
 Log (newest first)
 
+tool_schema 6  (2026-12-08, issue #187, user decisions of 2026-12-04 on #172 and the approved requirements
+amendments REQ-26/27/40/41/45/52/60-63/77/95-99)  Suspend and restore, the first half of unit #187 (pause,
+unpause and defer follow in later commits of the same unit and are not declared here). (1) New hook-facing
+tools `suspend` (takes `session_id`) and `restore` (takes `session_id` and optional `id`): audience hook,
+`_meta claudecode/toolUseId` rejected, each runs the session-change check and records last_seen_session_id
+before acting, each returns {} and reports a refusal only through `status.last_command.errors` (REQ-98).
+(2) `status` gains the required fields `suspended` (array of {interview_id, last_event, suspended_by,
+suspended_at}) and `last_command` ({name, args, ok, errors} or null); `status.journal_schema` is 3.
+(3) `discard` also accepts a suspended journal's id and archives it; with no id it never selects one;
+`resume` refuses a suspended id naming `restore`. A suspended journal is not unfinished, so it never
+triggers the REQ-52 refusal. (4) journal_schema 3: new kinds `suspend` (field `by`: `user` or
+`session_change`) and `restore` (fields `session_id`, `from_seq`); events written by this server carry
+`"v": 3`, replay accepts `v` 1, 2 and 3 and fails above 3; contract/journal.schema.json accepts `v` 2 or 3
+for every kind so v2 journals stay valid. (5) Behaviour: a session change (REQ-26) on an active or
+complete interview with an item not Resolved (Open, Stale, or Parked by anyone) now suspends it with
+`by: session_change`, in place of the abandoned and "ended after completion" endings; the `abandoned`
+end_kind is no longer written by a journal_schema 3 writer and stays in the enum for old journals. Server exit (stdin EOF or a signal) on a `complete` interview with an item not Resolved likewise suspends it (`by: session_change`, journal kept, log `state: suspended`) in place of `ended_after_completion`; with every item Resolved it still ends after completion (REQ-23 amendment, user decision of 2026-12-09). New
+errors-table rows: nothing to suspend; interview active: suspend or end it first; no suspended journal;
+unknown suspended id: <id>; journal is live-owned: <id>; several suspended journals:; journal already
+claimed and replay failed at line for restore; suspended journal: call restore for resume. A suspended
+journal is pruned by its last suspend event: `by: user` never, `by: session_change` after 30 days
+(runtime.md). One-way door: a tool_schema 5 server (0.1.x) cannot replay a `v` 3 line: it lists a suspended
+journal as resumable and then fails the replay of it, and it prunes a `by: user` suspended journal by file
+modification time after 30 days, as it does any journal. Bumped in the same commit: tools.json (values, examples, status result, tools,
+errors rows, state_matrix), journal.md and journal.schema.json, runtime.md heading and statement,
+check_contract.py and check_lifecycle_events.py, the plugin hook pins, the scenarios' reported and sent
+values, the selftest, sigtest and smoke prompts. The scenarios that used 6 as a mismatching plugin value
+(S-20d, S-77b) now use 7. (6) Size ceilings:
+conformance/tools_list_ceilings.json is raised from 11,000 all tools and 8,300 model-facing tools to 12,900
+and 8,800 (served tools/list measured 12,845 and 8,737). The ceiling was set by the assistant in #115 from
+measured sizes, not by a user decision. The two new tools, the `suspended` and `last_command` fields of
+`status` and the `discard`, `resume` and `begin_interview` wording add text a model reads; the added
+descriptions were trimmed first (status description 1,844 to 1,480 characters, suspend 1,001 to 434,
+restore 1,370 to 706) and the ceilings raised by the remaining growth only.
+
 (no bump, 2026-12-07, issue #168, user decision 2026-11-30)  runtime.md: argv names TypeScript only
 (`node register.mjs`); the Rust-specific shutdown wording (signal-thread 5 s bound, reply-writer thread,
 start-up window) in "Signals and shutdown limits" is removed, with a historical pointer to the git tag

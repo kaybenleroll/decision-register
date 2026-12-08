@@ -18,7 +18,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -42,7 +42,7 @@
   {
    "call": "skill_started",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "session_id": "sess-15h-2",
     "skill": "grill-me"
    }

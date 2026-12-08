@@ -34,7 +34,7 @@ function call(app: App, name: string, args: unknown = {}): R {
   return JSON.parse(r.text);
 }
 
-const begin = { tool_schema: 5, skill: "grill-me", mode: "register" };
+const begin = { tool_schema: 6, skill: "grill-me", mode: "register" };
 
 test("a new interview owns a pid file with its pid and start time, mode 0600", () => {
   const dir = sandbox();
@@ -176,7 +176,7 @@ test("discard in pending leaves the pending interview alone", () => {
   const app = new App();
   app.call(
     "skill_started",
-    { tool_schema: 5, session_id: "s", skill: "grill-me" },
+    { tool_schema: 6, session_id: "s", skill: "grill-me" },
     false,
   );
   assert.equal(call(app, "status")["state"], "pending");
@@ -300,7 +300,7 @@ test("resume replay failure names the line, removes the new pid file and keeps t
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   appendFileSync(
     join(dir, "iv-a.jsonl"),
-    `${JSON.stringify({ v: 3, seq: 3, kind: "hook" })}\n`,
+    `${JSON.stringify({ v: 4, seq: 3, kind: "hook" })}\n`,
   );
   const app = new App();
   const r = app.call("resume", { id: "iv-a" }, true);
@@ -330,7 +330,7 @@ test("resume while pending stands the pending interview down after success", () 
   const app = new App();
   app.call(
     "skill_started",
-    { tool_schema: 5, session_id: "s", skill: "grill-me" },
+    { tool_schema: 6, session_id: "s", skill: "grill-me" },
     false,
   );
   const pendingId = call(app, "status")["interview_id"];

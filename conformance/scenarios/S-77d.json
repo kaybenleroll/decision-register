@@ -1,6 +1,6 @@
 {
  "id": "S-77d",
- "title": "a tool_schema 4 client (the v0.1.2 hooks and skill) against the current server degrades as designed: skill_started starts a pending interview and does not block, status records version_mismatch 4 against 5, begin_interview is an error naming both values and leaves the interview pending, check_stop does not block, and end_interview in plain mode returns the state to none",
+ "title": "a tool_schema 4 client (the v0.1.2 hooks and skill) against the current server degrades as designed: skill_started starts a pending interview and does not block, status records version_mismatch 4 against 6, begin_interview is an error naming both values and leaves the interview pending, check_stop does not block, and end_interview in plain mode returns the state to none",
  "req": [
   "REQ-77",
   "REQ-41"
@@ -27,7 +27,7 @@
    "assert": [
     {
      "path": "tool_schema",
-     "eq": 5
+     "eq": 6
     },
     {
      "path": "state",
@@ -37,7 +37,7 @@
      "path": "version_mismatch",
      "eq": {
       "plugin_tool_schema": 4,
-      "server_tool_schema": 5
+      "server_tool_schema": 6
      }
     }
    ]
@@ -52,7 +52,7 @@
    "expect": "error",
    "mention": [
     "4",
-    "5"
+    "6"
    ]
   },
   {
@@ -67,7 +67,7 @@
      "path": "version_mismatch",
      "eq": {
       "plugin_tool_schema": 4,
-      "server_tool_schema": 5
+      "server_tool_schema": 6
      }
     }
    ]

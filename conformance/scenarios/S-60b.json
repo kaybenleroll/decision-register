@@ -1,6 +1,6 @@
 {
  "id": "S-60b",
- "title": "replay accepts v1 events (no v, ts or seq) and fails resume naming the 1-based line number, with state unchanged and no pid file left, for a v1 line of a kind outside item, resolve, park and reopen or an event with v above 2",
+ "title": "replay accepts v1 events (no v, ts or seq) and fails resume naming the 1-based line number, with state unchanged and no pid file left, for a v1 line of a kind outside item, resolve, park and reopen or an event with v above 3",
  "req": [
   "REQ-60"
  ],
@@ -136,7 +136,7 @@
        "depends_on": []
       },
       {
-       "v": 3,
+       "v": 4,
        "ts": "2026-11-16T09:30:15Z",
        "seq": 3,
        "kind": "item",
@@ -164,7 +164,7 @@
        "prompt_count": 0
       },
       {
-       "v": 3,
+       "v": 4,
        "ts": "2026-11-16T09:30:15Z",
        "seq": 2,
        "kind": "item",
