@@ -1,6 +1,6 @@
 # decision-register
 
-**Phase: build and release.** docs/requirements.md and ADR 0002 exist; the TypeScript build (the Rust build was retired in #168, tag `retired-rust`), the plugin and the conformance suite are in the repository. v0.1.0 to v0.1.3 are released (v0.1.3: `tool_schema` 5, owner-aware register, tagged 2026-11-26; unit #128). Unit #187 (in progress, unreleased): contract `tool_schema` 6, `journal_schema` 3 (suspend, restore, pause, defer). Requirements changes need the user's approval; see docs/status.md and docs/release-plan.md.
+**Phase: build and release.** docs/requirements.md and ADR 0002 exist; the TypeScript build (the Rust build was retired in #168, tag `retired-rust`), the plugin and the conformance suite are in the repository. v0.1.0 to v0.1.3 are released (v0.1.3: `tool_schema` 5, owner-aware register, tagged 2026-11-26; unit #128). Unit #187 (in progress, unreleased): contract `tool_schema` 6, `journal_schema` 3 (suspend, restore, pause, defer; plugin commands and hooks in `plugin/`). Requirements changes need the user's approval; see docs/status.md and docs/release-plan.md.
 
 - Purpose: build the structured decision register for grill-me. Inputs: docs/requirements-inputs.md; history: docs/adr/0001-structured-decision-register.md, docs/plan.md (Python-port plan, partly superseded); reference code: reference/armG/ (read-only, reference only).
 - Work order (step 0 first, then steps 3-4 of docs/plan.md): SUPERSEDED by the requirements and build work (docs/requirements.md, docs/build-plan.md).

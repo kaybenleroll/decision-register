@@ -12,7 +12,7 @@ import os
 import sys
 
 REASON = os.environ.get("REGISTER_STUB_REASON") or "binary not found"
-HOOK_TOOLS = ("note_prompt", "skill_started", "check_stop")
+HOOK_TOOLS = ("note_prompt", "skill_started", "check_stop", "suspend", "restore", "pause", "unpause", "defer")
 MODEL_TOOLS = ("begin_interview", "log_item", "resolve", "park", "reopen", "status", "resume", "discard",
                "end_interview")
 OPEN_SCHEMA = {"type": "object", "additionalProperties": True}

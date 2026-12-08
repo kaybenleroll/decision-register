@@ -7,7 +7,10 @@
             "type": "mcp_tool",
             "server": "plugin:decision-register:register",
             "tool": "note_prompt",
-            "input": { "session_id": "${session_id}", "prompt": "${prompt}" }
+            "input": {
+              "session_id": "${session_id}",
+              "prompt": "${prompt}"
+            }
           }
         ]
       }
@@ -19,7 +22,10 @@
             "type": "mcp_tool",
             "server": "plugin:decision-register:register",
             "tool": "check_stop",
-            "input": { "session_id": "${session_id}", "last_assistant_message": "${last_assistant_message}" }
+            "input": {
+              "session_id": "${session_id}",
+              "last_assistant_message": "${last_assistant_message}"
+            }
           }
         ]
       }
@@ -32,7 +38,78 @@
             "type": "mcp_tool",
             "server": "plugin:decision-register:register",
             "tool": "skill_started",
-            "input": { "tool_schema": 6, "session_id": "${session_id}", "skill": "${command_name}" }
+            "input": {
+              "tool_schema": 6,
+              "session_id": "${session_id}",
+              "skill": "${command_name}"
+            }
+          }
+        ]
+      },
+      {
+        "matcher": "^decision-register:pause$",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:decision-register:register",
+            "tool": "pause",
+            "input": {
+              "session_id": "${session_id}"
+            }
+          }
+        ]
+      },
+      {
+        "matcher": "^decision-register:unpause$",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:decision-register:register",
+            "tool": "unpause",
+            "input": {
+              "session_id": "${session_id}"
+            }
+          }
+        ]
+      },
+      {
+        "matcher": "^decision-register:suspend$",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:decision-register:register",
+            "tool": "suspend",
+            "input": {
+              "session_id": "${session_id}"
+            }
+          }
+        ]
+      },
+      {
+        "matcher": "^decision-register:restore$",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:decision-register:register",
+            "tool": "restore",
+            "input": {
+              "session_id": "${session_id}",
+              "id": "${command_args}"
+            }
+          }
+        ]
+      },
+      {
+        "matcher": "^decision-register:defer$",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:decision-register:register",
+            "tool": "defer",
+            "input": {
+              "session_id": "${session_id}",
+              "args": "${command_args}"
+            }
           }
         ]
       }
@@ -45,7 +122,11 @@
             "type": "mcp_tool",
             "server": "plugin:decision-register:register",
             "tool": "skill_started",
-            "input": { "tool_schema": 6, "session_id": "${session_id}", "skill": "${tool_input.skill}" }
+            "input": {
+              "tool_schema": 6,
+              "session_id": "${session_id}",
+              "skill": "${tool_input.skill}"
+            }
           }
         ]
       }

@@ -189,6 +189,20 @@ def repeat_steps_are_validated_per_pass():
 
 
 @test
+def empty_text_is_accepted_for_every_hook_facing_tool_but_check_stop():
+    # tools.json conventions.result_text: the hook-facing tools other than check_stop may return empty text
+    calls = [{"call": t, "args": args} for t, args in (
+        ("suspend", {"session_id": "s"}), ("restore", {"session_id": "s"}), ("pause", {"session_id": "s"}),
+        ("unpause", {"session_id": "s"}), ("defer", {"session_id": "s", "args": "q1"}))]
+    plays(*calls, {"op": "fs", "assert": [{"path": "calls.log", "matches": r"\A(\w+ \d+\n){5}\Z"}]})
+    try:
+        plays({"call": "check_stop", "args": {"session_id": "s", "last_assistant_message": "m"}})
+    except AssertionError:
+        return
+    raise AssertionError("empty check_stop text must not be accepted")
+
+
+@test
 def repeat_runs_each_pass():
     plays({"op": "repeat", "count": 3, "var": "i", "steps": [NOTE]},
           {"op": "fs", "assert": [{"path": "calls.log", "matches": r"\A(note_prompt \d+\n){3}\Z"}]})

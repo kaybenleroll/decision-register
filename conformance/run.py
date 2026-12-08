@@ -709,8 +709,8 @@ class Run:
             return
         if kind != "ok":
             raise AssertionError("%s %s unexpectedly failed (%s): %s" % (name, args, kind, text[:150]))
-        # result_text (tools.json): only note_prompt and skill_started may return empty text; check_stop never does
-        body = {} if (text == "" and name in ("note_prompt", "skill_started")) else json.loads(text)
+        # result_text (tools.json): the hook-facing tools other than check_stop may return empty text; check_stop never does
+        body = {} if (text == "" and tool.get("audience") == "hook" and name != "check_stop") else json.loads(text)
         errs = [] if st.get("stub") else self.check(body, tool["result"], self.tools["$defs"])
         if errs:
             raise AssertionError("%s result violates tools.json: %s" % (name, "; ".join(errs[:3])))
