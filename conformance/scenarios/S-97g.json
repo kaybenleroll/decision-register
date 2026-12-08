@@ -1,0 +1,190 @@
+{
+ "id": "S-97g",
+ "title": "a prompt that begins with /decision-register: is a command prompt: it grants no answer allowance, does not count as a prompt for the stamp and writes no prompt event, so reopen of a user-Parked item is still refused after it and accepted after the next real prompt",
+ "req": [
+  "REQ-41",
+  "REQ-32",
+  "REQ-38"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97g",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "text q2"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q3",
+    "kind": "question",
+    "text": "text q3"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q3",
+    "answer": "an",
+    "source": "user",
+    "rationale": "said so"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97g",
+    "prompt": "/decision-register:defer q1"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97g",
+    "args": "q1"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "hook_health.note_prompt",
+     "eq": 1
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "said so"
+   },
+   "expect": "error",
+   "mention": "budget"
+  },
+  {
+   "call": "reopen",
+   "args": {
+    "id": "q1",
+    "reason": "new fact"
+   },
+   "expect": "error",
+   "mention": [
+    "q1",
+    "no user prompt"
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97g",
+    "prompt": "/decision-register:pause"
+   }
+  },
+  {
+   "call": "reopen",
+   "args": {
+    "id": "q1",
+    "reason": "new fact"
+   },
+   "expect": "error",
+   "mention": [
+    "q1",
+    "no user prompt"
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97g",
+    "prompt": "now carry on"
+   }
+  },
+  {
+   "call": "reopen",
+   "args": {
+    "id": "q1",
+    "reason": "new fact"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Open"
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-97g",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "park",
+     "id": "q1",
+     "parked_by": "user",
+     "prompts": 1,
+     "v": 3
+    },
+    {
+     "kind": "prompt",
+     "count": 2
+    }
+   ],
+   "count": {
+    "prompt": 1,
+    "park": 1
+   }
+  }
+ ]
+}

@@ -1,0 +1,156 @@
+{
+ "id": "S-97a",
+ "title": "defer with item ids parks each as user-Parked through a park event stamped with the prompt count, spends no answer allowance, leaves the other items alone and returns {} with last_command ok",
+ "req": [
+  "REQ-97",
+  "REQ-33",
+  "REQ-32"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "text q2"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q3",
+    "kind": "question",
+    "text": "text q3"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q4",
+    "kind": "question",
+    "text": "text q4"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97a",
+    "args": "q1 q2"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "items",
+     "eq": {
+      "open": 2,
+      "resolved": 0,
+      "parked": 2,
+      "stale": 0
+     }
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "q1 q2",
+      "ok": true,
+      "errors": []
+     }
+    },
+    {
+     "path": "tree.2.id",
+     "eq": "q1"
+    },
+    {
+     "path": "tree.2.parked_by",
+     "eq": "user"
+    },
+    {
+     "path": "tree.3.id",
+     "eq": "q2"
+    },
+    {
+     "path": "tree.3.parked_by",
+     "eq": "user"
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-97a",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "park",
+     "id": "q1",
+     "parked_by": "user",
+     "prompts": 1,
+     "v": 3
+    },
+    {
+     "kind": "park",
+     "id": "q2",
+     "parked_by": "user",
+     "prompts": 1,
+     "v": 3
+    }
+   ],
+   "count": {
+    "park": 2
+   }
+  }
+ ]
+}

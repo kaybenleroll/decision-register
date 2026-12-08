@@ -64,7 +64,13 @@ export function makeAnswer(
 export type Status =
   | { readonly kind: "Open" }
   | { readonly kind: "Resolved"; readonly answer: Answer }
-  | { readonly kind: "Parked"; readonly by: Actor; readonly reason: string }
+  | {
+      readonly kind: "Parked";
+      readonly by: Actor;
+      readonly reason: string;
+      /** The prompt count when the park was made (REQ-38 stamp); 0 for a v2 journal's park. */
+      readonly prompts: number;
+    }
   /** Was Resolved; a dependency was reopened. Keeps its old answer. */
   | { readonly kind: "Stale"; readonly answer: Answer };
 
@@ -210,7 +216,7 @@ export class Register {
   }
 
   /** Park accepts Open, Stale and model-Parked; rejects Resolved and user-Parked. */
-  park(id: string, by: Actor, reason: string): void {
+  park(id: string, by: Actor, reason: string, prompts = 0): void {
     const item = this.lookup(id);
     const s = item.status;
     const allowed =
@@ -218,17 +224,36 @@ export class Register {
       s.kind === "Stale" ||
       (s.kind === "Parked" && s.by === "model");
     if (!allowed) Register.reject("park", item);
-    item.status = { kind: "Parked", by, reason };
+    item.status = { kind: "Parked", by, reason, prompts };
   }
 
   /**
-   * Reopen accepts Resolved only. The item becomes Open and every Resolved item that
+   * A user-Parked item can be reopened, or resolved with source model, only when the
+   * prompt count is above the `prompts` stamp of its park (REQ-38 amendment). Any other
+   * item passes. Throws the rule error, changing nothing.
+   */
+  assertParkStampPassed(item: Item, promptCount: number, action: string): void {
+    const s = item.status;
+    if (s.kind === "Parked" && s.by === "user" && promptCount <= s.prompts) {
+      throw new RegisterError(
+        `cannot ${action} ${item.id}: item is Parked by the user and no user prompt has arrived since the park`,
+      );
+    }
+  }
+
+  /**
+   * Reopen accepts Resolved, and a user-Parked item once a user prompt has arrived
+   * since its park (`promptCount` above the stamp; replay passes Infinity). The item becomes Open and every Resolved item that
    * depends on it, directly or through any intermediate (whatever its status), becomes
    * Stale. Parent links never propagate. Returns the stale ids in creation order.
    */
-  reopen(id: string): string[] {
+  reopen(id: string, promptCount = Number.POSITIVE_INFINITY): string[] {
     const item = this.lookup(id);
-    if (item.status.kind !== "Resolved") Register.reject("reopen", item);
+    const s = item.status;
+    if (s.kind !== "Resolved" && !(s.kind === "Parked" && s.by === "user")) {
+      Register.reject("reopen", item);
+    }
+    this.assertParkStampPassed(item, promptCount, "reopen");
     item.status = OPEN;
     const seen = new Set<Item>([item]);
     const queue: Item[] = [item];

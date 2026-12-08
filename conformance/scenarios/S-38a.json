@@ -1,6 +1,6 @@
 {
  "id": "S-38a",
- "title": "transition table: resolve accepts Open, Stale and Parked (either parker) and rejects Resolved; park accepts Open, Stale and model-Parked and rejects Resolved and user-Parked; reopen accepts Resolved only; each rejection names the id and the current status and changes nothing",
+ "title": "transition table: resolve accepts Open, Stale and Parked (either parker) and rejects Resolved; park accepts Open, Stale and model-Parked and rejects Resolved and user-Parked; reopen accepts Resolved, and a user-Parked item only after a new user prompt (a model-source resolve of one likewise), and rejects Open, Stale and model-Parked; each rejection names the id and the current status and changes nothing",
  "req": [
   "REQ-38",
   "REQ-31",
@@ -429,6 +429,13 @@
     "id": "y-resolve-ParkedU",
     "reason": "user park",
     "parked_by": "user"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-38a",
+    "prompt": "go ahead"
    }
   },
   {

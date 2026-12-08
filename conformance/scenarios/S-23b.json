@@ -4,7 +4,8 @@
  "req": [
   "REQ-21",
   "REQ-23",
-  "REQ-27"
+  "REQ-27",
+  "REQ-38"
  ],
  "steps": [
   {
@@ -356,6 +357,13 @@
      "eq": "complete"
     }
    ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-23b",
+    "prompt": "go ahead"
+   }
   },
   {
    "call": "resolve",

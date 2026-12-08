@@ -33,7 +33,7 @@ Replay applies the REQ-31 checks (non-blank answer and rationale, single-line ra
 | `hook` | `tool` (`note_prompt`, `skill_started`, `check_stop`), `session_id` | exactly one per hook call while an interview is pending, active or complete, written first; the `skill_started` call that starts the interview writes `start` instead and no `hook`. Hook calls while no interview exists write nothing (there is no journal). |
 | `item` | `id`, `item_kind`, `text`, `parent`, `depends_on` | `log_item` |
 | `resolve` | `id`, `answer`, `source`, `rationale` | `resolve`, or `log_item` carrying an answer |
-| `park` | `id`, `reason`, `parked_by` | `park` |
+| `park` | `id`, `reason`, `parked_by`, `prompts` (integer: the interview's prompt count at the park; required from `v` 3, absent from `v` 2 lines, which read as 0) | `park`, or the typed `defer` for each id it parks (REQ-97) |
 | `reopen` | `id`, `reason`, `stale` (ids made Stale) | `reopen` |
 | `stop` | `decision` (`allow`, `block`), `classification` (`finish`, `question`, `unknown`), `presented` (ids or null for unknown), `blocks` (object `{prompt, finish, unlogged}`: the three cap counters, REQ-42, after this decision) | `check_stop` in an active interview, written after that call's `hook` event (REQ-42, REQ-43). In pending the call writes `hook` only, and an `end` if it stands the interview down. |
 | `complete` | none | allowed finish attempt with nothing open (REQ-23) |
@@ -68,7 +68,7 @@ The kinds `engage`, `prompt`, `hook`, `stop`, `complete` and `mismatch` carry no
 - `status.hook_health.note_prompt` = `start.prompt_count` + the number of `hook` events with tool `note_prompt`; `skill_started` = 1 if the route was `hook` else 0, + the `hook` events with tool `skill_started`; `check_stop` = the `hook` events with tool `check_stop`. `prompt_seen` is not journalled (it is true only while no interview exists, after a `note_prompt` and before the next start or Stop check; it is false while an interview is pending or active, and false after a resume).
 - An `engage` with `skill: null` is the normal row when the pending interview's owner already matched (there is no claimant), not a defect; replay skips it for the owner.
 - `status.owner_skill` = the `skill` of the `start` event, replaced by the non-null `skill` of each later `engage` or `resume` event (the last one wins); null if none is non-null. contract/journal.schema.json validates the current writer (engage and resume require `skill`); a v0.1.2 journal lacks the field and replays it as null. A journal written before the `skill` field existed on `engage` and `resume` replays with that field absent, read as null.
-- The cap counters are the last `stop.blocks`; the prompt count is the last `prompt.count` (or `start.prompt_count`).
+- The cap counters are the last `stop.blocks`; the prompt count is the last `prompt.count` (or `start.prompt_count`). A `note_prompt` whose prompt begins with `/decision-register:` (a command prompt, REQ-41) writes no `hook` and no `prompt` event and does not move the count. The count is the clock of the `park.prompts` stamp (REQ-38): a user-Parked item is reopened, or resolved with source `model`, only when the count is above the stamp of its latest `park` event; replay applies the events without that check.
 
 ## Replay failure modes (`resume`)
 

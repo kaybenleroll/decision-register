@@ -1,0 +1,218 @@
+{
+ "id": "S-97j",
+ "title": "defer all then a session change suspends the interview (the user-Parked items count as not Resolved), restore replays the prompt count so the stamps still hold: reopen is refused until a new user prompt arrives in the new session",
+ "req": [
+  "REQ-97",
+  "REQ-95",
+  "REQ-96",
+  "REQ-26",
+  "REQ-38"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97j-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "text q2"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97j-a",
+    "args": "all"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items",
+     "eq": {
+      "open": 0,
+      "resolved": 0,
+      "parked": 2,
+      "stale": 0
+     }
+    }
+   ],
+   "save": {
+    "tree_a": "tree"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97j-b",
+    "prompt": "after clear"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-97j-b"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "tree",
+     "eq": "$tree_a"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    }
+   ]
+  },
+  {
+   "call": "reopen",
+   "args": {
+    "id": "q1",
+    "reason": "new fact"
+   },
+   "expect": "error",
+   "mention": [
+    "q1",
+    "no user prompt"
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97j-b",
+    "prompt": "carry on"
+   }
+  },
+  {
+   "call": "reopen",
+   "args": {
+    "id": "q1",
+    "reason": "new fact"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Open"
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-97j-b",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "park",
+     "id": "q1",
+     "parked_by": "user",
+     "prompts": 1,
+     "v": 3
+    },
+    {
+     "kind": "park",
+     "id": "q2",
+     "parked_by": "user",
+     "prompts": 1,
+     "v": 3
+    },
+    {
+     "kind": "suspend",
+     "by": "session_change"
+    },
+    {
+     "kind": "restore"
+    },
+    {
+     "kind": "prompt",
+     "count": 2
+    },
+    {
+     "kind": "reopen",
+     "id": "q1"
+    }
+   ],
+   "count": {
+    "park": 2,
+    "suspend": 1,
+    "restore": 1
+   }
+  }
+ ]
+}

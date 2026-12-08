@@ -63,7 +63,7 @@ test("every contract tool input schema has a top-level object type", () => {
   const tools = Object.entries(
     contract.tools as unknown as Record<string, { input: { type?: unknown } }>,
   );
-  assert.equal(tools.length, 16);
+  assert.equal(tools.length, 17);
   for (const [name, tool] of tools) {
     assert.equal(tool.input.type, "object", `${name} input type`);
   }
@@ -108,7 +108,7 @@ test("tools/list serves the contract tools with refs inlined, no $defs, within t
     inputSchema: { type?: unknown };
   }[];
   const want = Object.keys(doc.tools).sort();
-  assert.equal(want.length, 16);
+  assert.equal(want.length, 17);
   assert.deepEqual(tools.map((t) => t.name).sort(), want);
   for (const t of tools) {
     assert.ok(!hasBannedKey(t.inputSchema), `${t.name} has $defs or $ref`);

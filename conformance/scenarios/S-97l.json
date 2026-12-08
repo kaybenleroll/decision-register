@@ -1,0 +1,210 @@
+{
+ "id": "S-97l",
+ "title": "defer needs an active interview: none and pending report 'interview not active', a complete interview and all with nothing to park report 'nothing to defer'; each returns {}, writes no event and changes no state",
+ "req": [
+  "REQ-97",
+  "REQ-41",
+  "REQ-98"
+ ],
+ "steps": [
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97l",
+    "args": "q1"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "q1",
+      "ok": false,
+      "errors": [
+       "interview not active"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "skill_started",
+   "args": {
+    "tool_schema": 6,
+    "session_id": "sess-97l",
+    "skill": "grill-me"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97l",
+    "args": "all"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "pending"
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "all",
+      "ok": false,
+      "errors": [
+       "interview not active"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97l",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q1",
+    "answer": "an",
+    "source": "model",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-97l",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    }
+   ],
+   "save": {
+    "le": "last_event"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97l",
+    "args": "q1"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    },
+    {
+     "path": "last_event",
+     "eq": "$le"
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "q1",
+      "ok": false,
+      "errors": [
+       "nothing to defer"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97l",
+    "args": "all"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    },
+    {
+     "path": "last_event",
+     "eq": "$le"
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "all",
+      "ok": false,
+      "errors": [
+       "nothing to defer"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "absent": [
+    "park"
+   ]
+  }
+ ]
+}

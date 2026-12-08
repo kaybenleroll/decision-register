@@ -1,0 +1,120 @@
+{
+ "id": "S-97e",
+ "title": "defer spends no answer allowance: after a defer in the same prompt the prompt's one budget point still takes a source user answer, and a second one is refused",
+ "req": [
+  "REQ-97",
+  "REQ-32",
+  "REQ-33"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97e",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "text q2"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q3",
+    "kind": "question",
+    "text": "text q3"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97e",
+    "args": "q1"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "said so"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items",
+     "eq": {
+      "open": 1,
+      "resolved": 1,
+      "parked": 1,
+      "stale": 0
+     }
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q3",
+    "answer": "an",
+    "source": "user",
+    "rationale": "said so"
+   },
+   "expect": "error",
+   "mention": "budget"
+  },
+  {
+   "call": "park",
+   "args": {
+    "id": "q3",
+    "reason": "r",
+    "parked_by": "user"
+   },
+   "expect": "error",
+   "mention": "budget"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items",
+     "eq": {
+      "open": 1,
+      "resolved": 1,
+      "parked": 1,
+      "stale": 0
+     }
+    }
+   ]
+  }
+ ]
+}

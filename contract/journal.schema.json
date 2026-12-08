@@ -388,8 +388,35 @@
     },
     "parked_by": {
      "$ref": "#/$defs/source"
+    },
+    "prompts": {
+     "type": "integer",
+     "minimum": 0
     }
-   }
+   },
+   "oneOf": [
+    {
+     "required": [
+      "v",
+      "prompts"
+     ],
+     "properties": {
+      "v": {
+       "const": 3
+      }
+     }
+    },
+    {
+     "required": [
+      "v"
+     ],
+     "properties": {
+      "v": {
+       "const": 2
+      }
+     }
+    }
+   ]
   },
   "reopen": {
    "type": "object",
@@ -1058,6 +1085,16 @@
     "ts": "2026-12-08T10:00:00Z",
     "seq": 17,
     "kind": "unpause"
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 7,
+    "kind": "park",
+    "id": "Q1",
+    "reason": "deferred by the user",
+    "parked_by": "user",
+    "prompts": 2
    }
   ],
   "bad": [
@@ -1528,6 +1565,31 @@
      "ts": "2026-12-08T10:00:00Z",
      "seq": 16,
      "kind": "pause"
+    }
+   },
+   {
+    "why": "park at v 3 without prompts",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 7,
+     "kind": "park",
+     "id": "Q1",
+     "reason": "later",
+     "parked_by": "user"
+    }
+   },
+   {
+    "why": "park with a negative prompts",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 7,
+     "kind": "park",
+     "id": "Q1",
+     "reason": "later",
+     "parked_by": "user",
+     "prompts": -1
     }
    }
   ]

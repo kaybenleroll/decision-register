@@ -1,0 +1,108 @@
+{
+ "id": "S-97o",
+ "title": "a typed command prompt sets the answer allowance to 0: after a user prompt granted one and the user typed /decision-register:defer, a model resolve of the deferred item with source user is refused as budget spent, and the next real user prompt grants an allowance again",
+ "req": [
+  "REQ-97",
+  "REQ-41",
+  "REQ-32"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97o",
+    "prompt": "my answers are below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "first"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q2",
+    "kind": "question",
+    "text": "second"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97o",
+    "prompt": "/decision-register:defer Q1"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97o",
+    "args": "Q1"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q1",
+    "answer": "u",
+    "source": "user",
+    "rationale": "r"
+   },
+   "expect": "error",
+   "mention": "user-answer budget spent"
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q2",
+    "answer": "u",
+    "source": "user",
+    "rationale": "r"
+   },
+   "expect": "error",
+   "mention": "user-answer budget spent"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97o",
+    "prompt": "answering Q2 now"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q2",
+    "answer": "u",
+    "source": "user",
+    "rationale": "r"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items.resolved",
+     "eq": 1
+    },
+    {
+     "path": "items.parked",
+     "eq": 1
+    }
+   ]
+  }
+ ]
+}

@@ -66,6 +66,7 @@ export const IMPLEMENTED: readonly string[] = [
   "restore",
   "pause",
   "unpause",
+  "defer",
 ];
 
 /** Tools in the contract that a later slice builds (none: resume and discard only refuse until I4). */
@@ -80,6 +81,7 @@ export const HOOK_FACING: readonly string[] = [
   "restore",
   "pause",
   "unpause",
+  "defer",
 ];
 
 const TOOL_SCHEMA = 6;
@@ -91,6 +93,9 @@ const AGENT_MESSAGE_PREFIX = "<agent-message ";
  * `<task-notification` and then `>` or a whitespace character (REQ-41).
  */
 const TASK_NOTIFICATION_PREFIX = /^<task-notification[>\s]/;
+
+/** A prompt that begins with this is a typed plugin command, not a user prompt (REQ-41). */
+const COMMAND_PREFIX = "/decision-register:";
 
 /** True for a prompt the harness injected, which is not a user prompt (REQ-41). */
 function isHarnessInjected(prompt: string): boolean {
@@ -258,6 +263,8 @@ export class App {
   /** A prompt arrived while no interview existed (cleared at a start and by a none Stop). */
   private promptSeen = false;
   private hookNotePrompt = 0;
+  /** User prompts counted in this interview (REQ-38 stamp clock); journalled by `prompt` events, rebuilt by replay. */
+  private promptCount = 0;
   private hookSkillStarted = 0;
   private hookCheckStop = 0;
   /** Recorded from every hook call that carries a session id (REQ-27 rule 1). */
@@ -354,6 +361,8 @@ export class App {
         return this.pauseCommand(args, true);
       case "unpause":
         return this.pauseCommand(args, false);
+      case "defer":
+        return this.deferCommand(args);
       default:
         throw new ToolError(`tool not implemented: ${name}`);
     }
@@ -402,6 +411,7 @@ export class App {
     // The prompt before the start counts once; earlier inactive ones are not counted.
     const promptCount = this.promptSeen ? 1 : 0;
     this.hookNotePrompt = promptCount;
+    this.promptCount = promptCount;
     this.hookSkillStarted = route === "hook" ? 1 : 0;
     this.hookCheckStop = 0;
     this.promptSeen = false;
@@ -505,6 +515,7 @@ export class App {
     this.implicitStart = false;
     this.ownerSkill = null;
     this.hookNotePrompt = 0;
+    this.promptCount = 0;
     this.hookSkillStarted = 0;
     this.hookCheckStop = 0;
     this.paused = false;
@@ -840,6 +851,7 @@ export class App {
     this.boundSession = this.lastSeenSessionId;
     this.promptSeen = false;
     this.hookNotePrompt = s.hookNotePrompt;
+    this.promptCount = s.promptCount;
     this.hookSkillStarted = s.hookSkillStarted;
     this.hookCheckStop = s.hookCheckStop;
     this.blocks = { ...s.blocks };
@@ -912,6 +924,63 @@ export class App {
     this.paused = pause;
     this.emit(name, {});
     return this.recordCommand(name, "", []);
+  }
+
+  /**
+   * Hook-facing `defer` (REQ-97): parks the named items (or `all` Open, Stale and
+   * model-Parked ones) with `parked_by: user`, stamped with the prompt count. Partial
+   * success: each bad id is listed in `status.last_command.errors`. Outside the answer
+   * budget. The result is always `{}`.
+   */
+  private deferCommand(args: JsonObject): JsonObject {
+    checkKnown(args, ["session_id", "args"]);
+    const sessionId = textArg(args, "session_id");
+    const typed = required("args", strArg(args, "args"));
+    this.sessionChange(sessionId);
+    this.lastSeenSessionId = sessionId;
+    if (this.state === "complete") {
+      return this.recordCommand("defer", typed, ["nothing to defer"]);
+    }
+    if (this.state !== "active") {
+      return this.recordCommand("defer", typed, ["interview not active"]);
+    }
+    const tokens = typed.split(/[\s,]+/).filter((t) => t !== "");
+    let ids = [...new Set(tokens)];
+    if (tokens.length === 1 && tokens[0] === "all") {
+      ids = this.register
+        .list()
+        .filter(
+          (i) =>
+            i.status.kind === "Open" ||
+            i.status.kind === "Stale" ||
+            (i.status.kind === "Parked" && i.status.by === "model"),
+        )
+        .map((i) => i.id);
+      if (ids.length === 0) {
+        return this.recordCommand("defer", typed, ["nothing to defer"]);
+      }
+    } else if (ids.length === 0) {
+      return this.recordCommand("defer", typed, ["no item ids given"]);
+    }
+    const errors: string[] = [];
+    for (const id of ids) {
+      try {
+        if (!isValidId(id)) throw new RegisterError(`no such item: ${id}`);
+        this.register.assertParkable(id);
+        const reason = "deferred by the user";
+        this.register.park(id, "user", reason, this.promptCount);
+        this.emit("park", {
+          id,
+          reason,
+          parked_by: "user",
+          prompts: this.promptCount,
+        });
+      } catch (e) {
+        if (!(e instanceof RegisterError)) throw e;
+        errors.push(e.message);
+      }
+    }
+    return this.recordCommand("defer", typed, errors);
   }
 
   /** Hook-facing `restore` (REQ-96). Refusals go to `status.last_command`; result `{}`. */
@@ -1130,6 +1199,7 @@ export class App {
     this.refuseWhileUnfinished();
     const item = this.register.assertResolvable(id);
     if (answer.source === "model") {
+      this.register.assertParkStampPassed(item, this.promptCount, "resolve");
       if (item.kind === "decision") {
         throw new ToolError(
           `decision item can be answered by the user only: ${id}`,
@@ -1172,10 +1242,15 @@ export class App {
     } else {
       this.checkBudget();
     }
-    this.register.park(id, by, reason);
+    this.register.park(id, by, reason, this.promptCount);
     if (by === "user") this.used += 1;
     this.engage("park");
-    this.emit("park", { id, reason, parked_by: by });
+    this.emit("park", {
+      id,
+      reason,
+      parked_by: by,
+      prompts: this.promptCount,
+    });
     return { id, status: "Parked" };
   }
 
@@ -1184,7 +1259,7 @@ export class App {
     const id = idArg(args, "id");
     const reason = textArg(args, "reason");
     this.refuseWhileUnfinished();
-    const stale = this.register.reopen(id);
+    const stale = this.register.reopen(id, this.promptCount);
     this.engage("reopen");
     this.reopens.push({ id, reason, stale });
     this.emit("reopen", { id, reason, stale });
@@ -1248,6 +1323,12 @@ export class App {
     if (isHarnessInjected(prompt)) return {};
     this.sessionChange(sessionId);
     this.lastSeenSessionId = sessionId;
+    // A typed plugin command is not a user prompt (REQ-41): no allowance, no count, no prompt_seen.
+    // Its answer allowance is zero, so a stale one cannot resolve a just-deferred item.
+    if (prompt.startsWith(COMMAND_PREFIX)) {
+      this.allowance = 0;
+      return {};
+    }
     this.anyPrompt = true;
     this.allowance = this.presentedUnknown
       ? 4
@@ -1262,9 +1343,10 @@ export class App {
       return {};
     }
     this.hookNotePrompt += 1;
+    this.promptCount += 1;
     this.blocks.prompt = 0;
     this.emit("hook", { tool: "note_prompt", session_id: sessionId });
-    this.emit("prompt", { session_id: sessionId, count: this.hookNotePrompt });
+    this.emit("prompt", { session_id: sessionId, count: this.promptCount });
     return {};
   }
 

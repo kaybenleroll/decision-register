@@ -1,0 +1,170 @@
+{
+ "id": "S-97k",
+ "title": "a v2 journal's user park has no prompts stamp and reads as 0: after resume and a user prompt the item is reopenable (the stamp rule is the same for a park written before schema 3)",
+ "req": [
+  "REQ-38",
+  "REQ-60",
+  "REQ-52"
+ ],
+ "steps": [
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093015Z-a3f9c2d1.jsonl",
+   "lines": [
+    {
+     "v": 2,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20261116T093015Z-a3f9c2d1",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 1
+    },
+    {
+     "v": 2,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    },
+    {
+     "v": 2,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 3,
+     "kind": "item",
+     "id": "q2",
+     "item_kind": "question",
+     "text": "text-q2",
+     "parent": null,
+     "depends_on": [
+      "q1"
+     ]
+    },
+    {
+     "v": 2,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 4,
+     "kind": "resolve",
+     "id": "q2",
+     "answer": "an",
+     "source": "model",
+     "rationale": "why"
+    },
+    {
+     "v": 2,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 5,
+     "kind": "park",
+     "id": "q1",
+     "reason": "user park",
+     "parked_by": "user"
+    }
+   ]
+  },
+  {
+   "call": "resume",
+   "args": {
+    "id": "iv-20261116T093015Z-a3f9c2d1"
+   },
+   "save": {
+    "iid": "interview_id"
+   },
+   "assert": [
+    {
+     "path": "interview_id",
+     "eq": "iv-20261116T093015Z-a3f9c2d1"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97k",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "reopen",
+   "args": {
+    "id": "q1",
+    "reason": "new fact"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Open"
+    },
+    {
+     "path": "stale",
+     "eq": [
+      "q2"
+     ]
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items",
+     "eq": {
+      "open": 1,
+      "resolved": 0,
+      "parked": 0,
+      "stale": 1
+     }
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-97k",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "at": {
+    "5": {
+     "kind": "park",
+     "v": 2
+    }
+   },
+   "events": [
+    {
+     "kind": "resume",
+     "v": 3
+    },
+    {
+     "kind": "reopen",
+     "id": "q1",
+     "v": 3
+    }
+   ]
+  }
+ ]
+}

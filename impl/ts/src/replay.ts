@@ -34,6 +34,8 @@ export interface Replayed {
   /** The `seq` of the last valid event (0 if none). */
   lastSeq: number;
   hookNotePrompt: number;
+  /** The user-prompt count (REQ-38 stamp clock): the last `prompt.count`, else `start.prompt_count`. */
+  promptCount: number;
   hookSkillStarted: number;
   hookCheckStop: number;
   blocks: Blocks;
@@ -118,6 +120,7 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       s.implicit = e["implicit"] === true;
       s.hookNotePrompt =
         typeof e["prompt_count"] === "number" ? e["prompt_count"] : 0;
+      s.promptCount = s.hookNotePrompt;
       s.hookSkillStarted = s.route === "hook" ? 1 : 0;
       break;
     }
@@ -164,7 +167,8 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       wakes(s);
       const reason = str(e, "reason");
       if (!isNonblank(reason)) throw new Defect("reason must not be blank");
-      s.register.park(str(e, "id"), actor(e, "parked_by"), reason);
+      const prompts = typeof e["prompts"] === "number" ? e["prompts"] : 0;
+      s.register.park(str(e, "id"), actor(e, "parked_by"), reason, prompts);
       break;
     }
     case "reopen": {
@@ -187,6 +191,9 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       }
       break;
     }
+    case "prompt":
+      if (typeof e["count"] === "number") s.promptCount = e["count"];
+      break;
     case "pause":
       s.paused = true;
       break;
@@ -199,7 +206,7 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       if (kind === "end") s.ended = true;
       break;
     default:
-      break; // prompt, complete, mismatch: no register data
+      break; // complete, mismatch: no register data
   }
 }
 
@@ -218,6 +225,7 @@ export function replay(text: string): ReplayResult {
     hookNotePrompt: 0,
     hookSkillStarted: 0,
     hookCheckStop: 0,
+    promptCount: 0,
     blocks: { prompt: 0, finish: 0, unlogged: 0 },
     paused: false,
     completed: false,

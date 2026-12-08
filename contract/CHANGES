@@ -20,8 +20,9 @@ without a valid precedence number.
 Log (newest first)
 
 tool_schema 6  (2026-12-08, issue #187, user decisions of 2026-12-04 on #172 and the approved requirements
-amendments REQ-26/27/40/41/45/52/60-63/77/95-99)  Suspend and restore, then pause and unpause (commit C3 of the
-same unreleased schema 6, no further bump; defer follows in a later commit of the unit and is not declared here). (1) New hook-facing
+amendments REQ-26/27/38/40/41/45/52/60-63/77/94-99)  Suspend and restore, then pause and unpause (REQ-94), then
+defer (REQ-97; all of the same unreleased schema 6, no further bump; the plugin command files are not declared
+here). (1) New hook-facing
 tools `suspend` (takes `session_id`) and `restore` (takes `session_id` and optional `id`): audience hook,
 `_meta claudecode/toolUseId` rejected, each runs the session-change check and records last_seen_session_id
 before acting, each returns {} and reports a refusal only through `status.last_command.errors` (REQ-98).
@@ -69,6 +70,26 @@ conformance/tools_list_ceilings.json all-tools is raised from 12,900 to 13,700 (
 entries add 708 characters even with one-sentence descriptions (name, description and the session_id input
 schema); trimming other tool descriptions by that much would remove content a model reads, so only the
 all-tools ceiling is raised, by the measured growth rounded up to the next 100.
+(9) Defer and the prompt stamp (REQ-97, REQ-38, REQ-41): new hook-facing tool `defer` (takes `session_id`
+and `args`, the typed argument string: item ids separated by spaces or commas, or `all`; audience hook, `_meta
+claudecode/toolUseId` rejected, runs the session-change check first, returns {} and records status.last_command
+with the typed string in `args`). It parks each valid id with `parked_by` user outside the answer budget; each bad
+id is listed in last_command.errors (`no such item: <id>`, or the item id and its current status) while the valid
+ones are still parked; `interview not active` (none, pending), `nothing to defer` (complete, or `all` with nothing
+to park) and `no item ids given` are refusals with the same channel. The `park` event gains `prompts` (integer: the
+interview's prompt count at the park, for every park by the model or the user): required at `"v": 3`, absent from
+`"v": 2` lines, which read as 0; journal.schema.json expresses this as a oneOf on `v`, and check_contract.py
+accepts the one optional field (OPTIONAL_V2_FIELDS). The prompt count is the last `prompt` event's `count` (or
+`start.prompt_count`) and is rebuilt by replay. A `note_prompt` whose prompt begins with `/decision-register:` is
+a command prompt: session-change check and last_seen_session_id only, no count, no prompt_seen, no allowance, no
+journal event. `reopen` also accepts a user-Parked item, and `resolve` with source model also accepts one, only
+when the prompt count is above the `prompts` of its park (the error names the item id and says no user prompt has
+arrived since the park); the `reopen` description gains the clause, which grows the model-facing list by 19
+characters. (10) Size ceilings, defer: conformance/tools_list_ceilings.json all-tools is raised from 13,700 to
+14,100 (served tools/list measured 14,036; was 13,610); the model-facing ceiling stays 8,800 (measured 8,775; was
+8,756). The `defer` entry is 406 characters served with a one-sentence description; the `reopen` clause is the
+only model-facing addition, so only the all-tools ceiling is raised, by the measured growth rounded up to the next
+100.
 
 (no bump, 2026-12-07, issue #168, user decision 2026-11-30)  runtime.md: argv names TypeScript only
 (`node register.mjs`); the Rust-specific shutdown wording (signal-thread 5 s bound, reply-writer thread,

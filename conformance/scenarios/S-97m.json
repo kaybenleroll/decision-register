@@ -1,0 +1,133 @@
+{
+ "id": "S-97m",
+ "title": "the hook-facing tool defer rejects a call carrying _meta claudecode/toolUseId (a model call), parks nothing and records no last_command; a _meta without that key is accepted",
+ "req": [
+  "REQ-40",
+  "REQ-97",
+  "REQ-98"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97m",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97m",
+    "args": "q1"
+   },
+   "meta": true,
+   "expect": "error",
+   "mention": [
+    "defer",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97m",
+    "args": "q1"
+   },
+   "meta": {
+    "claudecode/toolUseId": ""
+   },
+   "expect": "error",
+   "mention": [
+    "defer",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97m",
+    "args": "q1"
+   },
+   "meta": {
+    "claudecode/toolUseId": null
+   },
+   "expect": "error",
+   "mention": [
+    "defer",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items",
+     "eq": {
+      "open": 1,
+      "resolved": 0,
+      "parked": 0,
+      "stale": 0
+     }
+    },
+    {
+     "path": "last_command",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97m",
+    "args": "q1"
+   },
+   "meta": {
+    "progressToken": "x"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items",
+     "eq": {
+      "open": 0,
+      "resolved": 0,
+      "parked": 1,
+      "stale": 0
+     }
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "q1",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  }
+ ]
+}
