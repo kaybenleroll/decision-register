@@ -1,0 +1,122 @@
+{
+ "id": "S-94c",
+ "title": "while paused the complete transition and the decision-log writes still happen: an allowed finish attempt with nothing open makes the interview complete and writes the log, and no block is returned",
+ "req": [
+  "REQ-94",
+  "REQ-23",
+  "REQ-43",
+  "REQ-62"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-94c",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "only item",
+    "answer": "done",
+    "source": "model",
+    "rationale": "settled"
+   }
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-94c"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "decision_log",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94c",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    },
+    {
+     "path": "paused",
+     "eq": true
+    },
+    {
+     "path": "decision_log",
+     "ne": null
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/${iid}.jsonl",
+     "nonempty": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "pause"
+    },
+    {
+     "kind": "stop",
+     "decision": "allow",
+     "classification": "finish"
+    },
+    {
+     "kind": "complete"
+    }
+   ]
+  }
+ ]
+}

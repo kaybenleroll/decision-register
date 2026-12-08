@@ -1,0 +1,153 @@
+{
+ "id": "S-94b",
+ "title": "while paused three source user answers in one prompt are accepted when three items were presented, and the allowance is unchanged by the pause (a fourth user answer is still refused)",
+ "req": [
+  "REQ-94",
+  "REQ-32",
+  "REQ-43"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-94b",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "kind": "question",
+    "text": "first"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "kind": "question",
+    "text": "second"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "kind": "question",
+    "text": "third"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "kind": "question",
+    "text": "fourth"
+   }
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-94b"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94b",
+    "last_assistant_message": "Q1: first?\nQ2: second?\nQ3: third?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-94b",
+    "prompt": "one a, two b, three c, four d"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q1",
+    "answer": "a",
+    "source": "user",
+    "rationale": "said so"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q2",
+    "answer": "b",
+    "source": "user",
+    "rationale": "said so"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q3",
+    "answer": "c",
+    "source": "user",
+    "rationale": "said so"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": true
+    },
+    {
+     "path": "items",
+     "eq": {
+      "open": 1,
+      "resolved": 3,
+      "parked": 0,
+      "stale": 0
+     }
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q4",
+    "answer": "d",
+    "source": "user",
+    "rationale": "said so"
+   },
+   "expect": "error",
+   "mention": "budget"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": true
+    },
+    {
+     "path": "items.open",
+     "eq": 1
+    }
+   ]
+  }
+ ]
+}

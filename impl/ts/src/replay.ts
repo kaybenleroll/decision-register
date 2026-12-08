@@ -37,6 +37,10 @@ export interface Replayed {
   hookSkillStarted: number;
   hookCheckStop: number;
   blocks: Blocks;
+  /** The REQ-94 pause flag as the last `pause`, `unpause`, `suspend`, `restore` or `end` left it. */
+  paused: boolean;
+  /** A `complete` event not yet followed by a waking mutation (the pause flag clears on wake). */
+  completed: boolean;
 }
 
 export type ReplayResult =
@@ -58,6 +62,8 @@ const KINDS: readonly string[] = [
   "resume",
   "suspend",
   "restore",
+  "pause",
+  "unpause",
   "end",
 ];
 /** The only kinds a v1 (spike 3) line may have. */
@@ -92,8 +98,18 @@ function resolveEvent(r: Register, e: Record<string, unknown>): void {
   r.resolve(str(e, "id"), made.answer);
 }
 
+function wakes(s: Replayed): void {
+  if (s.completed) {
+    s.completed = false;
+    s.paused = false;
+  }
+}
+
 function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
   switch (kind) {
+    case "complete":
+      s.completed = true;
+      break;
     case "start": {
       s.interviewId = strOrNull(e, "interview_id");
       s.route = strOrNull(e, "route");
@@ -108,6 +124,7 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
     case "engage":
     case "resume":
     case "restore": {
+      if (kind === "restore") s.paused = false;
       // A claim: the call that wrote the event took the interview for this skill.
       const claimed = strOrNull(e, "skill");
       if (claimed !== null) s.skill = claimed;
@@ -121,6 +138,7 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       break;
     }
     case "item": {
+      wakes(s);
       const kindName = parseKind(str(e, "item_kind"));
       if (kindName === undefined) throw new Defect("item_kind is not a kind");
       const text = str(e, "text");
@@ -139,15 +157,18 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       break;
     }
     case "resolve":
+      wakes(s);
       resolveEvent(s.register, e);
       break;
     case "park": {
+      wakes(s);
       const reason = str(e, "reason");
       if (!isNonblank(reason)) throw new Defect("reason must not be blank");
       s.register.park(str(e, "id"), actor(e, "parked_by"), reason);
       break;
     }
     case "reopen": {
+      wakes(s);
       const id = str(e, "id");
       const stale = s.register.reopen(id);
       s.reopens.push({ id, reason: strOrNull(e, "reason") ?? "", stale });
@@ -166,11 +187,19 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       }
       break;
     }
+    case "pause":
+      s.paused = true;
+      break;
+    case "unpause":
+      s.paused = false;
+      break;
+    case "suspend":
     case "end":
-      s.ended = true;
+      s.paused = false;
+      if (kind === "end") s.ended = true;
       break;
     default:
-      break; // prompt, complete, mismatch, suspend: no register data
+      break; // prompt, complete, mismatch: no register data
   }
 }
 
@@ -190,6 +219,8 @@ export function replay(text: string): ReplayResult {
     hookSkillStarted: 0,
     hookCheckStop: 0,
     blocks: { prompt: 0, finish: 0, unlogged: 0 },
+    paused: false,
+    completed: false,
   };
   const lines = text.split("\n");
   const torn = !text.endsWith("\n");

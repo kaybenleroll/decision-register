@@ -1,0 +1,356 @@
+{
+ "id": "S-94g",
+ "title": "pause and unpause refusals are visible in status.last_command and change nothing: not active (none, pending, complete), already paused, not paused; each call returns {}; a pause set before completion survives the complete transition but is cleared when the interview returns to active (the Stop gate blocks again, no unpause event)",
+ "req": [
+  "REQ-94",
+  "REQ-98",
+  "REQ-41"
+ ],
+ "steps": [
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-94g"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "pause",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "interview not active"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-94g"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "unpause",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "interview not active"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "skill_started",
+   "args": {
+    "tool_schema": 6,
+    "session_id": "sess-94g",
+    "skill": "grill-me"
+   }
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-94g"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "pending"
+    },
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "pause",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "interview not active"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "only item",
+    "answer": "done",
+    "source": "model",
+    "rationale": "settled"
+   }
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-94g"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "unpause",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "not paused"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-94g"
+   }
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-94g"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": true
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "pause",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "already paused"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94g",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    },
+    {
+     "path": "paused",
+     "eq": true
+    }
+   ]
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-94g"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "pause",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "interview not active"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-94g"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    },
+    {
+     "path": "paused",
+     "eq": true
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "unpause",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "interview not active"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "wakes the interview"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "paused",
+     "eq": false
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94g",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-94g"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "unpause",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "not paused"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "pause": 1,
+    "unpause": 0
+   }
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 {
  "journal_schema": 3,
- "description": "Machine-readable form of contract/journal.md (the event envelope and the 15 event kinds). `kinds` maps each kind to the JSON Schema (same subset as tools.json) of one journal line; a $ref names a definition in this file's $defs or in tools.json's $defs (id, nonblank, oneline, kind, source, toolSchema). The runner validates every line of a journal against kinds[line.kind], requires seq 1..n gapless and a `start` first event. Version 1 lines (no v, ts, seq) are replay input only and are not described here; every kind's `v` accepts 2 or 3 (a v2 line is a valid line of a journal written before journal_schema 3, REQ-60). contract/check_contract.py checks this file against journal.md and its own examples.",
+ "description": "Machine-readable form of contract/journal.md (the event envelope and the 17 event kinds). `kinds` maps each kind to the JSON Schema (same subset as tools.json) of one journal line; a $ref names a definition in this file's $defs or in tools.json's $defs (id, nonblank, oneline, kind, source, toolSchema). The runner validates every line of a journal against kinds[line.kind], requires seq 1..n gapless and a `start` first event. Version 1 lines (no v, ts, seq) are replay input only and are not described here; every kind's `v` accepts 2 or 3 (a v2 line is a valid line of a journal written before journal_schema 3, REQ-60). contract/check_contract.py checks this file against journal.md and its own examples.",
  "$defs": {
   "ts": {
    "type": "string",
@@ -706,6 +706,62 @@
     }
    }
   },
+  "pause": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "v",
+    "ts",
+    "seq",
+    "kind"
+   ],
+   "properties": {
+    "v": {
+     "enum": [
+      2,
+      3
+     ]
+    },
+    "ts": {
+     "$ref": "#/$defs/ts"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "kind": {
+     "const": "pause"
+    }
+   }
+  },
+  "unpause": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "v",
+    "ts",
+    "seq",
+    "kind"
+   ],
+   "properties": {
+    "v": {
+     "enum": [
+      2,
+      3
+     ]
+    },
+    "ts": {
+     "$ref": "#/$defs/ts"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "kind": {
+     "const": "unpause"
+    }
+   }
+  },
   "end": {
    "type": "object",
    "additionalProperties": false,
@@ -990,6 +1046,18 @@
     "text": "t",
     "parent": null,
     "depends_on": []
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 16,
+    "kind": "pause"
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 17,
+    "kind": "unpause"
    }
   ],
   "bad": [
@@ -1431,6 +1499,35 @@
      "kind": "restore",
      "session_id": "s2",
      "from_seq": -1
+    }
+   },
+   {
+    "why": "pause with a field",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 16,
+     "kind": "pause",
+     "by": "user"
+    }
+   },
+   {
+    "why": "unpause with a field",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 17,
+     "kind": "unpause",
+     "by": "user"
+    }
+   },
+   {
+    "why": "v 1 with a kind that has no v1 form",
+    "event": {
+     "v": 1,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 16,
+     "kind": "pause"
     }
    }
   ]

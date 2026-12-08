@@ -1,0 +1,166 @@
+{
+ "id": "S-94e",
+ "title": "a session change while paused suspends the interview as it would unpaused (by session_change, flag cleared), and restore of that journal comes back unpaused with the gate blocking again",
+ "req": [
+  "REQ-94",
+  "REQ-26",
+  "REQ-95",
+  "REQ-96"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-94e-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-94e-a"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": true
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-94e-b",
+    "prompt": "after clear"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-94e-b"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    },
+    {
+     "path": "items.open",
+     "eq": 1
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94e-b",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "pause"
+    },
+    {
+     "kind": "suspend",
+     "by": "session_change"
+    },
+    {
+     "kind": "restore",
+     "session_id": "sess-94e-b"
+    },
+    {
+     "kind": "stop",
+     "decision": "block"
+    }
+   ]
+  }
+ ]
+}

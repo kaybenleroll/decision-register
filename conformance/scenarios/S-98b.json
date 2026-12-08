@@ -1,0 +1,232 @@
+{
+ "id": "S-98b",
+ "title": "the hook-facing tools pause and unpause reject a call carrying _meta claudecode/toolUseId (a model call), change nothing and record no last_command; a _meta without that key is accepted",
+ "req": [
+  "REQ-40",
+  "REQ-94",
+  "REQ-98"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-98b",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": true,
+   "expect": "error",
+   "mention": [
+    "pause",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": {
+    "claudecode/toolUseId": ""
+   },
+   "expect": "error",
+   "mention": [
+    "pause",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": {
+    "claudecode/toolUseId": null
+   },
+   "expect": "error",
+   "mention": [
+    "pause",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": true,
+   "expect": "error",
+   "mention": [
+    "unpause",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": {
+    "claudecode/toolUseId": ""
+   },
+   "expect": "error",
+   "mention": [
+    "unpause",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": {
+    "claudecode/toolUseId": null
+   },
+   "expect": "error",
+   "mention": [
+    "unpause",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "last_command",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": {
+    "progressToken": "x"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": true
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "pause",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": true,
+   "expect": "error",
+   "mention": [
+    "unpause",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": {
+    "claudecode/toolUseId": ""
+   },
+   "expect": "error",
+   "mention": [
+    "unpause",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": true
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "pause",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-98b"
+   },
+   "meta": {
+    "progressToken": "x"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "unpause",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  }
+ ]
+}

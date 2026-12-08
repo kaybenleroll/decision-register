@@ -64,6 +64,8 @@ export const IMPLEMENTED: readonly string[] = [
   "discard",
   "suspend",
   "restore",
+  "pause",
+  "unpause",
 ];
 
 /** Tools in the contract that a later slice builds (none: resume and discard only refuse until I4). */
@@ -76,6 +78,8 @@ export const HOOK_FACING: readonly string[] = [
   "check_stop",
   "suspend",
   "restore",
+  "pause",
+  "unpause",
 ];
 
 const TOOL_SCHEMA = 6;
@@ -269,6 +273,8 @@ export class App {
   private presentedUnknown = false;
   // Block caps (REQ-42), per interview.
   private blocks = { prompt: 0, finish: 0, unlogged: 0 };
+  /** The REQ-94 pause flag: check_stop never blocks while it is set. Journalled, per interview. */
+  private paused = false;
   /** The most recent typed command's outcome (REQ-98); server state, never journalled. */
   private lastCommand: {
     name: string;
@@ -344,6 +350,10 @@ export class App {
         return this.suspendCommand(args);
       case "restore":
         return this.restoreCommand(args);
+      case "pause":
+        return this.pauseCommand(args, true);
+      case "unpause":
+        return this.pauseCommand(args, false);
       default:
         throw new ToolError(`tool not implemented: ${name}`);
     }
@@ -396,6 +406,7 @@ export class App {
     this.hookCheckStop = 0;
     this.promptSeen = false;
     this.blocks = { prompt: 0, finish: 0, unlogged: 0 };
+    this.paused = false;
     const envSession = process.env["CLAUDE_CODE_SESSION_ID"];
     const session =
       sessionId ??
@@ -496,6 +507,7 @@ export class App {
     this.hookNotePrompt = 0;
     this.hookSkillStarted = 0;
     this.hookCheckStop = 0;
+    this.paused = false;
   }
 
   /**
@@ -831,6 +843,8 @@ export class App {
     this.hookSkillStarted = s.hookSkillStarted;
     this.hookCheckStop = s.hookCheckStop;
     this.blocks = { ...s.blocks };
+    // restore clears the pause flag (REQ-96); resume of a crash-unfinished journal keeps it.
+    this.paused = kind === "resume" && s.paused;
     this.emit(kind, {
       session_id: this.lastSeenSessionId,
       from_seq: s.lastSeq,
@@ -874,6 +888,30 @@ export class App {
       return this.recordCommand("suspend", "", []);
     }
     return this.recordCommand("suspend", "", ["nothing to suspend"]);
+  }
+
+  /**
+   * Hook-facing `pause` and `unpause` (REQ-94): only an `active` interview, and only a
+   * change of the flag, writes the event; every refusal goes to `status.last_command`.
+   * The result is always `{}`.
+   */
+  private pauseCommand(args: JsonObject, pause: boolean): JsonObject {
+    checkKnown(args, ["session_id"]);
+    const sessionId = textArg(args, "session_id");
+    this.sessionChange(sessionId);
+    this.lastSeenSessionId = sessionId;
+    const name = pause ? "pause" : "unpause";
+    if (this.state !== "active") {
+      return this.recordCommand(name, "", ["interview not active"]);
+    }
+    if (this.paused === pause) {
+      return this.recordCommand(name, "", [
+        pause ? "already paused" : "not paused",
+      ]);
+    }
+    this.paused = pause;
+    this.emit(name, {});
+    return this.recordCommand(name, "", []);
   }
 
   /** Hook-facing `restore` (REQ-96). Refusals go to `status.last_command`; result `{}`. */
@@ -945,6 +983,8 @@ export class App {
       this.emit("engage", { via, skill: null });
     } else if (this.state === "complete") {
       this.state = "active";
+      // A pause does not outlive completion: waking the interview clears it (REQ-94).
+      this.paused = false;
     }
   }
 
@@ -1192,6 +1232,7 @@ export class App {
         suspended_at: j.at,
       })),
       last_command: this.lastCommand,
+      paused: this.paused,
     };
   }
 
@@ -1360,6 +1401,7 @@ export class App {
         return {};
       }
       if (
+        !this.paused &&
         this.blocks.prompt < PROMPT_CAP &&
         this.blocks.unlogged < UNLOGGED_CAP
       ) {
@@ -1385,7 +1427,11 @@ export class App {
       this.writeLog("complete", "register", "none", null);
       return {};
     }
-    if (this.blocks.prompt < PROMPT_CAP && this.blocks.finish < FINISH_CAP) {
+    if (
+      !this.paused &&
+      this.blocks.prompt < PROMPT_CAP &&
+      this.blocks.finish < FINISH_CAP
+    ) {
       this.blocks.prompt += 1;
       this.blocks.finish += 1;
       stop("block", "finish", []);

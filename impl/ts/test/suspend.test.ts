@@ -31,6 +31,8 @@ const HOOK = [
   "check_stop",
   "suspend",
   "restore",
+  "pause",
+  "unpause",
 ];
 
 function sandbox(): string {

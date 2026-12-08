@@ -78,7 +78,7 @@ EXPECTED_ERRORS = [  # (tools, precedence check, fragment of message_names); the
     ("resolve|park|log_item", 10, "hooks are not firing"),
     ("log_item", 7, "duplicate id: q1"),
     ("end_interview", 11, "the open item ids"),
-    ("note_prompt|skill_started|check_stop|suspend|restore", 2, "hook-facing"),
+    ("note_prompt|skill_started|check_stop|suspend|restore|pause|unpause", 2, "hook-facing"),
     ("end_interview", 6, "no interview to end"),
     ("end_interview", 6, "pending interview: use mode plain"),
     ("end_interview", 6, "mode plain applies only to a pending interview"),
@@ -98,6 +98,9 @@ EXPECTED_ERRORS = [  # (tools, precedence check, fragment of message_names); the
     ("restore", 6, "several suspended journals:"),
     ("restore", 6, "journal already claimed"),
     ("restore", 6, "replay failed at line"),
+    ("pause|unpause", 6, "interview not active"),
+    ("pause", 6, "already paused"),
+    ("unpause", 6, "not paused"),
     ("resume", 6, "journal already claimed"),
     ("resume", 6, "replay failed at line"),
     ("*", 3, "invalid arguments:"),
@@ -109,17 +112,18 @@ EXPECTED_ERRORS = [  # (tools, precedence check, fragment of message_names); the
 ]
 MUTATING = {"log_item", "resolve", "park", "reopen"}
 ENGAGES_PENDING = {"begin_interview", "log_item", "resolve", "park", "reopen"}
-HOOK_FACING = {"note_prompt", "skill_started", "check_stop", "suspend", "restore"}
+HOOK_FACING = {"note_prompt", "skill_started", "check_stop", "suspend", "restore", "pause", "unpause"}
 ENUMS = {"kind": ["question", "subquestion", "decision"], "source": ["user", "model"],
          "status": ["Open", "Resolved", "Parked", "Stale"], "state": ["none", "pending", "active", "complete"]}
 ITEM_STATUS_CONSTS = ["Open", "Stale", "Parked", "Resolved"]
 STATUS_REQUIRED = {"server_version", "tool_schema", "journal_schema", "state", "interview_id", "owner_skill", "items", "tree", "hook_health",
-                   "last_event", "resumable", "version_mismatch", "decision_log", "write_error", "suspended", "last_command"}
+                   "last_event", "resumable", "version_mismatch", "decision_log", "write_error", "suspended", "last_command", "paused"}
 EXAMPLE_FLOORS = {  # input_good, input_bad, result_good, result_bad
     "begin_interview": [1, 4, 3, 5], "log_item": [3, 11, 2, 3], "resolve": [1, 5, 1, 2], "park": [1, 3, 1, 2],
-    "reopen": [1, 2, 1, 1], "status": [1, 1, 7, 17], "resume": [2, 2, 1, 2], "discard": [2, 3, 1, 1],
+    "reopen": [1, 2, 1, 1], "status": [1, 1, 8, 19], "resume": [2, 2, 1, 2], "discard": [2, 3, 1, 1],
     "end_interview": [3, 8, 1, 3], "note_prompt": [2, 3, 1, 2], "skill_started": [1, 3, 1, 1], "check_stop": [2, 2, 2, 3],
-    "suspend": [2, 3, 1, 2], "restore": [3, 4, 1, 2]}
+    "suspend": [2, 3, 1, 2], "restore": [3, 4, 1, 2],
+    "pause": [2, 3, 1, 2], "unpause": [2, 3, 1, 2]}
 
 
 def check_pins(d, fails):
@@ -274,7 +278,7 @@ def main():
     if d["tool_schema"] != 6:
         fails.append("tool_schema is %r, expected 6" % d["tool_schema"])
     expected = {"begin_interview", "log_item", "resolve", "park", "reopen", "status", "resume",
-                "discard", "end_interview", "note_prompt", "skill_started", "check_stop", "suspend", "restore"}
+                "discard", "end_interview", "note_prompt", "skill_started", "check_stop", "suspend", "restore", "pause", "unpause"}
     if set(d["tools"]) != expected:
         fails.append("tool list differs from REQ-40: %s" % sorted(set(d["tools"]) ^ expected))
     for name, t in d["tools"].items():

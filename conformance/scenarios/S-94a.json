@@ -1,0 +1,273 @@
+{
+ "id": "S-94a",
+ "title": "while paused check_stop never blocks (a finish attempt with items open and an unlogged question alike), the flag shows in status.paused and the journal records pause and unpause; after unpause the gate blocks again",
+ "req": [
+  "REQ-94",
+  "REQ-43",
+  "REQ-42",
+  "REQ-27"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-94a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "first open item"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "second open item"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "last_command",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94a",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94a",
+    "last_assistant_message": "What about the colour of the bike shed?"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-94a"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "paused",
+     "eq": true
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "pause",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    },
+    {
+     "path": "items.open",
+     "eq": 2
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94a",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94a",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94a",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94a",
+    "last_assistant_message": "What about the colour of the bike shed?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "paused",
+     "eq": true
+    },
+    {
+     "path": "items.open",
+     "eq": 2
+    }
+   ]
+  },
+  {
+   "call": "unpause",
+   "args": {
+    "session_id": "sess-94a"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "paused",
+     "eq": false
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "unpause",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-94a",
+    "prompt": "carry on"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-94a",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "stop",
+     "decision": "block",
+     "classification": "finish"
+    },
+    {
+     "kind": "pause",
+     "v": 3
+    },
+    {
+     "kind": "stop",
+     "decision": "allow",
+     "classification": "finish"
+    },
+    {
+     "kind": "unpause",
+     "v": 3
+    },
+    {
+     "kind": "stop",
+     "decision": "block",
+     "classification": "finish"
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "pause": 1,
+    "unpause": 1
+   }
+  }
+ ]
+}

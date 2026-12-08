@@ -20,8 +20,8 @@ without a valid precedence number.
 Log (newest first)
 
 tool_schema 6  (2026-12-08, issue #187, user decisions of 2026-12-04 on #172 and the approved requirements
-amendments REQ-26/27/40/41/45/52/60-63/77/95-99)  Suspend and restore, the first half of unit #187 (pause,
-unpause and defer follow in later commits of the same unit and are not declared here). (1) New hook-facing
+amendments REQ-26/27/40/41/45/52/60-63/77/95-99)  Suspend and restore, then pause and unpause (commit C3 of the
+same unreleased schema 6, no further bump; defer follows in a later commit of the unit and is not declared here). (1) New hook-facing
 tools `suspend` (takes `session_id`) and `restore` (takes `session_id` and optional `id`): audience hook,
 `_meta claudecode/toolUseId` rejected, each runs the session-change check and records last_seen_session_id
 before acting, each returns {} and reports a refusal only through `status.last_command.errors` (REQ-98).
@@ -53,6 +53,22 @@ measured sizes, not by a user decision. The two new tools, the `suspended` and `
 `status` and the `discard`, `resume` and `begin_interview` wording add text a model reads; the added
 descriptions were trimmed first (status description 1,844 to 1,480 characters, suspend 1,001 to 434,
 restore 1,370 to 706) and the ceilings raised by the remaining growth only.
+(7) Pause and unpause (REQ-94): new hook-facing tools `pause` and `unpause` (take `session_id`;
+audience hook, `_meta claudecode/toolUseId` rejected, each runs the session-change check and records
+last_seen_session_id first, each returns {} and records status.last_command; refusals `interview not active`
+(any state but active), `already paused` and `not paused` are reported only through
+`status.last_command.errors`). `status` gains the required boolean `paused`. New journal kinds `pause` and
+`unpause` (no fields; journal_schema stays 3 and the events carry `"v": 3`, 15 kinds become 17). While paused
+`check_stop` runs unchanged (hook event, classifier, presented list, complete transition, decision-log writes)
+but never returns a block, so its stop event records `allow` and the block counters do not move. The flag is
+cleared by suspend, restore, any end and an interview start; `resume` of a crash-unfinished journal keeps it
+as journalled. runtime.md, journal.md, check_contract.py, check_lifecycle_events.py (a `paused (journal)` row
+in the REQ-27 table, no [user] sentence edited) and journal.schema.json move with it. (8) Size ceilings:
+conformance/tools_list_ceilings.json all-tools is raised from 12,900 to 13,700 (served tools/list measured
+13,610; was 12,845); the model-facing ceiling stays 8,800 (measured 8,756; was 8,737). The two new tool
+entries add 708 characters even with one-sentence descriptions (name, description and the session_id input
+schema); trimming other tool descriptions by that much would remove content a model reads, so only the
+all-tools ceiling is raised, by the measured growth rounded up to the next 100.
 
 (no bump, 2026-12-07, issue #168, user decision 2026-11-30)  runtime.md: argv names TypeScript only
 (`node register.mjs`); the Rust-specific shutdown wording (signal-thread 5 s bound, reply-writer thread,
