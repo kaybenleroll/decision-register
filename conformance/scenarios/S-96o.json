@@ -1,0 +1,102 @@
+{
+ "id": "S-96o",
+ "title": "restore with a malformed id (not blank, not an item id) returns {} and is recorded as a refusal in status.last_command after the session-change check, which has already suspended the old interview; a later restore without an id then works",
+ "req": [
+  "REQ-96",
+  "REQ-98",
+  "REQ-26"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96o-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96o-b",
+    "id": "bad id!"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
+    },
+    {
+     "path": "last_command.name",
+     "eq": "restore"
+    },
+    {
+     "path": "last_command.args",
+     "eq": "bad id!"
+    },
+    {
+     "path": "last_command.ok",
+     "eq": false
+    },
+    {
+     "path": "last_command.errors.0",
+     "matches": "^id must match"
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96o-b"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "last_command.ok",
+     "eq": true
+    }
+   ]
+  }
+ ]
+}

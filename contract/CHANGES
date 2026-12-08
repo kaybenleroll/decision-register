@@ -90,6 +90,26 @@ characters. (10) Size ceilings, defer: conformance/tools_list_ceilings.json all-
 8,756). The `defer` entry is 406 characters served with a one-sentence description; the `reopen` clause is the
 only model-facing addition, so only the all-tools ceiling is raised, by the measured growth rounded up to the next
 100.
+(11) Empty restore id (REQ-96, REQ-98): the hook syntax `${command_args}` cannot omit a field, so a bare
+`/decision-register:restore` sends `id: ""`. The `restore` input schema for `id` now accepts the id pattern or an
+empty or whitespace-only string, which the server treats as absent (restore the one suspended journal, or record
+`several suspended journals:` or `no suspended journal` in status.last_command); the description gains
+"or empty (empty = absent)". Model-facing tools keep the strict id pattern. `defer` needed no change: an empty
+`args` already reaches the tool and records `no item ids given`. Size ceilings: unchanged at 14,100 and 8,800 (served tools/list measured 14,071 all-tools, up from
+14,036, and 8,775 model-facing, unchanged); the growth fits under the existing all-tools ceiling.
+(12) Review fixes (unit #187). `note_prompt` states the command-prompt rule (a prompt beginning
+`/decision-register:` is not counted, runs the session-change check, writes no event, and sets the answer allowance
+to 0 until the next user prompt; the other counters are unchanged). `restore`: a malformed id is a refusal in
+status.last_command (`id must match ...`) after the session-change check, not a tools/call error, so the input
+schema for `id` no longer carries a pattern (the `has space` bad example became a good example); a journal
+live-owned by another server does not count toward `several suspended journals:`; a live owner's pid file found
+when the claim starts loses (`journal already claimed`). A user suspend whose journal write fails is a refusal
+(`journal write failed`) and leaves the interview live. The paused flag clears when a complete interview returns
+to active (journal.md, runtime.md). `status.suspended` is ordered most recently suspended first. An errors-table row
+was added (`id must match`). Size ceilings: the all-tools ceiling is raised from 14,100 to 14,200 (served tools/list measured 14,141, up from
+14,071; the model-facing list is unchanged at 8,775, ceiling 8,800). The growth is the one-sentence command-prompt
+clause in the `note_prompt` description and the `restorable` wording in `restore`; the ordering of `suspended` is
+stated in the result schema, which tools/list does not serve, to keep it out of the size.
 
 (no bump, 2026-12-07, issue #168, user decision 2026-11-30)  runtime.md: argv names TypeScript only
 (`node register.mjs`); the Rust-specific shutdown wording (signal-thread 5 s bound, reply-writer thread,

@@ -342,3 +342,20 @@ test("defer rejects a _meta call and bad arguments", () => {
     true,
   );
 });
+
+test("defer with empty args (a bare command) records 'no item ids given' and parks nothing", () => {
+  sandbox();
+  const app = new App();
+  prompt(app);
+  call(app, "begin_interview", BEGIN);
+  call(app, "log_item", item("q1"));
+  const r = app.call("defer", { session_id: "a", args: "" }, false);
+  assert.equal(r?.isError, false);
+  assert.deepEqual(last(app), {
+    name: "defer",
+    args: "",
+    ok: false,
+    errors: ["no item ids given"],
+  });
+  assert.equal(call(app, "status")["items"].parked, 0);
+});

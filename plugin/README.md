@@ -83,8 +83,9 @@ the register off (`REGISTER_IMPL=off`, or the stub) the hooks succeed silently a
 register is switched off. A hook whose tool fails (for example a server not connected) does not block the turn; the body
 then finds `last_command` null or naming another command and reports that the command did not reach the register.
 Known limitation: `last_command` is in-memory and carries no stamp, so a hook that failed after an earlier command of the same name leaves that earlier result in place, and the body cannot tell it from this command's result. The body reports what `status` holds; a stale `ok` for the same name is possible but rare (the server must have been reachable for the earlier command and not for this one).
-Known limit: a bare `/decision-register:restore` sends `id` as an empty string, which the server rejects as invalid
-arguments, so it does not restore; give the id (`status.suspended`) until the server accepts an empty `id` as absent.
+A bare `/decision-register:restore` sends `id` as an empty string (the hook syntax cannot omit the field); the server
+treats an empty or whitespace-only `id` as absent, so it restores the one suspended journal or records `several suspended
+journals` or `no suspended journal` in `status.last_command`. A bare `/decision-register:defer` records `no item ids given`.
 
 Install order: (1) put `register.mjs` and `node` on the `PATH` of the
 Claude Code process, for example through `mise activate` or `~/.local/bin`; (2) then enable the plugin; (3) restart the

@@ -98,6 +98,7 @@ EXPECTED_ERRORS = [  # (tools, precedence check, fragment of message_names); the
     ("restore", 6, "several suspended journals:"),
     ("restore", 6, "journal already claimed"),
     ("restore", 6, "replay failed at line"),
+    ("restore", 6, "id must match"),
     ("pause|unpause", 6, "interview not active"),
     ("pause", 6, "already paused"),
     ("unpause", 6, "not paused"),

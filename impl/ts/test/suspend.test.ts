@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -15,6 +16,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
+import { encode, startTime } from "../src/pidfile.ts";
 import { replay } from "../src/replay.ts";
 import {
   prune,
@@ -156,10 +158,7 @@ test("suspend accepts a complete interview that holds a user-Parked item; reject
   assert.equal(a.call("suspend", sid("a"), true)?.isError, true);
   assert.equal(a.call("restore", sid("a"), true)?.isError, true);
   assert.match(raw(a, "suspend", {}).text, /invalid arguments/);
-  assert.match(
-    raw(a, "restore", { session_id: "a", id: "bad id" }).text,
-    /invalid arguments/,
-  );
+  assert.match(raw(a, "restore", { session_id: "a", x: 1 }).text, /unknown/);
   assert.match(raw(a, "suspend", { session_id: "a", x: 1 }).text, /unknown/);
 });
 
@@ -536,4 +535,157 @@ test("status.last_command is null until a typed command runs and is not journall
     false,
   );
   assert.equal(call(new App(), "status")["last_command"], null);
+});
+
+test("restore treats an empty or blank id as absent (what a bare hook command sends); other tools stay strict", () => {
+  sandbox();
+  const app = new App();
+  const id1 = open(app);
+  call(app, "suspend", sid("a"));
+  call(app, "restore", { ...sid("a"), id: "" });
+  assert.equal(lastCommand(app).ok, true);
+  assert.equal(call(app, "status")["interview_id"], id1);
+  call(app, "suspend", sid("a"));
+  const id2 = open(app);
+  call(app, "suspend", sid("a"));
+  for (const blank of ["", "  "]) {
+    const r = raw(app, "restore", { ...sid("a"), id: blank });
+    assert.equal(r.isError, false);
+    assert.equal(r.text, "{}");
+    const c = lastCommand(app);
+    assert.equal(c.ok, false);
+    assert.match(c.errors[0], /^several suspended journals: /);
+    assert.ok(c.errors[0].includes(id1) && c.errors[0].includes(id2));
+  }
+  // a malformed non-blank id is a refusal in last_command, not an error; model-facing tools stay strict
+  const bad = raw(app, "restore", { ...sid("a"), id: "bad id!" });
+  assert.equal(bad.isError, false);
+  assert.equal(bad.text, "{}");
+  assert.match(lastCommand(app).errors[0], /id must match/);
+  assert.equal(lastCommand(app).ok, false);
+  assert.equal(raw(app, "discard", { id: "" }).isError, true);
+});
+
+/** Writes a pid file naming this process's parent, which is alive and not this process. */
+function livePid(dir: string, id: string): string {
+  const path = join(dir, `${id}.pid`);
+  writeFileSync(
+    path,
+    encode({
+      pid: process.ppid,
+      start: startTime(process.ppid),
+      interview_id: id,
+    }),
+  );
+  return path;
+}
+
+test("restore claims against a live pid file that appeared after the scan: journal already claimed, file kept", () => {
+  const dir = sandbox();
+  const app = new App();
+  const id = open(app);
+  call(app, "suspend", sid("a"));
+  const pid = livePid(dir, id);
+  const before = readFileSync(pid, "utf8");
+  const other = new App() as any;
+  assert.throws(
+    () => other.claimAndReplay(id, true),
+    /journal already claimed/,
+  );
+  assert.equal(readFileSync(pid, "utf8"), before);
+  // a dead owner's stale file is still taken over
+  writeFileSync(pid, encode({ pid: 2147483646, start: 1, interview_id: id }));
+  call(other as App, "restore", { session_id: "b", id });
+  assert.equal(lastCommand(other as App).ok, true);
+});
+
+test("restore without an id: a journal live-owned by another server is not a choice", () => {
+  const dir = sandbox();
+  const app = new App();
+  const id1 = open(app);
+  call(app, "suspend", sid("a"));
+  const id2 = open(app, ["q2"]);
+  call(app, "suspend", sid("a"));
+  livePid(dir, id1);
+  call(app, "restore", sid("a"));
+  assert.equal(lastCommand(app).ok, true);
+  assert.equal(call(app, "status")["interview_id"], id2);
+  call(app, "suspend", sid("a"));
+  // only the live-owned one remains restorable-looking: refused as live-owned
+  rmSync(join(dir, `${id2}.jsonl`));
+  call(app, "restore", sid("a"));
+  assert.deepEqual(lastCommand(app).errors, [`journal is live-owned: ${id1}`]);
+});
+
+test("a malformed restore id still runs the session-change check and is recorded as a refusal", () => {
+  const dir = sandbox();
+  const app = new App();
+  const id = open(app);
+  const r = raw(app, "restore", { session_id: "b", id: "bad id!" });
+  assert.equal(r.isError, false);
+  assert.equal(r.text, "{}");
+  const st = call(app, "status");
+  assert.equal(st["state"], "none");
+  assert.equal(st["suspended"][0]["interview_id"], id);
+  assert.equal(st["last_command"].name, "restore");
+  assert.equal(st["last_command"].ok, false);
+  assert.match(st["last_command"].errors[0], /id must match/);
+  assert.equal(app.lastSeen, "b");
+  assert.ok(existsSync(join(dir, `${id}.jsonl`)));
+});
+
+test("a journal write failure while suspending is a refusal and the interview stays live", () => {
+  const dir = sandbox();
+  const app = new App();
+  const id = open(app);
+  const file = join(dir, `${id}.jsonl`);
+  const saved = readFileSync(file, "utf8");
+  rmSync(file);
+  mkdirSync(file); // appending to a directory fails
+  assert.deepEqual(call(app, "suspend", sid("a")), {});
+  assert.deepEqual(lastCommand(app), {
+    name: "suspend",
+    args: "",
+    ok: false,
+    errors: ["journal write failed"],
+  });
+  const st = call(app, "status");
+  assert.equal(st["state"], "active");
+  assert.equal(st["interview_id"], id);
+  assert.ok(existsSync(join(dir, `${id}.pid`)));
+  // once the disk recovers the queued events and a fresh suspend are written, in order
+  rmSync(file, { recursive: true });
+  writeFileSync(file, saved);
+  call(app, "suspend", sid("a"));
+  assert.equal(lastCommand(app).ok, true);
+  const ev = lines(file);
+  assert.equal(ev.filter((e) => e["kind"] === "suspend").length, 1);
+  ev.forEach((e, i) => {
+    assert.equal(e["seq"], i + 1);
+  });
+  assert.ok(!existsSync(join(dir, `${id}.pid`)));
+});
+
+test("prune: a session_change suspend exactly 30 days old is kept and one millisecond older is removed; user never", () => {
+  const dir = sandbox();
+  mkdirSync(dir, { recursive: true });
+  const DAY = 24 * 3600 * 1000;
+  const at = Date.parse("2026-11-01T00:00:00.000Z");
+  const mk = (name: string, by: string) => {
+    const ts = new Date(at).toISOString();
+    const f = join(dir, `${name}.jsonl`);
+    writeFileSync(
+      f,
+      `${JSON.stringify({ v: 3, ts, seq: 1, kind: "start" })}\n${JSON.stringify({ v: 3, ts, seq: 2, kind: "suspend", by })}\n`,
+    );
+    return f;
+  };
+  const sc = mk("iv-sc", "session_change");
+  const user = mk("iv-user", "user");
+  prune(dir, at + 30 * DAY);
+  assert.ok(existsSync(sc));
+  prune(dir, at + 30 * DAY + 1);
+  assert.ok(!existsSync(sc));
+  prune(dir, at + 3650 * DAY);
+  assert.ok(existsSync(user));
 });

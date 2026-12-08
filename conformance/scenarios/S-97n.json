@@ -1,0 +1,70 @@
+{
+ "id": "S-97n",
+ "title": "defer with args \"\" (a bare command) reaches the tool and records 'no item ids given' in status.last_command; nothing is parked",
+ "req": [
+  "REQ-97",
+  "REQ-98"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97n",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97n",
+    "args": ""
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "items",
+     "eq": {
+      "open": 1,
+      "resolved": 0,
+      "parked": 0,
+      "stale": 0
+     }
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "no item ids given"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

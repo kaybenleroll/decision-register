@@ -987,12 +987,21 @@ export class App {
   private restoreCommand(args: JsonObject): JsonObject {
     checkKnown(args, ["session_id", "id"]);
     const sessionId = textArg(args, "session_id");
-    const wanted = optIdArg(args, "id");
+    // The hook syntax cannot omit `id`, so a bare command sends "": empty or blank is absent.
+    // A malformed id is a refusal in last_command, after the session-change check.
+    const rawId = strArg(args, "id");
+    let wanted: string | null = null;
+    let badId = false;
+    if (rawId !== undefined && rawId.trim() !== "") {
+      if (isValidId(rawId)) wanted = rawId;
+      else badId = true;
+    }
     this.sessionChange(sessionId);
     this.lastSeenSessionId = sessionId;
-    const shown = wanted ?? "";
+    const shown = badId ? (rawId ?? "") : (wanted ?? "");
     const refuse = (msg: string): JsonObject =>
       this.recordCommand("restore", shown, [msg]);
+    if (badId) return refuse("id must match ^[A-Za-z0-9_.-]{1,64}$");
     if (this.state === "active" || this.state === "complete") {
       return refuse("interview active: suspend or end it first");
     }

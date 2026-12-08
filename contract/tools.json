@@ -7,7 +7,7 @@
   "validation": "input and result are JSON Schema (draft 2020-12 subset: type, enum, const, required, properties, additionalProperties, items, minimum, minLength, maxProperties, pattern, oneOf, dependentRequired, $ref to #/$defs). contract/check_contract.py checks them with a stdlib validator.",
   "ids": "Item ids match ^[A-Za-z0-9_.-]{1,64}$. Statuses are capitalised (Open, Resolved, Parked, Stale); the items counts in status use lower-case keys.",
   "unknown_arguments": "Input schemas set additionalProperties false: an unknown argument is an error, so a model-facing tool cannot be handed a session id.",
-  "errors": "Every domain failure (invalid arguments, refused transition, unknown id, rule violation, wrong state, unfinished journal, mismatch, _meta rejection) is a tools/call result with isError true and a single text content item holding a plain-text message that contains the substrings named in the errors table; it is never a JSON-RPC error. JSON-RPC errors are only for a malformed protocol request (unparseable JSON, unknown method, unknown tool name, malformed params envelope). A failing call changes no state and writes no journal event. Exception: the typed-command tools suspend, restore, pause, unpause and defer (hook-facing, REQ-97, REQ-98) report a refusal through status.last_command.errors with the message text of the errors table and return {}, because a hook-facing tool returns only {} or empty text (REQ-41); their _meta rejection and invalid-arguments errors stay tools/call errors.",
+  "errors": "Every domain failure (invalid arguments, refused transition, unknown id, rule violation, wrong state, unfinished journal, mismatch, _meta rejection) is a tools/call result with isError true and a single text content item holding a plain-text message that contains the substrings named in the errors table; it is never a JSON-RPC error. JSON-RPC errors are only for a malformed protocol request (unparseable JSON, unknown method, unknown tool name, malformed params envelope). A failing call changes no state and writes no journal event. Exception: the typed-command tools suspend, restore, pause, unpause and defer (hook-facing, REQ-97, REQ-98) report a refusal through status.last_command.errors with the message text of the errors table and return {}, because a hook-facing tool returns only {} or empty text (REQ-41); their _meta rejection and invalid-arguments errors stay tools/call errors (a malformed restore id is a refusal, not an invalid-arguments error).",
   "no_effect_on_error": "A call that returns an error changes nothing: it does not start an interview, engage a pending one, return a complete one to active, change a counter or cap, or write a journal event. The one exception is the in-memory status.version_mismatch flag: a begin_interview that fails on a tool_schema mismatch still sets it (a matching call clears it), and it writes no journal event even when an interview is pending. Hook-facing calls that are rejected (row 2 or 3) do not record last_seen_session_id or count as hook calls. A typed-command tool (suspend, restore, pause, unpause, defer) records status.last_command on every call, refused or not; it is in-memory server state, not journalled, and a refused call still runs the session-change check (REQ-26) first.",
   "budget_point": "A budget point is one unit of the per-prompt allowance of REQ-32: a user prompt sets the allowance to max(1, p), p being the number of distinct items the classifier named as presented since the previous user prompt (flat 4 when the classifier returned unknown), and each accepted source user answer (resolve, or log_item with an answer) or parked_by user park spends one. The per-prompt budget alone governs: there is no ordering rule between a prompt and model actions or Stop calls, so a model action between the prompt and the answer does not invalidate it. The rejection text is `user-answer budget spent:` followed by the used and allowed counts.",
   "hook_rules": [
@@ -2873,7 +2873,7 @@
    "mutating": false,
    "rejects_meta": true,
    "engages_pending": false,
-   "description": "Typed-command hook (`/decision-register:restore [id]`; REQ-96). Runs the session-change check (REQ-26) first, so it works as the first command after a session change in either hook order. Only in state none or pending (a pending interview is replaced: stood_down, reason `replaced by restore`). Takes a suspended journal; id may be omitted when exactly one exists. Claims it by exclusive pid-file creation, replays it as resume does (answer allowance not replayed, paused flag cleared), binds this call's session id, writes a `restore` event, enters `active`. A refusal changes nothing and shows only in status.last_command.errors. Rejects any call carrying _meta claudecode/toolUseId. Returns {} (REQ-41).",
+   "description": "Typed-command hook (`/decision-register:restore [id]`; REQ-96). Runs the session-change check (REQ-26) first, so it works as the first command after a session change in either hook order. Only in state none or pending (a pending interview is replaced: stood_down, reason `replaced by restore`). Takes a suspended journal; id may be omitted or empty (empty = absent) when exactly one restorable one exists Claims it by exclusive pid-file creation, replays it as resume does (answer allowance not replayed, paused flag cleared), binds this call's session id, writes a `restore` event, enters `active`. A refusal changes nothing and shows only in status.last_command.errors. Rejects any call carrying _meta claudecode/toolUseId. Returns {} (REQ-41).",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -2885,7 +2885,7 @@
       "$ref": "#/$defs/nonblank"
      },
      "id": {
-      "$ref": "#/$defs/id"
+      "type": "string"
      }
     }
    },
@@ -2904,6 +2904,14 @@
      {
       "session_id": "s2",
       "id": "i1"
+     },
+     {
+      "session_id": "s2",
+      "id": ""
+     },
+     {
+      "session_id": "s2",
+      "id": "bad id!"
      }
     ],
     "input_bad": [
@@ -2913,7 +2921,7 @@
      },
      {
       "session_id": "s1",
-      "id": "has space"
+      "id": 5
      },
      {
       "session_id": "s1",
@@ -3312,13 +3320,19 @@
   },
   {
    "tools": "restore",
-   "when": "several suspended journals exist and no id was given",
+   "when": "several restorable suspended journals exist (a journal live-owned by another server does not count) and no id was given",
    "message_names": "several suspended journals: followed by the interview ids, comma separated; recorded in status.last_command.errors, the call returns {}",
    "check": 6
   },
   {
    "tools": "restore",
-   "when": "the exclusive pid-file create loses a race with another restorer",
+   "when": "the id is not blank and does not match the id pattern (a refusal, decided after the session-change check)",
+   "message_names": "id must match ^[A-Za-z0-9_.-]{1,64}$; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "restore",
+   "when": "the exclusive pid-file create loses a race with another restorer, or a live owner's pid file is present at claim time",
    "message_names": "journal already claimed; recorded in status.last_command.errors, the call returns {}",
    "check": 6
   },
@@ -3476,7 +3490,7 @@
    "complete": "result {}: as active: suspends when an item is not Resolved (state none), else nothing to suspend and the interview stays complete"
   },
   "restore": {
-   "none": "result {}: takes the named (or only) suspended journal: claims it, replays it as resume does, binds to this call's session id, writes a restore event, state active, paused false, last_command ok true; errors recorded in last_command: no suspended journal, unknown suspended id, live owner, several and no id, journal already claimed, replay failure",
+   "none": "result {}: takes the named (or only) suspended journal: claims it, replays it as resume does, binds to this call's session id, writes a restore event, state active, paused false, last_command ok true; errors recorded in last_command: no suspended journal, unknown suspended id, live owner, several restorable and no id (a live-owned journal does not count), a malformed id, journal already claimed, replay failure",
    "pending": "result {}: as none; the pending interview is replaced (ended as stood_down, not_engaged, reason replaced by restore) only after the restore succeeded",
    "active": "result {}: refused, last_command errors [interview active: suspend or end it first]; nothing changes",
    "complete": "result {}: refused as in active"
