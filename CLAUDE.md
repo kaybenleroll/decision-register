@@ -12,3 +12,4 @@
 - Coordination with the research session is file-based: append a dated entry to docs/status.md after each completed step.
 - Evidence policy (what `docs/evidence/` may hold, identifier labels, removal): docs/evidence/README.md.
 - Temp files in .scratch/, not /tmp/. Tracked docs do not cite .scratch/ paths; .scratch/ is deletable at any time, so evidence a doc depends on is stated as prose in the doc. Count/list claims about structured data come from scripts. UK English in prose.
+- Install convention: day-to-day sessions run a tagged release (plugin and server on the same version), not this working tree. Test unreleased changes in a single session (`claude --plugin-dir plugin`) and confirm the server version with `status`. A build of `impl/ts/dist/` goes live wherever `REGISTER_TS_BUNDLE` points at it.
