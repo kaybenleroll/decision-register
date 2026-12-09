@@ -4,7 +4,7 @@ Hooks, five typed commands (`commands/`), an MCP server entry (`register`) and a
 contains no skill text and nothing compiled (REQ-12, REQ-15): the `grill-me` skill stays in the user's
 dotfiles, and the server is a separate build.
 
-Status: version 0.1.3 (released 2026-11-26), `tool_schema` 5; the branch under unit #187 (suspend, restore, pause and defer) declares `tool_schema` 6 and
+Status: version 0.2.0 prepared (release unit #179; tag held until kaybenleroll/dotfiles#750 lands); the last published release is 0.1.3 (2026-11-26, `tool_schema` 5). Version 0.2.0 (unit #187: suspend, restore, pause and defer) declares `tool_schema` 6 and
 `journal_schema` 3, and its hook pins send 6, so it needs a register-mode skill that accepts 6 (dotfiles) and the matching server. The
 TypeScript implementation serves all seventeen tools
 (`contract/tools.json`), including the `check_stop` finish gate and hook-started interviews. `status` reports

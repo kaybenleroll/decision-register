@@ -2,7 +2,7 @@
 
 Status: CI is implemented and runs on every pull request. The release workflow has run on tags: v0.1.0 (tag 860c610,
 released 2026-11-21) and v0.1.1 (tag 4cb5f99, released 2026-11-22) and v0.1.2 (tag bbc3da4, released 2026-11-23) each ran `release.yml` to success and are published
-releases (none is a draft or pre-release, per `gh release list`). Not one of the retirement experiment's five changes (REQ-72). v0.1.3 (`tool_schema` 5, owner tracking; tracking issue #128, release issue #121) follows: tag `v0.1.3` (commit 53576fb), published 2026-11-26T12:13:53Z; the sections below describe the v0.1.2 install tests unless they say v0.1.3. Requirement rules are unchanged; where this
+releases (none is a draft or pre-release, per `gh release list`). v0.1.3 (`tool_schema` 5, owner tracking; tracking issue #128, release issue #121) follows: tag `v0.1.3` (commit 53576fb), published 2026-11-26T12:13:53Z; the sections below describe the v0.1.2 install tests unless they say v0.1.3. Requirement rules are unchanged; where this
 note interprets one, it says so.
 
 Rust retirement (#168, 2026-12-07): the Rust build is removed from main, CI, the release assets and the launcher; the git tag `retired-rust` is the archive (ADR 0003 section 10). From the next release the only asset is `register.mjs` (with `SHA256SUMS`). Sections below that describe the `register-rs` binary, the glibc guard, the Rust stanza or the `rust` job describe v0.1.0 to v0.1.3 and are kept as history, marked as such; the live parts are sections 1 to 3 and the migration section 6.
