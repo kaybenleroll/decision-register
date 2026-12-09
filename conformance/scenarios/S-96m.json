@@ -1,0 +1,166 @@
+{
+ "id": "S-96m",
+ "title": "restore brings back the hook_health counts and the finish-gate block counters of the suspended interview (the next stop event continues them) but not the per-prompt answer allowance: a user answer is refused until a user prompt arrives, after a server restart in between",
+ "req": [
+  "REQ-96",
+  "REQ-60",
+  "REQ-32",
+  "REQ-42"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96m",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-96m",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "hook_health.note_prompt",
+     "eq": 1
+    },
+    {
+     "path": "hook_health.check_stop",
+     "eq": 1
+    }
+   ]
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-96m"
+   }
+  },
+  {
+   "op": "restart"
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96m"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "hook_health.note_prompt",
+     "eq": 1
+    },
+    {
+     "path": "hook_health.check_stop",
+     "eq": 1
+    },
+    {
+     "path": "hook_health.prompt_seen",
+     "eq": false
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q1",
+    "answer": "u",
+    "source": "user",
+    "rationale": "r"
+   },
+   "expect": "error",
+   "mention": "hooks are not firing"
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-96m",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "last": {
+    "kind": "stop",
+    "blocks": {
+     "prompt": 2,
+     "finish": 2,
+     "unlogged": 0
+    }
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96m",
+    "prompt": "here is my answer"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q1",
+    "answer": "u",
+    "source": "user",
+    "rationale": "r"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items.resolved",
+     "eq": 1
+    }
+   ]
+  }
+ ]
+}

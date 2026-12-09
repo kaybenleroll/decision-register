@@ -17,7 +17,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -213,11 +213,11 @@
     },
     {
      "path": "tool_schema",
-     "eq": 5
+     "eq": 6
     },
     {
      "path": "journal_schema",
-     "eq": 2
+     "eq": 3
     },
     {
      "path": "server_version",

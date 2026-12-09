@@ -141,7 +141,7 @@ def fails(fragment, *steps, **extra):
 
 NOTE = {"call": "note_prompt", "args": {"session_id": "s", "prompt": "p"}}
 
-BEGIN = {"call": "begin_interview", "args": {"tool_schema": 5, "skill": "grill-me", "mode": "register"}}
+BEGIN = {"call": "begin_interview", "args": {"tool_schema": 6, "skill": "grill-me", "mode": "register"}}
 
 
 def log(i):
@@ -186,6 +186,20 @@ def repeat_steps_are_validated_per_pass():
     rejects("violate tools.json", {"op": "repeat", "rows": [{"id": "ok1"}, {"id": "bad id"}],
                                    "steps": [{"call": "log_item", "args": {"id": "$id", "kind": "question", "text": "t"}}]})
     rejects("unknown tool", {"op": "repeat", "count": 2, "var": "i", "steps": [{"call": "nope"}]})
+
+
+@test
+def empty_text_is_accepted_for_every_hook_facing_tool_but_check_stop():
+    # tools.json conventions.result_text: the hook-facing tools other than check_stop may return empty text
+    calls = [{"call": t, "args": args} for t, args in (
+        ("suspend", {"session_id": "s"}), ("restore", {"session_id": "s"}), ("pause", {"session_id": "s"}),
+        ("unpause", {"session_id": "s"}), ("defer", {"session_id": "s", "args": "q1"}))]
+    plays(*calls, {"op": "fs", "assert": [{"path": "calls.log", "matches": r"\A(\w+ \d+\n){5}\Z"}]})
+    try:
+        plays({"call": "check_stop", "args": {"session_id": "s", "last_assistant_message": "m"}})
+    except AssertionError:
+        return
+    raise AssertionError("empty check_stop text must not be accepted")
 
 
 @test

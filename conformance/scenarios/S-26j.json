@@ -1,9 +1,10 @@
 {
  "id": "S-26j",
- "title": "a background task notification is not a user prompt for binding: after resume, or after a start with no known session, a note_prompt carrying '<task-notification>' with a different session id does not bind; the next real prompt binds, and a later different id ends the interview",
+ "title": "a background task notification is not a user prompt for binding: after resume, or after a start with no known session, a note_prompt carrying '<task-notification>' with a different session id does not bind; the next real prompt binds, and a later different id suspends the interview",
  "req": [
   "REQ-26",
-  "REQ-41"
+  "REQ-41",
+  "REQ-95"
  ],
  "steps": [
   {
@@ -16,7 +17,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -100,15 +101,14 @@
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   },
   {
@@ -117,7 +117,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -194,15 +194,14 @@
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   }
  ]

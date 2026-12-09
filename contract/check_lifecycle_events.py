@@ -2,13 +2,13 @@
 
 What is derived from the documents on every run (nothing is copied from them into this script):
   * the REQ-27 state rows, every transition clause of their "Entered by" and "Left by" cells, rules 1-5;
-  * the 13 event names, each event's "Written when" cell and the "End kinds" table of journal.md;
+  * the 17 event names, each event's "Written when" cell and the "End kinds" table of journal.md;
   * the end-event column of the "Interview ends and server exit" table of runtime.md.
 What is pinned here is the review: MAPPING says which journal events record each derived text, keyed by a
 SHA-256 prefix of the whitespace-normalised text. Changing any pinned text (a REQ-27 row, clause or rule, a
 "Written when" cell, an End kinds row, a runtime.md ends row), adding a clause or removing one fails the check
 until the mapping is reviewed and updated: the failure prints the new text and key. Derived checks on top:
-every mapped event exists, every one of the 13 events is produced by some clause or rule, the engaging calls
+every mapped event exists, every one of the 17 events is produced by some clause or rule, the engaging calls
 of REQ-27 are exactly the tools flagged engages_pending in tools.json, the state rows are the tools.json state
 enum plus ended/unfinished, the End kinds table agrees with the `end` event row, tools.json and runtime.md.
 Usage: python3 -I contract/check_lifecycle_events.py   (stdlib only)"""
@@ -66,6 +66,16 @@ MAPPING = {
     ("ended", "left", "553ed0246a"): (["start"], ""),
     ("unfinished", "entered", "aa86de4e63"): (None, "a journal without end whose owner is dead"),
     ("unfinished", "left", "1805ce561d"): (["resume"], "resume; discard and pruning are file moves and deletions"),
+    # Added 2026-12-08 (unit #187, REQ-27 amendment): the `suspended (journal)` row. A suspended journal is a property of a
+    # journal like `unfinished`, not a live state; the live state after a suspend is none.
+    ("suspended", "entered", "bd92f47f42"): (["suspend"], "typed suspend or a session change (REQ-26, REQ-95)"),
+    ("suspended", "left", "b4578b116a"): (["restore"], "restore claims the journal and writes a restore event (REQ-96)"),
+    ("suspended", "left", "89648dcf6b"): (None, "discard is a file move (archive) and writes no event"),
+    ("suspended", "left", "b7c2c4e791"): (None, "pruning (REQ-99) is a file deletion"),
+    # Added 2026-12-08 (unit #187, REQ-94, REQ-27 amendment (f)): the `paused (journal)` row, a journalled flag of an active interview.
+    ("paused", "entered", "1687e1499d"): (["pause"], "typed pause on an active interview (REQ-94)"),
+    ("paused", "left", "cf963eabb7"): (["unpause"], "typed unpause (REQ-94)"),
+    ("paused", "left", "b698c5363e"): (["suspend", "restore", "end"], "the flag is cleared by a suspend, a restore (replay yields false), an end, a start or the return of a complete interview to active (no event of its own; REQ-94)"),
 }
 # whole-row pins (cover the Stop gate and Model-facing calls columns, which hold no state change)
 # Re-pinned 2026-11-21 (issue #90): the active row's 'Left by' cell now names SIGINT, SIGTERM and SIGHUP next to stdin EOF; no
@@ -73,7 +83,7 @@ MAPPING = {
 # Re-pinned 2026-11-17 (walk Q5): REQ-21/REQ-27 now say SUCCESSFUL mutating calls start or engage; a failing call changes
 # nothing. Mapping reviewed: the same events record the same transitions (start, engage), only the trigger is narrowed.
 ROW_PINS = {"none": "ecc91373f5", "pending": "cd95e3e70e", "active": "02b7a748c2", "complete": "20e802a278",
-            "ended": "1b5dd6ac26", "unfinished": "70622b77fb"}
+            "ended": "1b5dd6ac26", "unfinished": "70622b77fb", "suspended": "57dfcf3a3f", "paused": "a469f8a072"}
 # rules 1-5 of REQ-27: events carrying what the rule needs
 # Re-pinned 2026-11-21 (issue #92): rule 4 gains "when it owns the interview (REQ-15)", a skill-side ownership clause; no server transition or event changes.
 RULES = {1: ("68449d82be", ["start", "hook", "resume"]),      # session ids on start, hook and resume
@@ -84,12 +94,21 @@ RULES = {1: ("68449d82be", ["start", "hook", "resume"]),      # session ids on s
 # Re-pinned 2026-11-23 (issue #113, owner claim): the `engage` and `resume` cells gain the `skill` field (the claimant); no new event kind and no new transition, so the mapping is unchanged.
 # "Written when" cell of every event kind (key) and the End kinds / runtime.md ends tables
 WRITTEN = {"start": "35db742d85", "engage": "d44ec3c290", "prompt": "5d519c11cb", "hook": "52f929a950", "item": "05f2987824",
-           "resolve": "6cd3fd08a5", "park": "7feeba7820", "reopen": "b81686baa7", "stop": "177316c034", "complete": "667c72ed60",
-           "mismatch": "43e35bf3cc", "resume": "82034bbd13", "end": "82c95031fb"}
-END_KINDS = {"normal": "1b1b5a9fad", "ended_incomplete_by_model": "a0c34b692b", "abandoned": "a4f773e622",
-             "ended_after_completion": "a2fc387f00", "stood_down": "c5d3bc556e"}   # re-pinned 2026-11-21: trigger "server exit" names the three signals; same end_kind and modes
+           "resolve": "6cd3fd08a5", "park": "31e34c7695", "reopen": "b81686baa7", "stop": "177316c034", "complete": "667c72ed60",
+           "mismatch": "43e35bf3cc", "resume": "82034bbd13", "end": "82c95031fb",
+           "suspend": "d29e481d7c", "restore": "4e782cb64e",   # suspend and restore added 2026-12-08 (unit #187, journal_schema 3)
+           "pause": "547d52acf1", "unpause": "6fd1c08db5"}   # pause and unpause added 2026-12-08 (unit #187 C3, same journal_schema 3)
+END_KINDS = {"normal": "5fb062285c", "ended_incomplete_by_model": "a0c34b692b", "abandoned": "ea4a3b0773",
+             "ended_after_completion": "70c5fe2bf1", "stood_down": "6616a947c3"}   # re-pinned 2026-11-21: trigger "server exit" names the three signals; same end_kind and modes
 RUNTIME_ENDS = {"256ebe44ed": True, "9a9670271d": True, "c34dae1ee4": True, "15313763bf": True, "593958bd63": True,
-                "4f7c2dc408": False, "8b855358b0": True, "20ea22636c": False}  # True: an end event is written
+                "4f7c2dc408": False, "3bf30b94d1": True, "2b7aa0b727": False, "20ea22636c": False,
+                "1ebc41b552": True, "e826f539dc": False}  # True: an end event is written
+# Re-pinned 2026-12-08 (unit #187, REQ-26/27/95/96 amendments): the End kinds rows normal, abandoned, ended_after_completion
+# and stood_down changed their trigger text only (a session change with an item not Resolved now suspends; restore replaces a
+# pending interview as resume does); the end_kind values and modes are unchanged. Two runtime.md rows added: a successful restore
+# on a pending interview (stood_down: an end event is written) and a suspend (no end event: a suspend event, journal kept).
+# Re-pinned 2026-12-09 (unit #187, REQ-23 amendment): the complete EOF row is split in two (every item Resolved: ended_after_completion, an
+# end event; an item not Resolved: a suspend event, no end event) and the ended_after_completion trigger text adds the server exit.
 # The last four rows (pending, active, complete, none) were the stdin EOF rows; since 2026-11-21 their event cell reads
 # "stdin EOF, SIGINT, SIGTERM or SIGHUP" (a signal runs the EOF shutdown, issue #90): the end-event column is unchanged in
 # each (stood_down; none; ended_after_completion; none), so the polarity of each row is kept.
@@ -106,8 +125,8 @@ def pin(what, text, wanted, extra=""):
 ev_sec = jr.split("## Event kinds")[1].split("## End kinds")[0]
 events = re.findall(r"^\| `(\w+)` \| (.*?) \| (.*) \|$", ev_sec, re.M)
 EV = [e[0] for e in events]
-if len(EV) != 13 or len(set(EV)) != 13:
-    fails.append("journal.md event table lists %d kinds (%s), expected 13 distinct" % (len(EV), EV))
+if len(EV) != 17 or len(set(EV)) != 17:
+    fails.append("journal.md event table lists %d kinds (%s), expected 17 distinct" % (len(EV), EV))
 written = {k: w for k, _, w in events}
 for k in EV:
     if k not in WRITTEN:
@@ -166,8 +185,8 @@ if set(EV) - produced:
 
 # ---- states and engaging calls against tools.json
 enum_states = set(tools["$defs"]["state"]["enum"])
-if set(states) - {"ended", "unfinished"} != enum_states:
-    fails.append("REQ-27 live states %s differ from tools.json state enum %s" % (sorted(set(states) - {"ended", "unfinished"}), sorted(enum_states)))
+if set(states) - {"ended", "unfinished", "suspended", "paused"} != enum_states:
+    fails.append("REQ-27 live states %s differ from tools.json state enum %s" % (sorted(set(states) - {"ended", "unfinished", "suspended", "paused"}), sorted(enum_states)))
 if set(tools["state_matrix"].get("status", {})) != enum_states:
     fails.append("tools.json state_matrix states differ from the state enum")
 pend = next((r for s, r in rows if s == "pending"), "")

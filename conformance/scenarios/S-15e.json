@@ -34,7 +34,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -73,7 +73,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "query-walkthrough",
     "mode": "register"
    },

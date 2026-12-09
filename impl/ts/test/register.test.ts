@@ -121,7 +121,7 @@ test("transition table is exhaustive", () => {
       `park ${name}`,
     );
     assert.equal(
-      ok(() => build().reopen("x")),
+      ok(() => build().reopen("x", 0)),
       canReopen,
       `reopen ${name}`,
     );

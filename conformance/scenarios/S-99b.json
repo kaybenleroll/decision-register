@@ -1,0 +1,134 @@
+{
+ "id": "S-99b",
+ "title": "pruning keeps a session_change suspend younger than 30 days (5 minutes inside the limit by the test clock offset; the exact 30-day boundary is not testable without a pinned clock and is a unit test) and a by:user suspend of any age (here from 2020)",
+ "req": [
+  "REQ-99",
+  "REQ-61"
+ ],
+ "env": {
+  "REGISTER_CLOCK_OFFSET_SECONDS": "2591700"
+ },
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-99b-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-99b-b",
+    "prompt": "after clear"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
+    }
+   ]
+  },
+  {
+   "op": "seed",
+   "path": "$key/iv-20200101T000001Z-aaaaaaa1.jsonl",
+   "lines": [
+    {
+     "v": 3,
+     "ts": "2020-01-01T00:00:00Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20200101T000001Z-aaaaaaa1",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 3,
+     "ts": "2020-01-01T00:00:00Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    },
+    {
+     "v": 3,
+     "ts": "2020-01-01T00:00:00Z",
+     "seq": 3,
+     "kind": "suspend",
+     "by": "user"
+    }
+   ]
+  },
+  {
+   "op": "restart"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 2
+    },
+    {
+     "path": "resumable",
+     "len": 0
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/${iid}.jsonl",
+     "nonempty": true
+    },
+    {
+     "path": "$key/iv-20200101T000001Z-aaaaaaa1.jsonl",
+     "nonempty": true
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,204 @@
+{
+ "id": "S-96f",
+ "title": "a second server process cannot restore a journal another server owns: once one server has restored a suspended journal the other finds no suspended journal by that id, and a suspended journal whose pid file names a live process is refused as live-owned; neither refusal changes anything",
+ "req": [
+  "REQ-96",
+  "REQ-52",
+  "REQ-27"
+ ],
+ "steps": [
+  {
+   "op": "start",
+   "server": "b"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96f",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-96f"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96f-b",
+    "id": "$iid"
+   },
+   "server": "b"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "$iid",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ],
+   "server": "b"
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96f",
+    "id": "$iid"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "last_command.ok",
+     "eq": false
+    },
+    {
+     "path": "last_command.errors.0",
+     "matches": "unknown suspended id"
+    }
+   ]
+  },
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093015Z-a3f9c2d1.jsonl",
+   "lines": [
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20261116T093015Z-a3f9c2d1",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 3,
+     "kind": "suspend",
+     "by": "user"
+    }
+   ]
+  },
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093015Z-a3f9c2d1.pid",
+   "json": {
+    "pid": "$pid_b",
+    "start": "$start_b",
+    "interview_id": "iv-20261116T093015Z-a3f9c2d1"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96f",
+    "id": "iv-20261116T093015Z-a3f9c2d1"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "iv-20261116T093015Z-a3f9c2d1",
+      "ok": false,
+      "errors": [
+       "journal is live-owned: iv-20261116T093015Z-a3f9c2d1"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/iv-20261116T093015Z-a3f9c2d1.jsonl",
+     "nonempty": true
+    },
+    {
+     "path": "$key/iv-20261116T093015Z-a3f9c2d1.pid"
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    }
+   ],
+   "server": "b"
+  }
+ ]
+}

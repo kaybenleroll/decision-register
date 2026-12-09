@@ -6,7 +6,13 @@ import { test } from "node:test";
 import { projectKey } from "../src/journal.ts";
 import { App } from "../src/tools.ts";
 
-const HOOK = ["note_prompt", "skill_started", "check_stop"];
+const HOOK = [
+  "note_prompt",
+  "skill_started",
+  "check_stop",
+  "suspend",
+  "restore",
+];
 
 // The start-up fallback session id must not leak in from the environment running the tests.
 delete process.env["CLAUDE_CODE_SESSION_ID"];
@@ -35,7 +41,7 @@ function call(
 const fails = (app: App, name: string, args: unknown, re: RegExp): void =>
   assert.throws(() => call(app, name, args), re);
 
-const BEGIN = { tool_schema: 5, skill: "grill-me", mode: "register" };
+const BEGIN = { tool_schema: 6, skill: "grill-me", mode: "register" };
 const hook = (app: App, name: string, args: Record<string, unknown>): R =>
   call(app, name, args, false);
 
@@ -129,7 +135,7 @@ test("abandon with nothing open and mode plain outside pending are refused", () 
 test("a pending interview is stood down by mode plain only", () => {
   const app = new App();
   hook(app, "skill_started", {
-    tool_schema: 5,
+    tool_schema: 6,
     session_id: "s1",
     skill: "grill-me",
   });
@@ -186,7 +192,7 @@ test("resume and discard refuse: nothing unfinished, or the wrong state", () => 
 test("the second Stop check stands a pending interview down", () => {
   const app = new App();
   hook(app, "skill_started", {
-    tool_schema: 5,
+    tool_schema: 6,
     session_id: "s3",
     skill: "grill-me",
   });
@@ -206,7 +212,7 @@ test("the second Stop check stands a pending interview down", () => {
 test("an engaged interview is not stood down by later Stop checks", () => {
   const app = new App();
   hook(app, "skill_started", {
-    tool_schema: 5,
+    tool_schema: 6,
     session_id: "s4",
     skill: "grill-me",
   });
@@ -218,10 +224,10 @@ test("an engaged interview is not stood down by later Stop checks", () => {
   assert.notEqual(call(app, "status", {})["state"], "none");
 });
 
-test("a session change ends the interview and the triggering call acts as with none", () => {
+test("a session change ends or suspends the interview and the triggering call acts as with none", () => {
   const app = new App();
   hook(app, "skill_started", {
-    tool_schema: 5,
+    tool_schema: 6,
     session_id: "a",
     skill: "grill-me",
   });
@@ -240,18 +246,22 @@ test("a session change ends the interview and the triggering call acts as with n
   assert.equal(call(app, "status", {})["state"], "active");
   hook(app, "check_stop", { session_id: "c", last_assistant_message: "x" });
   assert.equal(call(app, "status", {})["state"], "none");
-  const abandoned = archived(act)
-    .map((l) => JSON.parse(l))
-    .at(-1);
-  assert.equal(abandoned["end_kind"], "abandoned");
-  assert.equal(abandoned["mode"], "register");
+  // Open items at a session change suspend the interview: the journal is kept, no `end`.
+  const kept = readFileSync(join(data, projectKey(), `${act}.jsonl`), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l));
+  assert.equal(kept.at(-1)["kind"], "suspend");
+  assert.equal(kept.at(-1)["by"], "session_change");
+  assert.ok(!kept.some((e) => e["kind"] === "end"));
+  assert.ok(!existsSync(join(data, projectKey(), "archive", `${act}.jsonl`)));
 });
 
 test("owner_skill is cleared by a session-change end, the second-Stop stand-down and EOF (REQ-15)", () => {
   const owner = (app: App): unknown => call(app, "status", {})["owner_skill"];
   let app = new App();
   hook(app, "skill_started", {
-    tool_schema: 5,
+    tool_schema: 6,
     session_id: "o1",
     skill: "grill-me",
   });
@@ -263,7 +273,7 @@ test("owner_skill is cleared by a session-change end, the second-Stop stand-down
   assert.equal(owner(app), null);
   app = new App();
   hook(app, "skill_started", {
-    tool_schema: 5,
+    tool_schema: 6,
     session_id: "o3",
     skill: "grill-me",
   });
@@ -273,7 +283,7 @@ test("owner_skill is cleared by a session-change end, the second-Stop stand-down
   assert.equal(owner(app), null);
   app = new App();
   hook(app, "skill_started", {
-    tool_schema: 5,
+    tool_schema: 6,
     session_id: "o4",
     skill: "grill-me",
   });
@@ -286,7 +296,7 @@ test("a session change with nothing open ends normally; a complete one is not do
   hook(app, "note_prompt", { session_id: "a", prompt: "p" });
   const { interview_id: one } = call(app, "begin_interview", BEGIN);
   hook(app, "skill_started", {
-    tool_schema: 5,
+    tool_schema: 6,
     session_id: "z",
     skill: "other",
   });

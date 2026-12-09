@@ -1,0 +1,155 @@
+{
+ "id": "S-97f",
+ "title": "in the prompt of the defer, reopen of the user-Parked item and a model-source resolve of another are refused naming the item and saying no user prompt has arrived since the park; both are accepted after a new user prompt",
+ "req": [
+  "REQ-38",
+  "REQ-97"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97f",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "text q2"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97f",
+    "args": "q1 q2"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "save": {
+    "le": "last_event",
+    "tree0": "tree"
+   }
+  },
+  {
+   "call": "reopen",
+   "args": {
+    "id": "q1",
+    "reason": "new fact"
+   },
+   "expect": "error",
+   "mention": [
+    "q1",
+    "Parked",
+    "no user prompt"
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q2",
+    "answer": "an",
+    "source": "model",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "mention": [
+    "q2",
+    "Parked",
+    "no user prompt"
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "last_event",
+     "eq": "$le"
+    },
+    {
+     "path": "tree",
+     "eq": "$tree0"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97f",
+    "prompt": "carry on"
+   }
+  },
+  {
+   "call": "reopen",
+   "args": {
+    "id": "q1",
+    "reason": "new fact"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Open"
+    },
+    {
+     "path": "stale",
+     "eq": []
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q2",
+    "answer": "an",
+    "source": "model",
+    "rationale": "why"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items",
+     "eq": {
+      "open": 1,
+      "resolved": 1,
+      "parked": 0,
+      "stale": 0
+     }
+    }
+   ]
+  }
+ ]
+}

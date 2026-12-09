@@ -1,0 +1,152 @@
+{
+ "id": "S-97i",
+ "title": "deferring a parent parks only the parent: its children and the items that depend on it keep their statuses",
+ "req": [
+  "REQ-97",
+  "REQ-35"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97i",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "p1",
+    "kind": "question",
+    "text": "text p1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c1",
+    "kind": "subquestion",
+    "text": "child one",
+    "parent": "p1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c2",
+    "kind": "subquestion",
+    "text": "child two",
+    "parent": "p1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "d1",
+    "kind": "question",
+    "text": "text d1",
+    "depends_on": [
+     "p1"
+    ]
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "d1",
+    "answer": "an",
+    "source": "model",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97i",
+    "args": "p1"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items",
+     "eq": {
+      "open": 2,
+      "resolved": 1,
+      "parked": 1,
+      "stale": 0
+     }
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "p1",
+      "ok": true,
+      "errors": []
+     }
+    },
+    {
+     "path": "tree.0.id",
+     "eq": "c1"
+    },
+    {
+     "path": "tree.1.id",
+     "eq": "c2"
+    },
+    {
+     "path": "tree.2.id",
+     "eq": "p1"
+    },
+    {
+     "path": "tree.2.parked_by",
+     "eq": "user"
+    },
+    {
+     "path": "tree.3.id",
+     "eq": "d1"
+    },
+    {
+     "path": "tree.3.status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-97i",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "park": 1
+   }
+  }
+ ]
+}

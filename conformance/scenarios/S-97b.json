@@ -1,0 +1,190 @@
+{
+ "id": "S-97b",
+ "title": "defer all parks every Open, Stale and model-Parked item as user and leaves Resolved ones; deferring every item of an active interview does not end it",
+ "req": [
+  "REQ-97",
+  "REQ-33"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97b",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "text q2"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q3",
+    "kind": "question",
+    "text": "text q3"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q4",
+    "kind": "question",
+    "text": "text q4"
+   }
+  },
+  {
+   "call": "park",
+   "args": {
+    "id": "q2",
+    "reason": "model park",
+    "parked_by": "model"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q3",
+    "answer": "an",
+    "source": "model",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97b",
+    "args": "all"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "items",
+     "eq": {
+      "open": 0,
+      "resolved": 1,
+      "parked": 3,
+      "stale": 0
+     }
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "all",
+      "ok": true,
+      "errors": []
+     }
+    },
+    {
+     "path": "tree.0.parked_by",
+     "eq": "user"
+    },
+    {
+     "path": "tree.1.parked_by",
+     "eq": "user"
+    },
+    {
+     "path": "tree.2.parked_by",
+     "eq": "user"
+    },
+    {
+     "path": "tree.3.status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97b",
+    "args": "all"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "all",
+      "ok": false,
+      "errors": [
+       "nothing to defer"
+      ]
+     }
+    },
+    {
+     "path": "items.parked",
+     "eq": 3
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-97b",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "complete"
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "park": 4,
+    "end": 0
+   }
+  }
+ ]
+}

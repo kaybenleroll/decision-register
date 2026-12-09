@@ -1,13 +1,15 @@
 # decision-register plugin
 
-Hooks, an MCP server entry (`register`) and a launcher for the structured decision register. The plugin
+Hooks, five typed commands (`commands/`), an MCP server entry (`register`) and a launcher for the structured decision register. The plugin
 contains no skill text and nothing compiled (REQ-12, REQ-15): the `grill-me` skill stays in the user's
 dotfiles, and the server is a separate build.
 
-Status: version 0.1.3 (released 2026-11-26), `tool_schema` 5. The TypeScript implementation serves all twelve tools
+Status: version 0.1.3 (released 2026-11-26), `tool_schema` 5; the branch under unit #187 (suspend, restore, pause and defer) declares `tool_schema` 6 and
+`journal_schema` 3, and its hook pins send 6, so it needs a register-mode skill that accepts 6 (dotfiles) and the matching server. The
+TypeScript implementation serves all seventeen tools
 (`contract/tools.json`), including the `check_stop` finish gate and hook-started interviews. `status` reports
 `owner_skill`, the skill that owns the interview (REQ-15, #113); `begin_interview` and `resume` claim or set it.
-The register-mode skills in the user's dotfiles accept `tool_schema` 4 and 5; a handover from another skill is a
+The register-mode skills in the user's dotfiles accept `tool_schema` 4 and 5 now, and 6 once the dotfiles unit for #187 lands; a handover from another skill is a
 skill-side exception (docs/status.md, 2026-11-24).
 
 ## Build the server
@@ -68,7 +70,22 @@ Through the marketplace in this repository (root `.claude-plugin/marketplace.jso
 
 The enabled-plugin key is `decision-register@decision-register`. Model-facing tools appear as
 `mcp__plugin_decision-register_register__<tool>`; the hook-facing tools (`note_prompt`, `skill_started`,
-`check_stop`) are called by hooks and need no permission rule.
+`check_stop`, and from `tool_schema` 6 `suspend`, `restore`, `pause`, `unpause` and `defer`) are called by hooks and need no permission rule.
+
+## Commands (REQ-98)
+
+Five typed commands, `/decision-register:pause`, `unpause`, `suspend`, `restore [id]` and `defer <ids|all>`. Each command file
+has `disable-model-invocation: true` and `allowed-tools` for `status` only; a `UserPromptExpansion` hook (matcher
+`^decision-register:<name>$`) calls the matching tool with `${session_id}` and, for `restore` (`id`) and `defer` (`args`),
+`${command_args}`. The command body only asks the model to call `status` and report the interview state and
+`last_command`; the model never calls the five tools (a model call is rejected: `_meta` carries `claudecode/toolUseId`). With
+the register off (`REGISTER_IMPL=off`, or the stub) the hooks succeed silently and the body tells the model to say the
+register is switched off. A hook whose tool fails (for example a server not connected) does not block the turn; the body
+then finds `last_command` null or naming another command and reports that the command did not reach the register.
+Known limitation: `last_command` is in-memory and carries no stamp, so a hook that failed after an earlier command of the same name leaves that earlier result in place, and the body cannot tell it from this command's result. The body reports what `status` holds; a stale `ok` for the same name is possible but rare (the server must have been reachable for the earlier command and not for this one).
+A bare `/decision-register:restore` sends `id` as an empty string (the hook syntax cannot omit the field); the server
+treats an empty or whitespace-only `id` as absent, so it restores the one suspended journal or records `several suspended
+journals` or `no suspended journal` in `status.last_command`. A bare `/decision-register:defer` records `no item ids given`.
 
 Install order: (1) put `register.mjs` and `node` on the `PATH` of the
 Claude Code process, for example through `mise activate` or `~/.local/bin`; (2) then enable the plugin; (3) restart the
@@ -101,5 +118,5 @@ An interview that did not end cleanly leaves an unfinished journal (REQ-52). Res
 
 ## Checks
 
-    python3 -I conformance/check_launcher.py                   # static plugin checks, ts/stub positive checks and the retired `rs` stub
+    python3 -I conformance/check_launcher.py                   # static plugin checks (hooks, command files), ts/stub positive checks and the retired `rs` stub
     python3 -I conformance/run.py --only 'S-73*' -- true       # launcher scenarios S-73a and S-73b

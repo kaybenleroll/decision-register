@@ -11,9 +11,10 @@ stub, no fall-through), 2. <plugin>/../../impl/ts/dist/register.mjs, 3. the firs
 register.mjs that is not a server sits on PATH in the ordering checks, so a wrong order fails instead of passing. The
 stub and no-PATH-hit checks use an explicit PATH (node, python3, /usr/bin:/bin, no mise dirs) so an ambient bundle cannot
 change them and a missing node cannot pass them vacuously.
-A real server is recognised by serverInfo.name not being register-stub, only contract tools listed (all twelve once I2 to I4 land), and a `status`
+A real server is recognised by serverInfo.name not being register-stub, only contract tools listed (all seventeen), and a `status`
 answer that carries tool_schema equal to contract/tools.json. A build that is absent is reported SKIP, not ok.
-Also checks the static plugin files: JSON validity, hook tools and tool_schema against tools.json, no skill text.
+Also checks the static plugin files: JSON validity, hook tools and tool_schema against tools.json, no skill text, and the
+typed-command files (disable-model-invocation, a matching hook and contract tool, with a negative self-test).
 """
 import json
 import os
@@ -74,6 +75,68 @@ def is_stub(r, line):
     return name == "register-stub" and status.get("unavailable") and "tool_schema" not in status and err == line + "\n"
 
 
+STATUS_TOOL = "mcp__plugin_decision-register_register__status"
+TYPED_ARGS = {"restore": "id", "defer": "args"}  # the typed argument string reaches the tool as ${command_args}
+
+
+def command_problems(root, hooks, typed):
+    """Problems with the typed-command files: front matter, a matching UserPromptExpansion hook and tool (REQ-98)."""
+    bad = []
+    cdir = os.path.join(root, "plugin", "commands")
+    files = sorted(f[:-3] for f in os.listdir(cdir)) if os.path.isdir(cdir) else []
+    if files != sorted(typed):
+        bad.append("command files %s != %s" % (files, sorted(typed)))
+    for n in files:
+        text = open(os.path.join(cdir, n + ".md")).read()
+        fm = text.split("---")[1] if text.startswith("---") else ""
+        if not any(line.strip() == "disable-model-invocation: true" for line in fm.splitlines()):
+            bad.append(n + ": no disable-model-invocation: true")
+        allowed = [line.strip() for line in fm.splitlines() if line.strip().startswith("allowed-tools:")]
+        if allowed != ["allowed-tools: " + STATUS_TOOL]:
+            bad.append("%s: allowed-tools must be exactly the status tool, got %s" % (n, allowed))
+    for n in typed:
+        m = [(g["matcher"], h) for g in hooks.get("UserPromptExpansion", []) for h in g["hooks"] if h["tool"] == n]
+        if len(m) != 1 or m[0][0] != "^decision-register:%s$" % n:
+            bad.append(n + ": no single UserPromptExpansion hook with matcher ^decision-register:%s$" % n)
+        elif m[0][1]["input"].get("session_id") != "${session_id}":
+            bad.append(n + ": hook does not pass ${session_id}")
+        elif n in TYPED_ARGS and m[0][1]["input"].get(TYPED_ARGS[n]) != "${command_args}":
+            bad.append("%s: hook does not pass ${command_args} as %s" % (n, TYPED_ARGS[n]))
+        if n not in NAMES:
+            bad.append(n + ": not a contract tool")
+    return bad
+
+
+def check_commands(hooks, typed):
+    bad = command_problems(ROOT, hooks, typed)
+    report(not bad, "every command has disable-model-invocation, a matching hook entry and a contract tool", "; ".join(bad))
+    # negative self-test: a copy without the flag, and one without a hook, must be reported
+    tmp = os.path.join(ROOT, ".scratch", "launcher-check", "cmdneg")
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(os.path.join(ROOT, "plugin", "commands"), os.path.join(tmp, "plugin", "commands"))
+    p = os.path.join(tmp, "plugin", "commands", "pause.md")
+    text = open(p).read()
+    open(p, "w").write(text.replace("disable-model-invocation: true", "disable-model-invocation: false"))
+    cut = {"UserPromptExpansion": [g for g in hooks["UserPromptExpansion"] if g.get("matcher") != "^decision-register:defer$"]}
+    report(len(command_problems(tmp, cut, typed)) == 2, "self-test: a missing flag and a missing hook are both caught")
+    # a hook that passes ${args} (not a harness variable) instead of ${command_args}, and an extra allowed tool
+    wrong = json.loads(json.dumps(hooks))
+    for g in wrong["UserPromptExpansion"]:
+        for h in g["hooks"]:
+            if h["tool"] == "restore":
+                h["input"]["id"] = "${args}"
+    report(any("${command_args}" in b for b in command_problems(ROOT, wrong, typed)),
+           "self-test: a restore hook using ${args} is caught")
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.copytree(os.path.join(ROOT, "plugin", "commands"), os.path.join(tmp, "plugin", "commands"))
+    q = os.path.join(tmp, "plugin", "commands", "suspend.md")
+    text = open(q).read()
+    open(q, "w").write(text.replace("allowed-tools: " + STATUS_TOOL, "allowed-tools: " + STATUS_TOOL + ", Bash"))
+    report(any("allowed-tools" in b for b in command_problems(tmp, hooks, typed)),
+           "self-test: an allowed-tools line with another tool is caught")
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
 def static_checks():
     for rel in ("plugin/.claude-plugin/plugin.json", "plugin/.mcp.json", "plugin/hooks/hooks.json",
                 ".claude-plugin/marketplace.json"):
@@ -84,9 +147,10 @@ def static_checks():
             report(False, "json " + rel, str(e))
     hooks = json.load(open(os.path.join(ROOT, "plugin/hooks/hooks.json")))["hooks"]
     calls = [(ev, h) for ev, groups in hooks.items() for g in groups for h in g["hooks"]]
-    hook_tools = {"note_prompt", "check_stop", "skill_started"}
+    typed = ("pause", "unpause", "suspend", "restore", "defer")
+    hook_tools = {"note_prompt", "check_stop", "skill_started"} | set(typed)
     report({h["tool"] for _, h in calls} == hook_tools and all(h["type"] == "mcp_tool" for _, h in calls)
-           and all(h["server"] == "plugin:decision-register:register" for _, h in calls), "hooks call the three hook-facing tools")
+           and all(h["server"] == "plugin:decision-register:register" for _, h in calls), "hooks call the eight hook-facing tools")
     props = {n: TOOLS["tools"][n]["input"]["properties"] for n in hook_tools} if isinstance(TOOLS["tools"], dict) else {}
     ok = True
     for _, h in calls:
@@ -94,6 +158,7 @@ def static_checks():
         if "tool_schema" in h["input"]:
             ok = ok and h["input"]["tool_schema"] == SCHEMA
     report(ok, "hook inputs use contract argument names and tool_schema %d" % SCHEMA)
+    check_commands(hooks, typed)
     skill = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(ROOT, "plugin")) for f in fs if f.lower() == "skill.md"]
     report(not skill, "no SKILL.md under plugin/")
     mcp = json.load(open(os.path.join(ROOT, "plugin/.mcp.json")))["mcpServers"]

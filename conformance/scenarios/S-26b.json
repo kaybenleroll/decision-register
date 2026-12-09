@@ -1,9 +1,10 @@
 {
  "id": "S-26b",
- "title": "a start after a session change ends the old interview first and then starts a new one (the session check precedes the no-op start): a pending one is stood down, an active one with open items abandoned; the new interview is pending, has a new id and is bound to the new session",
+ "title": "a start after a session change handles the old interview first and then starts a new one (the session check precedes the no-op start): a pending one is stood down, an active one with open items suspended; the new interview is pending, has a new id and is bound to the new session",
  "req": [
   "REQ-22",
-  "REQ-26"
+  "REQ-26",
+  "REQ-95"
  ],
  "steps": [
   {
@@ -16,7 +17,7 @@
   {
    "call": "skill_started",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "session_id": "sess-26b-a",
     "skill": "grill-me"
    }
@@ -37,7 +38,7 @@
   {
    "call": "skill_started",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "session_id": "sess-26b-b",
     "skill": "grill-me"
    }
@@ -109,7 +110,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -135,7 +136,7 @@
   {
    "call": "skill_started",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "session_id": "sess-26b-c",
     "skill": "grill-me"
    }
@@ -164,11 +165,19 @@
     {
      "path": "decision-logs/decision-${iid2}.md",
      "root": "project",
-     "matches": "(?m)^end_kind: abandoned$"
+     "matches": "(?s)\\Ainterview_id: ${iid2}\njournal_position: [^\\n]+\nstate: suspended\nmode: register\nend_kind: none\nimplicit_start: [^\\n]+\n"
+    },
+    {
+     "path": "$key/${iid2}.jsonl",
+     "nonempty": true
+    },
+    {
+     "path": "$key/${iid2}.pid",
+     "exists": false
     },
     {
      "path": "$key/archive/${iid2}.jsonl",
-     "nonempty": true
+     "exists": false
     }
    ]
   },

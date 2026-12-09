@@ -1,6 +1,6 @@
 {
- "journal_schema": 2,
- "description": "Machine-readable form of contract/journal.md (the event envelope and the 13 event kinds). `kinds` maps each kind to the JSON Schema (same subset as tools.json) of one journal line; a $ref names a definition in this file's $defs or in tools.json's $defs (id, nonblank, oneline, kind, source, toolSchema). The runner validates every line of a journal against kinds[line.kind], requires seq 1..n gapless and a `start` first event. Version 1 lines (no v, ts, seq) are replay input only and are not described here. contract/check_contract.py checks this file against journal.md and its own examples.",
+ "journal_schema": 3,
+ "description": "Machine-readable form of contract/journal.md (the event envelope and the 17 event kinds). `kinds` maps each kind to the JSON Schema (same subset as tools.json) of one journal line; a $ref names a definition in this file's $defs or in tools.json's $defs (id, nonblank, oneline, kind, source, toolSchema). The runner validates every line of a journal against kinds[line.kind], requires seq 1..n gapless and a `start` first event. Version 1 lines (no v, ts, seq) are replay input only and are not described here; every kind's `v` accepts 2 or 3 (a v2 line is a valid line of a journal written before journal_schema 3, REQ-60). contract/check_contract.py checks this file against journal.md and its own examples.",
  "$defs": {
   "ts": {
    "type": "string",
@@ -25,7 +25,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -133,7 +136,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -179,7 +185,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -213,7 +222,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -253,7 +265,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -307,7 +322,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -347,7 +365,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -367,8 +388,35 @@
     },
     "parked_by": {
      "$ref": "#/$defs/source"
+    },
+    "prompts": {
+     "type": "integer",
+     "minimum": 0
     }
-   }
+   },
+   "oneOf": [
+    {
+     "required": [
+      "v",
+      "prompts"
+     ],
+     "properties": {
+      "v": {
+       "const": 3
+      }
+     }
+    },
+    {
+     "required": [
+      "v"
+     ],
+     "properties": {
+      "v": {
+       "const": 2
+      }
+     }
+    }
+   ]
   },
   "reopen": {
    "type": "object",
@@ -384,7 +432,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -425,7 +476,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -499,7 +553,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -526,7 +583,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -560,7 +620,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -598,6 +661,134 @@
     }
    }
   },
+  "suspend": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "v",
+    "ts",
+    "seq",
+    "kind",
+    "by"
+   ],
+   "properties": {
+    "v": {
+     "enum": [
+      2,
+      3
+     ]
+    },
+    "ts": {
+     "$ref": "#/$defs/ts"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "kind": {
+     "const": "suspend"
+    },
+    "by": {
+     "enum": [
+      "user",
+      "session_change"
+     ]
+    }
+   }
+  },
+  "restore": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "v",
+    "ts",
+    "seq",
+    "kind",
+    "session_id",
+    "from_seq"
+   ],
+   "properties": {
+    "v": {
+     "enum": [
+      2,
+      3
+     ]
+    },
+    "ts": {
+     "$ref": "#/$defs/ts"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "kind": {
+     "const": "restore"
+    },
+    "session_id": {
+     "$ref": "#/$defs/nonblank"
+    },
+    "from_seq": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
+  "pause": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "v",
+    "ts",
+    "seq",
+    "kind"
+   ],
+   "properties": {
+    "v": {
+     "enum": [
+      2,
+      3
+     ]
+    },
+    "ts": {
+     "$ref": "#/$defs/ts"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "kind": {
+     "const": "pause"
+    }
+   }
+  },
+  "unpause": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "v",
+    "ts",
+    "seq",
+    "kind"
+   ],
+   "properties": {
+    "v": {
+     "enum": [
+      2,
+      3
+     ]
+    },
+    "ts": {
+     "$ref": "#/$defs/ts"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "kind": {
+     "const": "unpause"
+    }
+   }
+  },
   "end": {
    "type": "object",
    "additionalProperties": false,
@@ -612,7 +803,10 @@
    ],
    "properties": {
     "v": {
-     "const": 2
+     "enum": [
+      2,
+      3
+     ]
     },
     "ts": {
      "$ref": "#/$defs/ts"
@@ -846,6 +1040,61 @@
     "end_kind": "normal",
     "mode": "register",
     "reason": null
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 14,
+    "kind": "suspend",
+    "by": "user"
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 15,
+    "kind": "suspend",
+    "by": "session_change"
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 16,
+    "kind": "restore",
+    "session_id": "s2",
+    "from_seq": 15
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 6,
+    "kind": "item",
+    "id": "Q1",
+    "item_kind": "question",
+    "text": "t",
+    "parent": null,
+    "depends_on": []
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 16,
+    "kind": "pause"
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 17,
+    "kind": "unpause"
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-08T10:00:00Z",
+    "seq": 7,
+    "kind": "park",
+    "id": "Q1",
+    "reason": "deferred by the user",
+    "parked_by": "user",
+    "prompts": 2
    }
   ],
   "bad": [
@@ -863,9 +1112,9 @@
     }
    },
    {
-    "why": "v 3",
+    "why": "v 4",
     "event": {
-     "v": 3,
+     "v": 4,
      "ts": "2026-11-16T10:00:00Z",
      "seq": 5,
      "kind": "item",
@@ -1226,6 +1475,121 @@
      "kind": "mismatch",
      "plugin_tool_schema": "2",
      "server_tool_schema": 3
+    }
+   },
+   {
+    "why": "v 1 with a kind that has no v1 form",
+    "event": {
+     "v": 1,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 14,
+     "kind": "suspend",
+     "by": "user"
+    }
+   },
+   {
+    "why": "suspend by model",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 14,
+     "kind": "suspend",
+     "by": "model"
+    }
+   },
+   {
+    "why": "suspend without by",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 14,
+     "kind": "suspend"
+    }
+   },
+   {
+    "why": "restore without from_seq",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 16,
+     "kind": "restore",
+     "session_id": "s2"
+    }
+   },
+   {
+    "why": "restore with blank session id",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 16,
+     "kind": "restore",
+     "session_id": "",
+     "from_seq": 15
+    }
+   },
+   {
+    "why": "restore from_seq negative",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 16,
+     "kind": "restore",
+     "session_id": "s2",
+     "from_seq": -1
+    }
+   },
+   {
+    "why": "pause with a field",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 16,
+     "kind": "pause",
+     "by": "user"
+    }
+   },
+   {
+    "why": "unpause with a field",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 17,
+     "kind": "unpause",
+     "by": "user"
+    }
+   },
+   {
+    "why": "v 1 with a kind that has no v1 form",
+    "event": {
+     "v": 1,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 16,
+     "kind": "pause"
+    }
+   },
+   {
+    "why": "park at v 3 without prompts",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 7,
+     "kind": "park",
+     "id": "Q1",
+     "reason": "later",
+     "parked_by": "user"
+    }
+   },
+   {
+    "why": "park with a negative prompts",
+    "event": {
+     "v": 3,
+     "ts": "2026-12-08T10:00:00Z",
+     "seq": 7,
+     "kind": "park",
+     "id": "Q1",
+     "reason": "later",
+     "parked_by": "user",
+     "prompts": -1
     }
    }
   ]

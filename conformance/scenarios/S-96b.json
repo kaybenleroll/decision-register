@@ -1,0 +1,203 @@
+{
+ "id": "S-96b",
+ "title": "a suspended interview survives a server restart (it is not unfinished: listed in suspended, not in resumable) and is restored afterwards with the same tree",
+ "req": [
+  "REQ-96",
+  "REQ-95",
+  "REQ-52",
+  "REQ-27"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96b-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "p1",
+    "kind": "question",
+    "text": "parent"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "c1",
+    "kind": "subquestion",
+    "text": "sub",
+    "parent": "p1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "other"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "save": {
+    "tree_before": "tree"
+   },
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96b-b",
+    "prompt": "after clear"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
+    }
+   ]
+  },
+  {
+   "op": "restart"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "resumable",
+     "len": 0
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/${iid}.jsonl",
+     "nonempty": true
+    },
+    {
+     "path": "$key/${iid}.pid",
+     "exists": false
+    },
+    {
+     "path": "$key/archive/${iid}.jsonl",
+     "exists": false
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96b-c"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "tree",
+     "eq": "$tree_before"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "suspend",
+     "by": "session_change"
+    },
+    {
+     "kind": "restore",
+     "session_id": "sess-96b-c"
+    }
+   ]
+  }
+ ]
+}

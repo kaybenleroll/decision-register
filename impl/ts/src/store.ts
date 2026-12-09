@@ -28,47 +28,106 @@ export interface JournalInfo {
   alive: boolean;
 }
 
-/** Tolerant scan of a journal's text: whether it has an `end` event and its last `seq`. */
-export function scanText(text: string): { ended: boolean; lastEvent: number } {
+/** Who suspended a journal (journal.md `suspend`). */
+export type SuspendedBy = "user" | "session_change";
+
+/** What a tolerant scan of a journal's text finds. */
+export interface TextScan {
+  /** Whether any `end` event exists. */
+  ended: boolean;
+  /** The `seq` of the last valid event (a v1 line counts as its line number). */
+  lastEvent: number;
+  /** True iff the last lifecycle event (start, engage, resume, restore, suspend, end) is `suspend`. */
+  suspended: boolean;
+  /** `by` of the last `suspend` event; `user` when it cannot be read (REQ-99). */
+  suspendedBy: SuspendedBy;
+  /** `ts` of the last `suspend` event; null when it cannot be read. */
+  suspendedAt: string | null;
+}
+
+const LIFECYCLE: readonly string[] = [
+  "start",
+  "engage",
+  "resume",
+  "restore",
+  "suspend",
+  "end",
+];
+/** A line that fails to parse but is recognisably a `suspend` event (torn or damaged). */
+const SUSPEND_MARK = /"kind"\s*:\s*"suspend"/;
+
+/**
+ * Tolerant scan of a journal's text: whether it has an `end` event, its last `seq` and
+ * whether it is suspended (its last lifecycle event is `suspend`, REQ-27, REQ-95).
+ */
+export function scanText(text: string): TextScan {
   let ended = false;
   let lastEvent = 0;
+  let lastLifecycle: string | null = null;
+  let suspendedBy: SuspendedBy = "user";
+  let suspendedAt: string | null = null;
   for (const [i, line] of text.split("\n").entries()) {
     try {
       const e: unknown = JSON.parse(line);
       if (typeof e !== "object" || e === null) continue;
       const o = e as Record<string, unknown>;
-      if (o["kind"] === "end") ended = true;
+      const kind = o["kind"];
+      if (kind === "end") ended = true;
+      if (typeof kind === "string" && LIFECYCLE.includes(kind)) {
+        lastLifecycle = kind;
+        if (kind === "suspend") {
+          suspendedBy =
+            o["by"] === "session_change" ? "session_change" : "user";
+          suspendedAt = typeof o["ts"] === "string" ? o["ts"] : null;
+        }
+      }
       lastEvent = typeof o["seq"] === "number" ? o["seq"] : i + 1;
     } catch {
-      // blank, torn or invalid: skipped here; replay reports it
+      // blank, torn or invalid: skipped here; replay reports it. A damaged suspend line
+      // still marks the journal suspended, by the user, with no readable time.
+      if (SUSPEND_MARK.test(line)) {
+        lastLifecycle = "suspend";
+        suspendedBy = "user";
+        suspendedAt = null;
+      }
     }
   }
-  return { ended, lastEvent };
+  return {
+    ended,
+    lastEvent,
+    suspended: lastLifecycle === "suspend",
+    suspendedBy,
+    suspendedAt,
+  };
+}
+
+function journalNames(dir: string): string[] {
+  try {
+    return readdirSync(dir).filter((n) => n.endsWith(".jsonl"));
+  } catch {
+    return [];
+  }
 }
 
 /**
- * Every journal in `dir` (not the archive) without an `end` event, except `ownId`, which
- * is this server's own interview. Most recently modified first, ties by id ascending.
+ * Every journal in `dir` (not the archive) without an `end` event that is not suspended,
+ * except `ownId`, which is this server's own interview. Most recently modified first,
+ * ties by id ascending.
  */
 export function scanUnfinished(
   dir: string,
   ownId: string | null,
 ): JournalInfo[] {
-  let names: string[];
-  try {
-    names = readdirSync(dir);
-  } catch {
-    return [];
-  }
   const found: JournalInfo[] = [];
-  for (const name of names) {
-    if (!name.endsWith(".jsonl")) continue;
+  for (const name of journalNames(dir)) {
     const id = name.slice(0, -".jsonl".length);
     if (id === ownId) continue;
     try {
       const file = join(dir, name);
-      const { ended, lastEvent } = scanText(readFileSync(file, "utf8"));
-      if (ended) continue;
+      const { ended, lastEvent, suspended } = scanText(
+        readFileSync(file, "utf8"),
+      );
+      if (ended || suspended) continue;
       const alive = ownerAlive(readPid(pidPath(dir, id)), holdsClaim(id));
       found.push({ id, lastEvent, mtimeMs: statSync(file).mtimeMs, alive });
     } catch {
@@ -77,6 +136,52 @@ export function scanUnfinished(
   }
   return found.sort((a, b) =>
     a.mtimeMs !== b.mtimeMs ? b.mtimeMs - a.mtimeMs : a.id < b.id ? -1 : 1,
+  );
+}
+
+/** A suspended journal (REQ-95). */
+export interface SuspendedInfo extends JournalInfo {
+  by: SuspendedBy;
+  /** RFC 3339 UTC `ts` of the last `suspend` event (the file's mtime if unreadable). */
+  at: string;
+}
+
+/**
+ * Every suspended journal in `dir` except `ownId`, most recently suspended first, ties
+ * by id ascending.
+ */
+export function scanSuspended(
+  dir: string,
+  ownId: string | null,
+): SuspendedInfo[] {
+  const found: SuspendedInfo[] = [];
+  for (const name of journalNames(dir)) {
+    const id = name.slice(0, -".jsonl".length);
+    if (id === ownId) continue;
+    try {
+      const file = join(dir, name);
+      const scan = scanText(readFileSync(file, "utf8"));
+      if (scan.ended || !scan.suspended) continue;
+      const mtimeMs = statSync(file).mtimeMs;
+      const alive = ownerAlive(readPid(pidPath(dir, id)), holdsClaim(id));
+      found.push({
+        id,
+        lastEvent: scan.lastEvent,
+        mtimeMs,
+        alive,
+        by: scan.suspendedBy,
+        at: scan.suspendedAt ?? new Date(mtimeMs).toISOString(),
+      });
+    } catch {
+      // unreadable: not listed
+    }
+  }
+  const time = (j: SuspendedInfo): number => {
+    const t = Date.parse(j.at);
+    return Number.isNaN(t) ? j.mtimeMs : t;
+  };
+  return found.sort((a, b) =>
+    time(a) !== time(b) ? time(b) - time(a) : a.id < b.id ? -1 : 1,
   );
 }
 
@@ -109,8 +214,33 @@ function ageMs(file: string, nowMs: number): number | null {
 }
 
 /**
+ * Whether the journal is suspended and so expires by its `suspend` event, not by mtime
+ * (REQ-99): a user suspend never expires, a session-change suspend after 30 days; one
+ * whose event cannot be read counts as a user suspend. Returns true when it is kept
+ * (and then the mtime rule does not apply); an expired one is removed here.
+ */
+function suspendedKept(file: string, nowMs: number): boolean {
+  let scan: TextScan;
+  try {
+    scan = scanText(readFileSync(file, "utf8"));
+  } catch {
+    return false;
+  }
+  if (scan.ended || !scan.suspended) return false;
+  const at =
+    scan.suspendedAt === null ? Number.NaN : Date.parse(scan.suspendedAt);
+  if (scan.suspendedBy === "session_change" && !Number.isNaN(at)) {
+    if (nowMs - at > PRUNE_AGE_MS) {
+      removeFile(file);
+      return true;
+    }
+  }
+  return true;
+}
+
+/**
  * Start-up pruning (REQ-61): archives and unfinished journals older than 30 days by
- * modification time; `<id>.pid` and `<id>.pid.stale-*` older than 30 days whose journal is
+ * modification time (suspended journals by their suspend event, REQ-99); `<id>.pid` and `<id>.pid.stale-*` older than 30 days whose journal is
  * gone; any `.stale-*` older than one hour. Fails open: errors are ignored.
  */
 export function prune(dir: string, nowMs: number): void {
@@ -135,7 +265,7 @@ export function prune(dir: string, nowMs: number): void {
   for (const name of names) {
     const file = join(dir, name);
     if (name.endsWith(".jsonl")) {
-      remove(file, PRUNE_AGE_MS);
+      if (!suspendedKept(file, nowMs)) remove(file, PRUNE_AGE_MS);
       continue;
     }
     const m = /^(.*)\.pid(\.stale-.*)?$/.exec(name);

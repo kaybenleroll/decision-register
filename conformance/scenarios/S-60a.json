@@ -15,7 +15,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -81,7 +81,7 @@
    },
    "each": {
     "*": {
-     "v": 2
+     "v": 3
     }
    },
    "last": {
@@ -173,7 +173,7 @@
    "total": 13,
    "each": {
     "*": {
-     "v": 2
+     "v": 3
     }
    },
    "last": {

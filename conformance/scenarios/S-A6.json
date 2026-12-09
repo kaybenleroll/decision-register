@@ -1,6 +1,6 @@
 {
  "id": "S-A6",
- "title": "journal: events complete and valid; flushed at check_stop and on stdin EOF; v1, mixed and v2 journals replay the same tree; v=3 fails resume naming the line",
+ "title": "journal: events complete and valid; flushed at check_stop and on stdin EOF; v1, mixed and v2 journals replay the same tree; v=4 fails resume naming the line",
  "req": [
   "REQ-60",
   "REQ-61",
@@ -18,7 +18,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -448,7 +448,7 @@
   {
    "op": "journal",
    "action": "write",
-   "form": "orig_plus_v3"
+   "form": "orig_plus_v4"
   },
   {
    "op": "start"

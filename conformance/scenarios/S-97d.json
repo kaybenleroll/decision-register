@@ -1,0 +1,189 @@
+{
+ "id": "S-97d",
+ "title": "defer is partial success: an unknown id, a Resolved item and an already user-Parked item are listed in status.last_command.errors with ok false while the valid ids are still parked; an empty argument is an error; a later clean defer resets last_command",
+ "req": [
+  "REQ-97",
+  "REQ-41",
+  "REQ-98"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-97d",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text q1"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "text q2"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q3",
+    "kind": "question",
+    "text": "text q3"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q4",
+    "kind": "question",
+    "text": "text q4"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q2",
+    "answer": "an",
+    "source": "model",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97d",
+    "args": "q3"
+   }
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97d",
+    "args": "q1 nope q2 q3"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "items",
+     "eq": {
+      "open": 1,
+      "resolved": 1,
+      "parked": 2,
+      "stale": 0
+     }
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "q1 nope q2 q3",
+      "ok": false,
+      "errors": [
+       "no such item: nope",
+       "cannot park q2: item is Resolved",
+       "cannot park q3: item is Parked"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97d",
+    "args": ""
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "",
+      "ok": false,
+      "errors": [
+       "no item ids given"
+      ]
+     }
+    },
+    {
+     "path": "items.parked",
+     "eq": 2
+    }
+   ]
+  },
+  {
+   "call": "defer",
+   "args": {
+    "session_id": "sess-97d",
+    "args": "q4"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "defer",
+      "args": "q4",
+      "ok": true,
+      "errors": []
+     }
+    },
+    {
+     "path": "items.parked",
+     "eq": 3
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-97d",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "park": 3
+   }
+  }
+ ]
+}

@@ -19,6 +19,98 @@ without a valid precedence number.
 
 Log (newest first)
 
+tool_schema 6  (2026-12-08, issue #187, user decisions of 2026-12-04 on #172 and the approved requirements
+amendments REQ-26/27/38/40/41/45/52/60-63/77/94-99)  Suspend and restore, then pause and unpause (REQ-94), then
+defer (REQ-97; all of the same unreleased schema 6, no further bump; the plugin command files are not declared
+here). (1) New hook-facing
+tools `suspend` (takes `session_id`) and `restore` (takes `session_id` and optional `id`): audience hook,
+`_meta claudecode/toolUseId` rejected, each runs the session-change check and records last_seen_session_id
+before acting, each returns {} and reports a refusal only through `status.last_command.errors` (REQ-98).
+(2) `status` gains the required fields `suspended` (array of {interview_id, last_event, suspended_by,
+suspended_at}) and `last_command` ({name, args, ok, errors} or null); `status.journal_schema` is 3.
+(3) `discard` also accepts a suspended journal's id and archives it; with no id it never selects one;
+`resume` refuses a suspended id naming `restore`. A suspended journal is not unfinished, so it never
+triggers the REQ-52 refusal. (4) journal_schema 3: new kinds `suspend` (field `by`: `user` or
+`session_change`) and `restore` (fields `session_id`, `from_seq`); events written by this server carry
+`"v": 3`, replay accepts `v` 1, 2 and 3 and fails above 3; contract/journal.schema.json accepts `v` 2 or 3
+for every kind so v2 journals stay valid. (5) Behaviour: a session change (REQ-26) on an active or
+complete interview with an item not Resolved (Open, Stale, or Parked by anyone) now suspends it with
+`by: session_change`, in place of the abandoned and "ended after completion" endings; the `abandoned`
+end_kind is no longer written by a journal_schema 3 writer and stays in the enum for old journals. Server exit (stdin EOF or a signal) on a `complete` interview with an item not Resolved likewise suspends it (`by: session_change`, journal kept, log `state: suspended`) in place of `ended_after_completion`; with every item Resolved it still ends after completion (REQ-23 amendment, user decision of 2026-12-09). New
+errors-table rows: nothing to suspend; interview active: suspend or end it first; no suspended journal;
+unknown suspended id: <id>; journal is live-owned: <id>; several suspended journals:; journal already
+claimed and replay failed at line for restore; suspended journal: call restore for resume. A suspended
+journal is pruned by its last suspend event: `by: user` never, `by: session_change` after 30 days
+(runtime.md). One-way door: a tool_schema 5 server (0.1.x) cannot replay a `v` 3 line: it lists a suspended
+journal as resumable and then fails the replay of it, and it prunes a `by: user` suspended journal by file
+modification time after 30 days, as it does any journal. Bumped in the same commit: tools.json (values, examples, status result, tools,
+errors rows, state_matrix), journal.md and journal.schema.json, runtime.md heading and statement,
+check_contract.py and check_lifecycle_events.py, the plugin hook pins, the scenarios' reported and sent
+values, the selftest, sigtest and smoke prompts. The scenarios that used 6 as a mismatching plugin value
+(S-20d, S-77b) now use 7. (6) Size ceilings:
+conformance/tools_list_ceilings.json is raised from 11,000 all tools and 8,300 model-facing tools to 12,900
+and 8,800 (served tools/list measured 12,845 and 8,737). The ceiling was set by the assistant in #115 from
+measured sizes, not by a user decision. The two new tools, the `suspended` and `last_command` fields of
+`status` and the `discard`, `resume` and `begin_interview` wording add text a model reads; the added
+descriptions were trimmed first (status description 1,844 to 1,480 characters, suspend 1,001 to 434,
+restore 1,370 to 706) and the ceilings raised by the remaining growth only.
+(7) Pause and unpause (REQ-94): new hook-facing tools `pause` and `unpause` (take `session_id`;
+audience hook, `_meta claudecode/toolUseId` rejected, each runs the session-change check and records
+last_seen_session_id first, each returns {} and records status.last_command; refusals `interview not active`
+(any state but active), `already paused` and `not paused` are reported only through
+`status.last_command.errors`). `status` gains the required boolean `paused`. New journal kinds `pause` and
+`unpause` (no fields; journal_schema stays 3 and the events carry `"v": 3`, 15 kinds become 17). While paused
+`check_stop` runs unchanged (hook event, classifier, presented list, complete transition, decision-log writes)
+but never returns a block, so its stop event records `allow` and the block counters do not move. The flag is
+cleared by suspend, restore, any end and an interview start; `resume` of a crash-unfinished journal keeps it
+as journalled. runtime.md, journal.md, check_contract.py, check_lifecycle_events.py (a `paused (journal)` row
+in the REQ-27 table, no [user] sentence edited) and journal.schema.json move with it. (8) Size ceilings:
+conformance/tools_list_ceilings.json all-tools is raised from 12,900 to 13,700 (served tools/list measured
+13,610; was 12,845); the model-facing ceiling stays 8,800 (measured 8,756; was 8,737). The two new tool
+entries add 708 characters even with one-sentence descriptions (name, description and the session_id input
+schema); trimming other tool descriptions by that much would remove content a model reads, so only the
+all-tools ceiling is raised, by the measured growth rounded up to the next 100.
+(9) Defer and the prompt stamp (REQ-97, REQ-38, REQ-41): new hook-facing tool `defer` (takes `session_id`
+and `args`, the typed argument string: item ids separated by spaces or commas, or `all`; audience hook, `_meta
+claudecode/toolUseId` rejected, runs the session-change check first, returns {} and records status.last_command
+with the typed string in `args`). It parks each valid id with `parked_by` user outside the answer budget; each bad
+id is listed in last_command.errors (`no such item: <id>`, or the item id and its current status) while the valid
+ones are still parked; `interview not active` (none, pending), `nothing to defer` (complete, or `all` with nothing
+to park) and `no item ids given` are refusals with the same channel. The `park` event gains `prompts` (integer: the
+interview's prompt count at the park, for every park by the model or the user): required at `"v": 3`, absent from
+`"v": 2` lines, which read as 0; journal.schema.json expresses this as a oneOf on `v`, and check_contract.py
+accepts the one optional field (OPTIONAL_V2_FIELDS). The prompt count is the last `prompt` event's `count` (or
+`start.prompt_count`) and is rebuilt by replay. A `note_prompt` whose prompt begins with `/decision-register:` is
+a command prompt: session-change check and last_seen_session_id only, no count, no prompt_seen, no allowance, no
+journal event. `reopen` also accepts a user-Parked item, and `resolve` with source model also accepts one, only
+when the prompt count is above the `prompts` of its park (the error names the item id and says no user prompt has
+arrived since the park); the `reopen` description gains the clause, which grows the model-facing list by 19
+characters. (10) Size ceilings, defer: conformance/tools_list_ceilings.json all-tools is raised from 13,700 to
+14,100 (served tools/list measured 14,036; was 13,610); the model-facing ceiling stays 8,800 (measured 8,775; was
+8,756). The `defer` entry is 406 characters served with a one-sentence description; the `reopen` clause is the
+only model-facing addition, so only the all-tools ceiling is raised, by the measured growth rounded up to the next
+100.
+(11) Empty restore id (REQ-96, REQ-98): the hook syntax `${command_args}` cannot omit a field, so a bare
+`/decision-register:restore` sends `id: ""`. The `restore` input schema for `id` now accepts the id pattern or an
+empty or whitespace-only string, which the server treats as absent (restore the one suspended journal, or record
+`several suspended journals:` or `no suspended journal` in status.last_command); the description gains
+"or empty (empty = absent)". Model-facing tools keep the strict id pattern. `defer` needed no change: an empty
+`args` already reaches the tool and records `no item ids given`. Size ceilings: unchanged at 14,100 and 8,800 (served tools/list measured 14,071 all-tools, up from
+14,036, and 8,775 model-facing, unchanged); the growth fits under the existing all-tools ceiling.
+(12) Review fixes (unit #187). `note_prompt` states the command-prompt rule (a prompt beginning
+`/decision-register:` is not counted, runs the session-change check, writes no event, and sets the answer allowance
+to 0 until the next user prompt; the other counters are unchanged). `restore`: a malformed id is a refusal in
+status.last_command (`id must match ...`) after the session-change check, not a tools/call error, so the input
+schema for `id` no longer carries a pattern (the `has space` bad example became a good example); a journal
+live-owned by another server does not count toward `several suspended journals:`; a live owner's pid file found
+when the claim starts loses (`journal already claimed`). A user suspend whose journal write fails is a refusal
+(`journal write failed`) and leaves the interview live. The paused flag clears when a complete interview returns
+to active (journal.md, runtime.md). `status.suspended` is ordered most recently suspended first. An errors-table row
+was added (`id must match`). Size ceilings: the all-tools ceiling is raised from 14,100 to 14,200 (served tools/list measured 14,141, up from
+14,071; the model-facing list is unchanged at 8,775, ceiling 8,800). The growth is the one-sentence command-prompt
+clause in the `note_prompt` description and the `restorable` wording in `restore`; the ordering of `suspended` is
+stated in the result schema, which tools/list does not serve, to keep it out of the size.
+
 (no bump, 2026-12-07, issue #168, user decision 2026-11-30)  runtime.md: argv names TypeScript only
 (`node register.mjs`); the Rust-specific shutdown wording (signal-thread 5 s bound, reply-writer thread,
 start-up window) in "Signals and shutdown limits" is removed, with a historical pointer to the git tag

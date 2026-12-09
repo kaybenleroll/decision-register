@@ -1,0 +1,299 @@
+{
+ "id": "S-96c",
+ "title": "restore as the first command after a session change works in both hook orders: note_prompt with the new session first, then restore; and restore first (it suspends the old interview itself) and then note_prompt; either way one suspend by session_change and one restore event, the same id and an equal tree, active in the new session",
+ "req": [
+  "REQ-96",
+  "REQ-26",
+  "REQ-95"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96c-n-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iidn": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open one"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "open two"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "save": {
+    "tree_n": "tree"
+   },
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96c-n-b",
+    "prompt": "after clear"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96c-n-b"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iidn"
+    },
+    {
+     "path": "tree",
+     "eq": "$tree_n"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-96c-n-b",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "suspend",
+     "by": "session_change"
+    },
+    {
+     "kind": "restore",
+     "session_id": "sess-96c-n-b"
+    }
+   ],
+   "count": {
+    "suspend": 1,
+    "restore": 1
+   }
+  },
+  {
+   "call": "end_interview",
+   "args": {
+    "abandon": true,
+    "reason": "next case"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96c-r-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iidr": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open one"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "open two"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "save": {
+    "tree_r": "tree"
+   },
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96c-r-b"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-96c-r-b",
+    "prompt": "after clear"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iidr"
+    },
+    {
+     "path": "tree",
+     "eq": "$tree_r"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-96c-r-b",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "check_events",
+   "ended": false
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "suspend",
+     "by": "session_change"
+    },
+    {
+     "kind": "restore",
+     "session_id": "sess-96c-r-b"
+    }
+   ],
+   "count": {
+    "suspend": 1,
+    "restore": 1
+   }
+  },
+  {
+   "call": "end_interview",
+   "args": {
+    "abandon": true,
+    "reason": "next case"
+   }
+  }
+ ]
+}

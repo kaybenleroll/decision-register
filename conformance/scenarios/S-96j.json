@@ -1,0 +1,147 @@
+{
+ "id": "S-96j",
+ "title": "restore with id \"\" and several suspended journals is refused as 'several suspended journals' in status.last_command, not as invalid arguments; a whitespace-only id is the same",
+ "req": [
+  "REQ-96",
+  "REQ-98"
+ ],
+ "steps": [
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093016Z-b4a0d3e2.jsonl",
+   "lines": [
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20261116T093016Z-b4a0d3e2",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:16Z",
+     "seq": 3,
+     "kind": "suspend",
+     "by": "user"
+    }
+   ]
+  },
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093017Z-c5b1e4f3.jsonl",
+   "lines": [
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20261116T093017Z-c5b1e4f3",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:17Z",
+     "seq": 3,
+     "kind": "suspend",
+     "by": "session_change"
+    }
+   ]
+  },
+  {
+   "op": "restart"
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96j",
+    "id": ""
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 2
+    },
+    {
+     "path": "last_command.name",
+     "eq": "restore"
+    },
+    {
+     "path": "last_command.ok",
+     "eq": false
+    },
+    {
+     "path": "last_command.errors.0",
+     "matches": "^several suspended journals: "
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96j",
+    "id": "  "
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 2
+    },
+    {
+     "path": "last_command.ok",
+     "eq": false
+    },
+    {
+     "path": "last_command.errors.0",
+     "matches": "^several suspended journals: "
+    }
+   ]
+  }
+ ]
+}

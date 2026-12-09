@@ -1,0 +1,153 @@
+{
+ "id": "S-96p",
+ "title": "restore without an id ignores a suspended journal live-owned by another server when counting: with one live-owned and one restorable journal it restores the restorable one; with only a live-owned one it is refused as live-owned",
+ "req": [
+  "REQ-96"
+ ],
+ "steps": [
+  {
+   "op": "start",
+   "server": "b"
+  },
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093015Z-a3f9c2d1.jsonl",
+   "lines": [
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20261116T093015Z-a3f9c2d1",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:16Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:17Z",
+     "seq": 3,
+     "kind": "suspend",
+     "by": "user"
+    }
+   ]
+  },
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093015Z-a3f9c2d1.pid",
+   "json": {
+    "pid": "$pid_b",
+    "start": "$start_b",
+    "interview_id": "iv-20261116T093015Z-a3f9c2d1"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96p"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "last_command.errors",
+     "eq": [
+      "journal is live-owned: iv-20261116T093015Z-a3f9c2d1"
+     ]
+    }
+   ]
+  },
+  {
+   "op": "seed",
+   "path": "$key/iv-20261116T093016Z-b4a0d3e2.jsonl",
+   "lines": [
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20261116T093016Z-b4a0d3e2",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:16Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:17Z",
+     "seq": 3,
+     "kind": "suspend",
+     "by": "session_change"
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-96p"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "iv-20261116T093016Z-b4a0d3e2"
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "iv-20261116T093015Z-a3f9c2d1"
+    }
+   ]
+  }
+ ]
+}

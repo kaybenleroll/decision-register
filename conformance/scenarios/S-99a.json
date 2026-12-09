@@ -1,0 +1,173 @@
+{
+ "id": "S-99a",
+ "title": "pruning of suspended journals at server start follows the ts of the last suspend event, not the file age: one suspended by the user is never pruned (even after 60 days), one suspended by a session change more than 30 days ago is pruned even though its file is fresh, and an unfinished journal is still pruned by file age",
+ "req": [
+  "REQ-99",
+  "REQ-61",
+  "REQ-95"
+ ],
+ "steps": [
+  {
+   "op": "seed",
+   "path": "$key/iv-20260101T000001Z-aaaaaaa1.jsonl",
+   "lines": [
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20260101T000001Z-aaaaaaa1",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    },
+    {
+     "v": 3,
+     "ts": "2026-01-01T00:00:00Z",
+     "seq": 3,
+     "kind": "suspend",
+     "by": "user"
+    }
+   ]
+  },
+  {
+   "op": "utime",
+   "path": "$key/iv-20260101T000001Z-aaaaaaa1.jsonl",
+   "age_seconds": 5184000
+  },
+  {
+   "op": "seed",
+   "path": "$key/iv-20260101T000002Z-bbbbbbb2.jsonl",
+   "lines": [
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20260101T000002Z-bbbbbbb2",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 3,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    },
+    {
+     "v": 3,
+     "ts": "2026-01-01T00:00:00Z",
+     "seq": 3,
+     "kind": "suspend",
+     "by": "session_change"
+    }
+   ]
+  },
+  {
+   "op": "utime",
+   "path": "$key/iv-20260101T000002Z-bbbbbbb2.jsonl",
+   "age_seconds": 60
+  },
+  {
+   "op": "seed",
+   "path": "$key/iv-20260101T000003Z-ccccccc3.jsonl",
+   "lines": [
+    {
+     "v": 2,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 1,
+     "kind": "start",
+     "interview_id": "iv-20260101T000003Z-ccccccc3",
+     "route": "begin_interview",
+     "skill": "grill-me",
+     "session_id": "old",
+     "implicit": false,
+     "prompt_count": 0
+    },
+    {
+     "v": 2,
+     "ts": "2026-11-16T09:30:15Z",
+     "seq": 2,
+     "kind": "item",
+     "id": "q1",
+     "item_kind": "question",
+     "text": "text-q1",
+     "parent": null,
+     "depends_on": []
+    }
+   ]
+  },
+  {
+   "op": "utime",
+   "path": "$key/iv-20260101T000003Z-ccccccc3.jsonl",
+   "age_seconds": 2678400
+  },
+  {
+   "op": "restart"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "iv-20260101T000001Z-aaaaaaa1"
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "user"
+    },
+    {
+     "path": "resumable",
+     "len": 0
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/iv-20260101T000001Z-aaaaaaa1.jsonl",
+     "nonempty": true
+    },
+    {
+     "path": "$key/iv-20260101T000002Z-bbbbbbb2.jsonl",
+     "exists": false
+    },
+    {
+     "path": "$key/iv-20260101T000003Z-ccccccc3.jsonl",
+     "exists": false
+    }
+   ]
+  }
+ ]
+}

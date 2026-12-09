@@ -1,0 +1,227 @@
+{
+ "id": "S-98a",
+ "title": "the hook-facing tools suspend and restore reject a call carrying _meta claudecode/toolUseId (a model call), whatever the value, change nothing and record no last_command; a _meta without that key is accepted",
+ "req": [
+  "REQ-95",
+  "REQ-96",
+  "REQ-40",
+  "REQ-98"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-98a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "open item"
+   }
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-98a"
+   },
+   "meta": true,
+   "expect": "error",
+   "mention": [
+    "suspend",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-98a"
+   },
+   "meta": {
+    "claudecode/toolUseId": ""
+   },
+   "expect": "error",
+   "mention": [
+    "suspend",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-98a"
+   },
+   "meta": {
+    "claudecode/toolUseId": null
+   },
+   "expect": "error",
+   "mention": [
+    "suspend",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": null
+    },
+    {
+     "path": "items.open",
+     "eq": 1
+    }
+   ]
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-98a"
+   },
+   "meta": {
+    "progressToken": "x"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "suspend",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-98a"
+   },
+   "meta": true,
+   "expect": "error",
+   "mention": [
+    "restore",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-98a"
+   },
+   "meta": {
+    "claudecode/toolUseId": ""
+   },
+   "expect": "error",
+   "mention": [
+    "restore",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-98a"
+   },
+   "meta": {
+    "claudecode/toolUseId": null
+   },
+   "expect": "error",
+   "mention": [
+    "restore",
+    "hook-facing"
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "suspend",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-98a"
+   },
+   "meta": {
+    "progressToken": "x"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "suspended",
+     "len": 0
+    },
+    {
+     "path": "last_command",
+     "eq": {
+      "name": "restore",
+      "args": "",
+      "ok": true,
+      "errors": []
+     }
+    }
+   ]
+  }
+ ]
+}

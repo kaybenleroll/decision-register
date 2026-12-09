@@ -18,7 +18,7 @@ export interface ReopenRecord {
   stale: readonly string[];
 }
 
-export type LogState = "active" | "complete" | "ended";
+export type LogState = "active" | "complete" | "ended" | "suspended";
 export type LogMode = "register" | "plain" | "not engaged";
 
 export interface LogSnapshot {
@@ -27,7 +27,7 @@ export interface LogSnapshot {
   journalPosition: number;
   state: LogState;
   mode: LogMode;
-  /** `none` while running, else an end_interview kind, `abandoned` or `interrupted`. */
+  /** `none` while running or suspended, else an end_interview kind, `abandoned` or `interrupted`. */
   endKind: string;
   implicitStart: boolean;
   /** A human note such as "skill did not engage" (null when there is none). */

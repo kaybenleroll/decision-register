@@ -1,25 +1,26 @@
 {
- "tool_schema": 5,
- "journal_schema": 2,
+ "tool_schema": 6,
+ "journal_schema": 3,
  "conventions": {
   "transport": "MCP over stdio, newline-delimited JSON-RPC 2.0; tools/call result.content[0].text carries the result.",
-  "result_text": "For every tool the text is a JSON object matching result, except that note_prompt and skill_started may return empty text, which counts as {}.",
+  "result_text": "For every tool the text is a JSON object matching result, except that the hook-facing tools other than check_stop (note_prompt, skill_started, suspend, restore, pause, unpause, defer) may return empty text, which counts as {}.",
   "validation": "input and result are JSON Schema (draft 2020-12 subset: type, enum, const, required, properties, additionalProperties, items, minimum, minLength, maxProperties, pattern, oneOf, dependentRequired, $ref to #/$defs). contract/check_contract.py checks them with a stdlib validator.",
   "ids": "Item ids match ^[A-Za-z0-9_.-]{1,64}$. Statuses are capitalised (Open, Resolved, Parked, Stale); the items counts in status use lower-case keys.",
   "unknown_arguments": "Input schemas set additionalProperties false: an unknown argument is an error, so a model-facing tool cannot be handed a session id.",
-  "errors": "Every domain failure (invalid arguments, refused transition, unknown id, rule violation, wrong state, unfinished journal, mismatch, _meta rejection) is a tools/call result with isError true and a single text content item holding a plain-text message that contains the substrings named in the errors table; it is never a JSON-RPC error. JSON-RPC errors are only for a malformed protocol request (unparseable JSON, unknown method, unknown tool name, malformed params envelope). A failing call changes no state and writes no journal event.",
-  "no_effect_on_error": "A call that returns an error changes nothing: it does not start an interview, engage a pending one, return a complete one to active, change a counter or cap, or write a journal event. The one exception is the in-memory status.version_mismatch flag: a begin_interview that fails on a tool_schema mismatch still sets it (a matching call clears it), and it writes no journal event even when an interview is pending. Hook-facing calls that are rejected (row 2 or 3) do not record last_seen_session_id or count as hook calls.",
+  "errors": "Every domain failure (invalid arguments, refused transition, unknown id, rule violation, wrong state, unfinished journal, mismatch, _meta rejection) is a tools/call result with isError true and a single text content item holding a plain-text message that contains the substrings named in the errors table; it is never a JSON-RPC error. JSON-RPC errors are only for a malformed protocol request (unparseable JSON, unknown method, unknown tool name, malformed params envelope). A failing call changes no state and writes no journal event. Exception: the typed-command tools suspend, restore, pause, unpause and defer (hook-facing, REQ-97, REQ-98) report a refusal through status.last_command.errors with the message text of the errors table and return {}, because a hook-facing tool returns only {} or empty text (REQ-41); their _meta rejection and invalid-arguments errors stay tools/call errors (a malformed restore id is a refusal, not an invalid-arguments error).",
+  "no_effect_on_error": "A call that returns an error changes nothing: it does not start an interview, engage a pending one, return a complete one to active, change a counter or cap, or write a journal event. The one exception is the in-memory status.version_mismatch flag: a begin_interview that fails on a tool_schema mismatch still sets it (a matching call clears it), and it writes no journal event even when an interview is pending. Hook-facing calls that are rejected (row 2 or 3) do not record last_seen_session_id or count as hook calls. A typed-command tool (suspend, restore, pause, unpause, defer) records status.last_command on every call, refused or not; it is in-memory server state, not journalled, and a refused call still runs the session-change check (REQ-26) first.",
   "budget_point": "A budget point is one unit of the per-prompt allowance of REQ-32: a user prompt sets the allowance to max(1, p), p being the number of distinct items the classifier named as presented since the previous user prompt (flat 4 when the classifier returned unknown), and each accepted source user answer (resolve, or log_item with an answer) or parked_by user park spends one. The per-prompt budget alone governs: there is no ordering rule between a prompt and model actions or Stop calls, so a model action between the prompt and the answer does not invalidate it. The rejection text is `user-answer budget spent:` followed by the used and allowed counts.",
- "hook_rules": [
-  "Confirmed readings (REQ-23, REQ-26, REQ-52, REQ-62): a session change ends an interview as abandoned only when items are open (a user-parked item is not counted open) and is checked alike on note_prompt, check_stop and skill_started, the triggering call then behaving as with no interview; the decision-log directory (.scratch/ or decision-logs/) is chosen at the interview's first log and kept; resume restores hook_health counts and finish-gate caps and sets prompt_seen false; a v1 journal line of a kind outside item, resolve, park and reopen fails replay at its line; resume and discard refuse in active and complete with wrong state: <state>; begin_interview and log_item in active ignore an unfinished journal; a crash while complete resumes as active; unfinished journals are listed most recently modified first; a log written by an allowed finish attempt has journal_position equal to status.last_event right after it.",
-  "Block caps count blocks only: once the gate fails open, the journal stop event's blocks field stays at 2, 8 or 12 (per prompt, to finish, unlogged), it does not keep counting allowed turns.",
-  "The per-prompt cap of 2 is shared by finish blocks and unlogged-question blocks; a note_prompt resets only the per-prompt count.",
-  "An allowed finish attempt past a cap fails open: the interview stays active (not complete) and the decision log is still written (REQ-23).",
-  "A stop event is written only while the interview is active; none is written in none, pending or complete.",
-  "Quoted lines (lines whose first non-blank character is >) are stripped before the ? test, together with fenced code, inline code and URLs.",
-  "hook_health.note_prompt is 1 after an interview starts when a prompt had been seen: the prompt that preceded the start counts once, however many inactive prompts (before any interview) came before it; the inactive ones are not counted individually, and later non-injected prompts add 1 each."
- ],
- "patterns": "A trailing $ in a pattern means end of string and does not match before a final newline: ECMAScript and Rust regex already behave so; Python's re does not, so contract/check_contract.py (and any Python suite code) must translate a trailing $ to \\Z. Single-line fields (rationale, ids) therefore reject a trailing newline, and the oneline definition also rejects the line separators VT, FF, NEL, U+2028 and U+2029."
+  "hook_rules": [
+   "Confirmed readings (REQ-23, REQ-26, REQ-52, REQ-62): a session change suspends (`by: session_change`, REQ-95) an active or complete interview that has at least one item not Resolved (Open, Stale, or Parked by anyone, so a user-parked item counts), ends a pending one as stood_down, and ends a complete or active interview whose items are all Resolved as ended_after_completion or normal; it is checked alike on note_prompt, check_stop, skill_started, suspend, restore, pause, unpause and defer, the triggering call then behaving as with no interview; the decision-log directory (.scratch/ or decision-logs/) is chosen at the interview's first log and kept; resume restores hook_health counts and finish-gate caps and sets prompt_seen false; a v1 journal line of a kind outside item, resolve, park and reopen fails replay at its line; resume and discard refuse in active and complete with wrong state: <state>; a suspended journal is neither unfinished nor refusing: it is never offered to resume and never triggers the unfinished-journal refusal (REQ-52); begin_interview and log_item in active ignore an unfinished journal; a crash while complete resumes as active; unfinished journals are listed most recently modified first; a log written by an allowed finish attempt has journal_position equal to status.last_event right after it.",
+   "Block caps count blocks only: once the gate fails open, the journal stop event's blocks field stays at 2, 8 or 12 (per prompt, to finish, unlogged), it does not keep counting allowed turns.",
+   "The per-prompt cap of 2 is shared by finish blocks and unlogged-question blocks; a note_prompt resets only the per-prompt count.",
+   "An allowed finish attempt past a cap fails open: the interview stays active (not complete) and the decision log is still written (REQ-23).",
+   "A stop event is written only while the interview is active; none is written in none, pending or complete.",
+   "Quoted lines (lines whose first non-blank character is >) are stripped before the ? test, together with fenced code, inline code and URLs.",
+   "hook_health.note_prompt is 1 after an interview starts when a prompt had been seen: the prompt that preceded the start counts once, however many inactive prompts (before any interview) came before it; the inactive ones are not counted individually, and later non-injected prompts add 1 each.",
+   "Pause (REQ-94): while status.paused is true check_stop runs exactly as when it is false (hook event, classifier, presented list, the complete transition and the decision-log writes) except that it never returns a block decision, so a stop event records decision allow and the block counters do not move; answer and park rules and the allowance are unchanged. The flag is journalled (pause and unpause events), rebuilt by resume after a crash, and cleared by suspend, restore, any end and interview start."
+  ],
+  "patterns": "A trailing $ in a pattern means end of string and does not match before a final newline: ECMAScript and Rust regex already behave so; Python's re does not, so contract/check_contract.py (and any Python suite code) must translate a trailing $ to \\Z. Single-line fields (rationale, ids) therefore reject a trailing newline, and the oneline definition also rejects the line separators VT, FF, NEL, U+2028 and U+2029."
  },
  "$defs": {
   "id": {
@@ -339,6 +340,10 @@
   "path": {
    "type": "string",
    "minLength": 1
+  },
+  "timestamp": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?(Z|\\+00:00)$"
   }
  },
  "tools": {
@@ -347,7 +352,7 @@
    "mutating": false,
    "rejects_meta": false,
    "engages_pending": true,
-   "description": "Register-mode start by the skill after its status probe. No session id: binds to last_seen_session_id (REQ-27 rule 1). In state none it starts an interview into active (existing false). In state pending it engages it: pending becomes active, the id of the pending interview is returned, existing true. In active or complete it returns the existing id with the unchanged state and existing true and never returns a complete interview to active. Refused while an unfinished journal exists (REQ-52). Error on tool_schema mismatch names both values (REQ-77). skill must equal the skill's own invocation name (exact match, no normalisation); any non-blank name is accepted (REQ-24 list: skill_started only). Claim (REQ-15): an existing interview pending under another skill, or in any state without an owner (implicit start), becomes owned by the caller (owner_skill, one engage event); an active or complete one owned by another skill keeps its owner (guest: no event, no change).",
+   "description": "Register-mode start by the skill after its status probe. No session id: binds to last_seen_session_id (REQ-27 rule 1). In state none it starts an interview into active (existing false). In state pending it engages it: pending becomes active, the id of the pending interview is returned, existing true. In active or complete it returns the existing id with the unchanged state and existing true and never returns a complete interview to active. Refused while an unfinished journal exists (REQ-52; not by a suspended one). Error on tool_schema mismatch names both values (REQ-77). skill must equal the skill's own invocation name (exact match, no normalisation); any non-blank name is accepted (REQ-24 list: skill_started only). Claim (REQ-15): an existing interview pending under another skill, or in any state without an owner (implicit start), becomes owned by the caller (owner_skill, one engage event); an active or complete one owned by another skill keeps its owner (guest: no event, no change).",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -394,19 +399,19 @@
    "examples": {
     "input_good": [
      {
-      "tool_schema": 5,
+      "tool_schema": 6,
       "skill": "grill-me",
       "mode": "register"
      }
     ],
     "input_bad": [
      {
-      "tool_schema": 5,
+      "tool_schema": 6,
       "skill": "grill-me",
       "mode": "plain"
      },
      {
-      "tool_schema": 5,
+      "tool_schema": 6,
       "skill": "grill-me",
       "mode": "register",
       "session_id": "s1"
@@ -839,7 +844,7 @@
    "mutating": true,
    "rejects_meta": false,
    "engages_pending": true,
-   "description": "Reopen a Resolved item (REQ-36): it becomes Open and every Resolved item depending on it, directly or transitively, becomes Stale; the result lists those ids in stale. Error if the item is not Resolved. Only reopen can make items Stale, so only its result carries stale.",
+   "description": "Reopen a Resolved item, or a user-Parked one after a new user prompt (REQ-36, REQ-38): it becomes Open and every Resolved item depending on it, directly or transitively, becomes Stale; the result lists those ids in stale. Only reopen can make items Stale, so only its result carries stale.",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -917,7 +922,7 @@
    "mutating": false,
    "rejects_meta": false,
    "engages_pending": false,
-   "description": "Probe and recovery. Reports server_version, tool_schema, lifecycle state (none, pending, active or complete; after an interview ends the state is none, never ended), owner_skill (the owning skill, else null; the starting skill unless a begin_interview claim or resume skill changed it; REQ-15), the full tree (open items first), counts, hook-health counts, last event number, resumable (an array of {interview_id, last_event}, one per unfinished journal with no live owner, most recently modified first, ties by interview id ascending; empty when none), and any recorded version mismatch. Never engages a pending interview and never starts one. The items counts must equal the counts derived from tree by status (Open, Resolved, Parked, Stale). version_mismatch reflects the most recent tool_schema comparison: set by a mismatching skill_started or begin_interview, cleared by a later matching one, null if none was made. decision_log is the absolute path of the current interview's decision log once written (first allowed finish attempt, end, or exit), else null. write_error is null, or the last journal or decision-log write failure message.",
+   "description": "Probe and recovery. Reports server_version, tool_schema, lifecycle state (none, pending, active or complete; after an interview ends the state is none, never ended), owner_skill (the owning skill, else null; the starting skill unless a begin_interview claim or resume skill changed it; REQ-15), the full tree (open items first), counts, hook-health counts, last event number, resumable (an array of {interview_id, last_event}, one per unfinished journal with no live owner, most recently modified first, ties by interview id ascending; empty when none), any recorded version mismatch, suspended (an array of {interview_id, last_event, suspended_by, suspended_at}, one per suspended journal: last lifecycle event `suspend`, no live owner, never in resumable; empty when none; REQ-95) and last_command ({name, args, ok, errors} of the latest typed command, null before any; refusals of the typed commands show here, REQ-98) and paused (REQ-94). Never engages a pending interview and never starts one. The items counts must equal the counts derived from tree by status (Open, Resolved, Parked, Stale). version_mismatch reflects the most recent tool_schema comparison: set by a mismatching skill_started or begin_interview, cleared by a later matching one, null if none was made. decision_log is the absolute path of the current interview's decision log once written (first allowed finish attempt, end, or exit), else null. write_error is null, or the last journal or decision-log write failure message.",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -941,7 +946,10 @@
      "resumable",
      "version_mismatch",
      "decision_log",
-     "write_error"
+     "write_error",
+     "suspended",
+     "last_command",
+     "paused"
     ],
     "properties": {
      "server_version": {
@@ -951,7 +959,7 @@
       "$ref": "#/$defs/toolSchema"
      },
      "journal_schema": {
-      "const": 2
+      "const": 3
      },
      "state": {
       "$ref": "#/$defs/state"
@@ -1104,6 +1112,75 @@
         "$ref": "#/$defs/nonblank"
        }
       ]
+     },
+     "suspended": {
+      "type": "array",
+      "description": "Most recently suspended first (by suspended_at), ties by interview_id ascending.",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "interview_id",
+        "last_event",
+        "suspended_by",
+        "suspended_at"
+       ],
+       "properties": {
+        "interview_id": {
+         "$ref": "#/$defs/id"
+        },
+        "last_event": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "suspended_by": {
+         "enum": [
+          "user",
+          "session_change"
+         ]
+        },
+        "suspended_at": {
+         "$ref": "#/$defs/timestamp"
+        }
+       }
+      }
+     },
+     "last_command": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "name",
+         "args",
+         "ok",
+         "errors"
+        ],
+        "properties": {
+         "name": {
+          "$ref": "#/$defs/nonblank"
+         },
+         "args": {
+          "type": "string"
+         },
+         "ok": {
+          "type": "boolean"
+         },
+         "errors": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/nonblank"
+          }
+         }
+        }
+       }
+      ]
+     },
+     "paused": {
+      "type": "boolean"
      }
     }
    },
@@ -1119,8 +1196,8 @@
     "result_good": [
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "none",
       "interview_id": null,
       "owner_skill": null,
@@ -1141,12 +1218,15 @@
       "resumable": [],
       "version_mismatch": null,
       "decision_log": null,
-      "write_error": null
+      "write_error": null,
+      "suspended": [],
+      "last_command": null,
+      "paused": false
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
       "owner_skill": "grill-me",
@@ -1220,12 +1300,15 @@
       "resumable": [],
       "version_mismatch": null,
       "decision_log": "/home/u/proj/.scratch/decision-iv-20261116T093015Z-a3f9c2d1.md",
-      "write_error": null
+      "write_error": null,
+      "suspended": [],
+      "last_command": null,
+      "paused": false
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "none",
       "interview_id": null,
       "owner_skill": null,
@@ -1255,12 +1338,15 @@
       ],
       "version_mismatch": null,
       "decision_log": null,
-      "write_error": null
+      "write_error": null,
+      "suspended": [],
+      "last_command": null,
+      "paused": false
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "active",
       "interview_id": "iv-20261116T093015Z-a3f9c2d1",
       "owner_skill": "grill-me",
@@ -1281,19 +1367,163 @@
       "resumable": [],
       "version_mismatch": null,
       "decision_log": null,
-      "write_error": "journal: permission denied"
+      "write_error": "journal: permission denied",
+      "suspended": [],
+      "last_command": null,
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [
+       {
+        "interview_id": "iv-20261116T093015Z-a3f9c2d1",
+        "last_event": 12,
+        "suspended_by": "session_change",
+        "suspended_at": "2026-12-08T10:00:00Z"
+       },
+       {
+        "interview_id": "iv-20261116T101500Z-0123abcd",
+        "last_event": 7,
+        "suspended_by": "user",
+        "suspended_at": "2026-12-01T09:30:00+00:00"
+       }
+      ],
+      "last_command": null,
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": {
+       "name": "suspend",
+       "args": "",
+       "ok": false,
+       "errors": [
+        "nothing to suspend"
+       ]
+      },
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "active",
+      "interview_id": "iv-20261116T093015Z-a3f9c2d1",
+      "owner_skill": "grill-me",
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 13,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": {
+       "name": "restore",
+       "args": "iv-20261116T093015Z-a3f9c2d1",
+       "ok": true,
+       "errors": []
+      },
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": null,
+      "paused": true
      }
     ],
     "result_bad": [
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
+      "tool_schema": 6,
       "state": "none"
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "running",
       "interview_id": null,
       "owner_skill": null,
@@ -1312,12 +1542,14 @@
       },
       "last_event": 0,
       "resumable": null,
-      "version_mismatch": null
+      "version_mismatch": null,
+      "suspended": [],
+      "last_command": null
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "ended",
       "interview_id": null,
       "owner_skill": null,
@@ -1336,12 +1568,14 @@
       },
       "last_event": 0,
       "resumable": null,
-      "version_mismatch": null
+      "version_mismatch": null,
+      "suspended": [],
+      "last_command": null
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
       "owner_skill": "grill-me",
@@ -1413,12 +1647,14 @@
       },
       "last_event": 9,
       "resumable": null,
-      "version_mismatch": null
+      "version_mismatch": null,
+      "suspended": [],
+      "last_command": null
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
       "owner_skill": "grill-me",
@@ -1490,12 +1726,14 @@
       },
       "last_event": 9,
       "resumable": null,
-      "version_mismatch": null
+      "version_mismatch": null,
+      "suspended": [],
+      "last_command": null
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
       "owner_skill": "grill-me",
@@ -1567,12 +1805,14 @@
       },
       "last_event": 9,
       "resumable": null,
-      "version_mismatch": null
+      "version_mismatch": null,
+      "suspended": [],
+      "last_command": null
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
       "owner_skill": "grill-me",
@@ -1644,12 +1884,14 @@
       },
       "last_event": 9,
       "resumable": null,
-      "version_mismatch": null
+      "version_mismatch": null,
+      "suspended": [],
+      "last_command": null
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "none",
       "interview_id": null,
       "owner_skill": null,
@@ -1668,12 +1910,14 @@
       },
       "last_event": 0,
       "resumable": null,
-      "version_mismatch": null
+      "version_mismatch": null,
+      "suspended": [],
+      "last_command": null
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "none",
       "interview_id": null,
       "owner_skill": null,
@@ -1695,12 +1939,14 @@
        "interview_id": "iv-20261116T093015Z-a3f9c2d1",
        "last_event": 4
       },
-      "version_mismatch": null
+      "version_mismatch": null,
+      "suspended": [],
+      "last_command": null
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
-      "journal_schema": 2,
+      "tool_schema": 6,
+      "journal_schema": 3,
       "state": "none",
       "interview_id": null,
       "owner_skill": null,
@@ -1719,11 +1965,207 @@
       },
       "last_event": 0,
       "resumable": [],
-      "version_mismatch": null
+      "version_mismatch": null,
+      "suspended": [],
+      "last_command": null
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 5,
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "suspended": [],
+      "last_command": null
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [
+       {
+        "interview_id": "i1",
+        "last_event": 3,
+        "suspended_by": "model",
+        "suspended_at": "2026-12-08T10:00:00Z"
+       }
+      ],
+      "last_command": null,
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [
+       {
+        "interview_id": "i1",
+        "last_event": 3,
+        "suspended_by": "user"
+       }
+      ],
+      "last_command": null,
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": null,
+      "last_command": null,
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": {
+       "name": "suspend",
+       "args": "",
+       "ok": false
+      },
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": {
+       "name": "suspend",
+       "args": "",
+       "ok": false,
+       "errors": "nothing to suspend"
+      },
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
       "journal_schema": 2,
       "state": "none",
       "interview_id": null,
@@ -1744,7 +2186,96 @@
       "last_event": 0,
       "resumable": [],
       "version_mismatch": null,
-      "decision_log": null
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": null,
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "last_command": null,
+      "paused": false
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": null
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 6,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": null,
+      "paused": "yes"
      }
     ]
    }
@@ -1754,7 +2285,7 @@
    "mutating": false,
    "rejects_meta": false,
    "engages_pending": false,
-   "description": "Resume an unfinished journal (REQ-52): accepted only in state none or pending; rebinds to last_seen_session_id; claims the pid file exclusively. id may be omitted when exactly one unfinished journal exists; when several exist the error lists them. An id naming a live-owned journal is refused (journal is live-owned) even when no unfinished journal exists; losing the claim race (journal already claimed) is distinct. Other errors: see errors. Replay failure names the 1-based line number and leaves state unchanged (REQ-60). The result state is always active (a journal whose last events include complete replays to active; the complete state is not restored). Optional skill (the caller's own name) becomes owner_skill, else the journal's owner is restored (REQ-15). Not a start-engaging call.",
+   "description": "Resume an unfinished journal (REQ-52): accepted only in state none or pending; rebinds to last_seen_session_id; claims the pid file exclusively. id may be omitted when exactly one unfinished journal exists; when several exist the error lists them. An id naming a live-owned journal is refused (journal is live-owned) even when no unfinished journal exists; losing the claim race (journal already claimed) is distinct. Other errors: see errors. Replay failure names the 1-based line number and leaves state unchanged (REQ-60). The result state is always active (a journal whose last events include complete replays to active; the complete state is not restored). Optional skill (the caller's own name) becomes owner_skill, else the journal's owner is restored (REQ-15). A suspended id is refused: use restore. Not a start-engaging call.",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -1876,7 +2407,7 @@
    "mutating": false,
    "rejects_meta": false,
    "engages_pending": false,
-   "description": "Archive an unfinished journal and continue plain (REQ-52): it is moved to archive/, not deleted, and its pid file removed. id may be omitted when exactly one unfinished journal exists. Accepted in states none and pending only (a pending interview stays pending); the same no-journal, unknown-id, live-owned, several-and-no-id and wrong-state errors as resume.",
+   "description": "Archive an unfinished or suspended journal and continue plain (REQ-52, REQ-95): it is moved to archive/, not deleted, and its pid file removed. id may be omitted when exactly one unfinished journal exists; a suspended journal needs its id. Accepted in states none and pending only (a pending interview stays pending); the same no-journal, unknown-id, live-owned, several-and-no-id and wrong-state errors as resume.",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -2081,7 +2612,7 @@
    "mutating": false,
    "rejects_meta": true,
    "engages_pending": false,
-   "description": "UserPromptSubmit hook: counts a user prompt and records last_seen_session_id, even when no interview is active (REQ-13, REQ-27). A harness-injected agent-message prompt (the prompt text begins, at character 0 with no trimming, with the exact characters `<agent-message `, as in the V10 subagent hand-back `<agent-message from=\"<agent id>\">`) is not a user prompt: after the `_meta` check the call is a complete no-op returning {} (no prompt count, no prompt_seen, no budget or answer-rule refresh, no hook-health count, no last_seen_session_id update, no journal event) (REQ-41); so is a background task notification (text begins, at character 0, with `<task-notification` then `>` or whitespace). Rejects any call carrying _meta claudecode/toolUseId. Returns empty text or exactly {} (REQ-41).",
+   "description": "UserPromptSubmit hook: counts a user prompt and records last_seen_session_id, even when no interview is active (REQ-13, REQ-27). A harness-injected agent-message prompt (the prompt text begins, at character 0 with no trimming, with the exact characters `<agent-message `, as in the V10 subagent hand-back `<agent-message from=\"<agent id>\">`) is not a user prompt: after the `_meta` check the call is a complete no-op returning {} (no prompt count, no prompt_seen, no budget or answer-rule refresh, no hook-health count, no last_seen_session_id update, no journal event) (REQ-41); so is a background task notification (text begins, at character 0, with `<task-notification` then `>` or whitespace). A `/decision-register:` command prompt counts nothing, writes no event and sets the allowance to 0. Rejects any call carrying _meta claudecode/toolUseId. Returns empty text or exactly {} (REQ-41).",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -2169,7 +2700,7 @@
    "examples": {
     "input_good": [
      {
-      "tool_schema": 5,
+      "tool_schema": 6,
       "session_id": "s1",
       "skill": "grill-me"
      }
@@ -2180,7 +2711,7 @@
       "skill": "grill-me"
      },
      {
-      "tool_schema": 5,
+      "tool_schema": 6,
       "session_id": "s1"
      },
      {
@@ -2204,7 +2735,7 @@
    "mutating": false,
    "rejects_meta": true,
    "engages_pending": false,
-   "description": "Stop hook: records last_seen_session_id, classifies the turn and applies the finish gate (REQ-42, REQ-43), which also flags a parent that has children but fewer than N unless the user parked it (parked_by user) or the user resolved it (source user) (REQ-35). Returns {} to allow or a block decision whose reason names the open items (first 10, text truncated to 120 characters, then `N more` with N the count of open items not listed, e.g. `2 more`, `1 more`; nothing when 10 or fewer are open, REQ-45). Rejects _meta claudecode/toolUseId. Fails open.",
+   "description": "Stop hook: records last_seen_session_id, classifies the turn and applies the finish gate (REQ-42, REQ-43), which also flags a parent that has children but fewer than N unless the user parked it (parked_by user) or the user resolved it (source user) (REQ-35). Returns {} to allow or a block decision whose reason names the open items (first 10, text truncated to 120 characters, then `N more` with N the count of open items not listed, e.g. `2 more`, `1 more`; nothing when 10 or fewer are open, REQ-45). Rejects _meta claudecode/toolUseId. Never blocks while paused (REQ-94). Fails open.",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -2283,6 +2814,309 @@
      }
     ]
    }
+  },
+  "suspend": {
+   "audience": "hook",
+   "mutating": false,
+   "rejects_meta": true,
+   "engages_pending": false,
+   "description": "Typed-command hook (`/decision-register:suspend`; REQ-95). Runs the session-change check (REQ-26) first. An `active` or `complete` interview with an item not Resolved is suspended: `suspend` event (`by: user`), journal kept, decision log marked suspended, pid file removed, live state none. Otherwise records `nothing to suspend`. Records status.last_command. Rejects any call carrying _meta claudecode/toolUseId. Returns {} (REQ-41).",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "session_id"
+    ],
+    "properties": {
+     "session_id": {
+      "$ref": "#/$defs/nonblank"
+     }
+    }
+   },
+   "result": {
+    "$ref": "#/$defs/empty_hook_result"
+   },
+   "examples": {
+    "input_good": [
+     {
+      "session_id": "s1"
+     },
+     {
+      "session_id": "s2"
+     }
+    ],
+    "input_bad": [
+     {},
+     {
+      "session_id": ""
+     },
+     {
+      "session_id": "s1",
+      "id": "iv-20261116T093015Z-a3f9c2d1"
+     }
+    ],
+    "result_good": [
+     {}
+    ],
+    "result_bad": [
+     {
+      "decision": "block"
+     },
+     {
+      "ok": true
+     }
+    ]
+   }
+  },
+  "restore": {
+   "audience": "hook",
+   "mutating": false,
+   "rejects_meta": true,
+   "engages_pending": false,
+   "description": "Typed-command hook (`/decision-register:restore [id]`; REQ-96). Runs the session-change check (REQ-26) first, so it works as the first command after a session change in either hook order. Only in state none or pending (a pending interview is replaced: stood_down, reason `replaced by restore`). Takes a suspended journal; id may be omitted or empty (empty = absent) when exactly one restorable one exists Claims it by exclusive pid-file creation, replays it as resume does (answer allowance not replayed, paused flag cleared), binds this call's session id, writes a `restore` event, enters `active`. A refusal changes nothing and shows only in status.last_command.errors. Rejects any call carrying _meta claudecode/toolUseId. Returns {} (REQ-41).",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "session_id"
+    ],
+    "properties": {
+     "session_id": {
+      "$ref": "#/$defs/nonblank"
+     },
+     "id": {
+      "type": "string"
+     }
+    }
+   },
+   "result": {
+    "$ref": "#/$defs/empty_hook_result"
+   },
+   "examples": {
+    "input_good": [
+     {
+      "session_id": "s1"
+     },
+     {
+      "session_id": "s1",
+      "id": "iv-20261116T093015Z-a3f9c2d1"
+     },
+     {
+      "session_id": "s2",
+      "id": "i1"
+     },
+     {
+      "session_id": "s2",
+      "id": ""
+     },
+     {
+      "session_id": "s2",
+      "id": "bad id!"
+     }
+    ],
+    "input_bad": [
+     {},
+     {
+      "id": "i1"
+     },
+     {
+      "session_id": "s1",
+      "id": 5
+     },
+     {
+      "session_id": "s1",
+      "interview_id": "i1"
+     }
+    ],
+    "result_good": [
+     {}
+    ],
+    "result_bad": [
+     {
+      "decision": "block"
+     },
+     {
+      "ok": true
+     }
+    ]
+   }
+  },
+  "pause": {
+   "audience": "hook",
+   "mutating": false,
+   "rejects_meta": true,
+   "engages_pending": false,
+   "description": "Typed-command hook (REQ-94). Pauses an `active` interview: check_stop never blocks while status.paused. Refusals go to status.last_command. Rejects _meta claudecode/toolUseId. Returns {}.",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "session_id"
+    ],
+    "properties": {
+     "session_id": {
+      "$ref": "#/$defs/nonblank"
+     }
+    }
+   },
+   "result": {
+    "$ref": "#/$defs/empty_hook_result"
+   },
+   "examples": {
+    "input_good": [
+     {
+      "session_id": "s1"
+     },
+     {
+      "session_id": "s2"
+     }
+    ],
+    "input_bad": [
+     {},
+     {
+      "session_id": ""
+     },
+     {
+      "session_id": "s1",
+      "id": "iv-20261116T093015Z-a3f9c2d1"
+     }
+    ],
+    "result_good": [
+     {}
+    ],
+    "result_bad": [
+     {
+      "decision": "block"
+     },
+     {
+      "ok": true
+     }
+    ]
+   }
+  },
+  "unpause": {
+   "audience": "hook",
+   "mutating": false,
+   "rejects_meta": true,
+   "engages_pending": false,
+   "description": "Typed-command hook (REQ-94). Clears the pause of an `active` interview. Refusals go to status.last_command. Rejects _meta claudecode/toolUseId. Returns {}.",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "session_id"
+    ],
+    "properties": {
+     "session_id": {
+      "$ref": "#/$defs/nonblank"
+     }
+    }
+   },
+   "result": {
+    "$ref": "#/$defs/empty_hook_result"
+   },
+   "examples": {
+    "input_good": [
+     {
+      "session_id": "s1"
+     },
+     {
+      "session_id": "s2"
+     }
+    ],
+    "input_bad": [
+     {},
+     {
+      "session_id": ""
+     },
+     {
+      "session_id": "s1",
+      "id": "iv-20261116T093015Z-a3f9c2d1"
+     }
+    ],
+    "result_good": [
+     {}
+    ],
+    "result_bad": [
+     {
+      "decision": "block"
+     },
+     {
+      "ok": true
+     }
+    ]
+   }
+  },
+  "defer": {
+   "audience": "hook",
+   "mutating": false,
+   "rejects_meta": true,
+   "engages_pending": false,
+   "description": "Typed-command hook (REQ-97). Parks the ids in args (or all) as user-parked, outside the answer budget; bad ids go to status.last_command.errors. Rejects _meta claudecode/toolUseId. Returns {}.",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "session_id",
+     "args"
+    ],
+    "properties": {
+     "session_id": {
+      "$ref": "#/$defs/nonblank"
+     },
+     "args": {
+      "type": "string"
+     }
+    }
+   },
+   "result": {
+    "$ref": "#/$defs/empty_hook_result"
+   },
+   "examples": {
+    "input_good": [
+     {
+      "session_id": "s1",
+      "args": "q1 q2"
+     },
+     {
+      "session_id": "s1",
+      "args": "q1,q2"
+     },
+     {
+      "session_id": "s2",
+      "args": "all"
+     }
+    ],
+    "input_bad": [
+     {
+      "session_id": "s1"
+     },
+     {
+      "args": "q1"
+     },
+     {
+      "session_id": "",
+      "args": "q1"
+     },
+     {
+      "session_id": "s1",
+      "args": [
+       "q1"
+      ]
+     }
+    ],
+    "result_good": [
+     {}
+    ],
+    "result_bad": [
+     {
+      "decision": "block"
+     },
+     {
+      "ok": true
+     }
+    ]
+   }
   }
  },
  "errors": [
@@ -2294,13 +3128,13 @@
   },
   {
    "tools": "begin_interview|log_item|resolve|park|reopen",
-   "when": "an unfinished journal exists",
+   "when": "an unfinished journal exists (a suspended journal is not unfinished and does not refuse: REQ-52 amendment, REQ-95)",
    "message_names": "unfinished journal: call resume or discard",
    "check": 5
   },
   {
    "tools": "resolve|park|reopen",
-   "when": "transition not allowed by REQ-38",
+   "when": "transition not allowed by REQ-38 (including reopen or a model-source resolve of a user-Parked item with no user prompt since the park)",
    "message_names": "the item id and its current status",
    "check": 8
   },
@@ -2341,7 +3175,7 @@
    "check": 11
   },
   {
-   "tools": "note_prompt|skill_started|check_stop",
+   "tools": "note_prompt|skill_started|check_stop|suspend|restore|pause|unpause|defer",
    "when": "call carries _meta claudecode/toolUseId",
    "message_names": "the tool name and 'hook-facing'",
    "check": 2
@@ -2378,13 +3212,13 @@
   },
   {
    "tools": "resume|discard",
-   "when": "no id given and nothing unfinished",
+   "when": "no id given and nothing unfinished (a suspended journal does not count)",
    "message_names": "no unfinished journal",
    "check": 6
   },
   {
    "tools": "resume|discard",
-   "when": "the id names no unfinished journal (unknown, already archived, or ended)",
+   "when": "the id names no unfinished journal (unknown, already archived, or ended); for discard also no suspended journal",
    "message_names": "unknown interview id: <id>",
    "check": 6
   },
@@ -2414,7 +3248,7 @@
   },
   {
    "tools": "resume",
-   "when": "replay fails (REQ-31 violation, invalid JSON on a non-final line, seq gap, unknown kind, v above 2)",
+   "when": "replay fails (REQ-31 violation, invalid JSON on a non-final line, seq gap, unknown kind, v above 3)",
    "message_names": "replay failed at line followed by the 1-based line number as a digit string; state unchanged and the pid file removed",
    "check": 6
   },
@@ -2453,15 +3287,123 @@
    "when": "more than 4 volunteered answers (answer+source+rationale) since the previous user prompt (REQ-32)",
    "message_names": "volunteered-answer cap reached",
    "check": 10
+  },
+  {
+   "tools": "suspend",
+   "when": "state none or pending, or an active or complete interview whose items are all Resolved (REQ-95)",
+   "message_names": "nothing to suspend; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "restore",
+   "when": "state active or complete (REQ-96)",
+   "message_names": "interview active: suspend or end it first; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "restore",
+   "when": "no suspended journal exists",
+   "message_names": "no suspended journal; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "restore",
+   "when": "the id names no suspended journal (unknown, archived, ended, or an unfinished one)",
+   "message_names": "unknown suspended id: <id>; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "restore",
+   "when": "the id names a suspended journal whose pid file shows a live owner",
+   "message_names": "journal is live-owned: <id>; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "restore",
+   "when": "several restorable suspended journals exist (a journal live-owned by another server does not count) and no id was given",
+   "message_names": "several suspended journals: followed by the interview ids, comma separated; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "restore",
+   "when": "the id is not blank and does not match the id pattern (a refusal, decided after the session-change check)",
+   "message_names": "id must match ^[A-Za-z0-9_.-]{1,64}$; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "restore",
+   "when": "the exclusive pid-file create loses a race with another restorer, or a live owner's pid file is present at claim time",
+   "message_names": "journal already claimed; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "restore",
+   "when": "replay fails (REQ-31 violation, invalid JSON on a non-final line, seq gap, unknown kind, v above 3)",
+   "message_names": "replay failed at line followed by the 1-based line number as a digit string; state unchanged and the pid file removed; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "pause|unpause",
+   "when": "state none, pending or complete (REQ-94)",
+   "message_names": "interview not active; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "pause",
+   "when": "the interview is already paused",
+   "message_names": "already paused; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "unpause",
+   "when": "the interview is not paused",
+   "message_names": "not paused; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "resume",
+   "when": "the id names a suspended journal (resume handles unfinished journals only, REQ-52)",
+   "message_names": "suspended journal: call restore: <id>",
+   "check": 6
+  },
+  {
+   "tools": "defer",
+   "when": "state none or pending (REQ-97)",
+   "message_names": "interview not active; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "defer",
+   "when": "state complete, or all with no Open, Stale or model-Parked item (REQ-97)",
+   "message_names": "nothing to defer; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "defer",
+   "when": "args holds no item id and is not all (REQ-97)",
+   "message_names": "no item ids given; recorded in status.last_command.errors, the call returns {}",
+   "check": 6
+  },
+  {
+   "tools": "defer",
+   "when": "an id in args names no item (REQ-97; the other ids are still parked)",
+   "message_names": "no such item: <id>; recorded in status.last_command.errors, the call returns {}",
+   "check": 7
+  },
+  {
+   "tools": "defer",
+   "when": "an id in args is not parkable under REQ-38 (Resolved or already user-Parked; the other ids are still parked)",
+   "message_names": "the item id and its current status; recorded in status.last_command.errors, the call returns {}",
+   "check": 8
   }
  ],
  "error_precedence": [
   "Protocol: unparseable JSON, unknown method or unknown tool name is a JSON-RPC error (the only non-isError failures).",
-  "Hook-facing tools only: a call carrying _meta claudecode/toolUseId is rejected (isError, row 'call carries _meta').",
+  "Hook-facing tools only (note_prompt, skill_started, check_stop, suspend, restore, pause, unpause, defer): a call carrying _meta claudecode/toolUseId is rejected (isError, row 'call carries _meta').",
   "Argument validation against the tool's input schema, including unknown arguments and cross-field dependencies (isError, message starts 'invalid arguments:' and names the parameter).",
   "begin_interview only: tool_schema differs from the server's (message names both values).",
-  "Unfinished journal: begin_interview, log_item, resolve, park and reopen are refused while an unfinished journal exists and the server is in state none or pending (message 'unfinished journal: call resume or discard').",
-  "Wrong lifecycle state or nothing to act on, per state_matrix (resume and discard in active/complete; end_interview in none, pending without mode plain, mode plain outside pending, abandon with nothing open; no unfinished journal / unknown id / live owner for resume and discard).",
+  "Unfinished journal: begin_interview, log_item, resolve, park and reopen are refused while an unfinished journal exists and the server is in state none or pending (message 'unfinished journal: call resume or discard'); a suspended journal is not unfinished and never triggers it (REQ-52).",
+  "Wrong lifecycle state or nothing to act on, per state_matrix (resume and discard in active/complete; end_interview in none, pending without mode plain, mode plain outside pending, abandon with nothing open; no unfinished journal / unknown id / live owner for resume and discard; nothing to suspend for suspend; interview active, no suspended journal, unknown suspended id, several suspended journals without an id or a live owner for restore; interview not active, already paused and not paused for pause and unpause; interview not active, nothing to defer, no item ids given and per-id lookup and transition errors for defer; for suspend, restore, pause, unpause and defer these are recorded in status.last_command.errors, not returned as isError). The session-change check (REQ-26) of suspend, restore, pause, unpause and defer runs before this row.",
   "Item lookup: unknown id for resolve, park, reopen, or missing parent / depends_on for log_item (message 'no such item: <id>' or 'missing item: <id>'); duplicate caller id for log_item; subquestion without parent.",
   "Transition table (REQ-38): transition not allowed for the item's current status.",
   "Kind rules: decision item with source model or parked_by model (REQ-34); under-sized parent (has children, fewer than N) resolved by model (REQ-35); a parent with zero children is not under-sized.",
@@ -2500,19 +3442,19 @@
    "complete": "result: transition applied and the interview returns to active; any error leaves it complete"
   },
   "status": {
-   "none": "result: state none; never starts an interview",
-   "pending": "result: state pending; does not engage",
-   "active": "result: state active",
-   "complete": "result: state complete; does not return it to active"
+   "none": "result: state none; never starts an interview; suspended lists the suspended journals and last_command the latest typed command (null until one has run); paused the REQ-94 flag",
+   "pending": "result: state pending; does not engage; suspended lists the suspended journals and last_command the latest typed command (null until one has run); paused the REQ-94 flag",
+   "active": "result: state active; suspended lists the suspended journals and last_command the latest typed command (null until one has run); paused the REQ-94 flag",
+   "complete": "result: state complete; does not return it to active; suspended lists the suspended journals and last_command the latest typed command (null until one has run); paused the REQ-94 flag"
   },
   "resume": {
-   "none": "result: replays the journal and claims it, state active; owner_skill is the skill argument when given, else the journal's recorded owner; errors: no unfinished journal, unknown id, live owner, several and no id, replay failure, journal already claimed",
+   "none": "result: replays the journal and claims it, state active (paused kept as journalled); owner_skill is the skill argument when given, else the journal's recorded owner; errors: no unfinished journal, a suspended id (call restore), unknown id, live owner, several and no id, replay failure, journal already claimed",
    "pending": "result: as none; the pending interview is replaced (ended as stood_down, not_engaged) only after the resume succeeded",
    "active": "error: wrong state (message names active)",
    "complete": "error: wrong state (message names complete)"
   },
   "discard": {
-   "none": "result: archives the named (or only) unfinished journal; state stays none; errors: no unfinished journal, unknown id, live owner, several and no id",
+   "none": "result: archives the named (or only) unfinished journal, or the suspended journal the id names (REQ-95; with no id a suspended journal is never chosen); state stays none; errors: no unfinished journal, unknown id, live owner, several and no id",
    "pending": "result: as none; the pending interview stays pending",
    "active": "error: wrong state (message names active)",
    "complete": "error: wrong state (message names complete)"
@@ -2524,10 +3466,10 @@
    "complete": "no abandon: result ended_after_completion; abandon: error (nothing open); mode plain: error"
   },
   "note_prompt": {
-   "none": "result {}: records last_seen_session_id (and prompt_seen for note_prompt); skill_started with a listed name starts a pending interview",
-   "pending": "result {}: counted in hook_health; skill_started is a no-op returning the existing interview",
-   "active": "result {}: counted in hook_health",
-   "complete": "result {}: counted in hook_health"
+   "none": "result {}: records last_seen_session_id (and prompt_seen for note_prompt); skill_started with a listed name starts a pending interview; a command prompt (`/decision-register:` prefix) is not counted, grants no allowance (allowance 0), runs the session-change check, writes no event",
+   "pending": "result {}: counted in hook_health; skill_started is a no-op returning the existing interview; a command prompt (`/decision-register:` prefix) is not counted, grants no allowance (allowance 0), runs the session-change check, writes no event",
+   "active": "result {}: counted in hook_health; a command prompt (`/decision-register:` prefix) is not counted, grants no allowance (allowance 0), runs the session-change check, writes no event",
+   "complete": "result {}: counted in hook_health; a command prompt (`/decision-register:` prefix) is not counted, grants no allowance (allowance 0), runs the session-change check, writes no event"
   },
   "skill_started": {
    "none": "result {}: records last_seen_session_id (and prompt_seen for note_prompt); skill_started with a listed name starts a pending interview",
@@ -2538,8 +3480,38 @@
   "check_stop": {
    "none": "result {}: allows and clears prompt_seen",
    "pending": "result {}: allows; the second check stands the interview down",
-   "active": "result {} or a block decision (REQ-42, REQ-43)",
+   "active": "result {} or a block decision (REQ-42, REQ-43); while paused (REQ-94) every branch still runs (hook event, classifier, presented, complete transition, log writes) but the result is never a block and the block counters do not move",
    "complete": "result {}: allows every turn"
+  },
+  "suspend": {
+   "none": "result {}: runs the session-change check, records last_seen_session_id; nothing to suspend: status.last_command ok false, errors [nothing to suspend]; no event",
+   "pending": "result {}: as none; the pending interview stays pending (a session change in the check stands it down, as for the other hook tools)",
+   "active": "result {}: with at least one item not Resolved, writes a suspend event (by user), flushes, writes the log marked suspended, removes the pid file, state none, paused cleared, last_command ok true; with every item Resolved: as none (nothing to suspend)",
+   "complete": "result {}: as active: suspends when an item is not Resolved (state none), else nothing to suspend and the interview stays complete"
+  },
+  "restore": {
+   "none": "result {}: takes the named (or only) suspended journal: claims it, replays it as resume does, binds to this call's session id, writes a restore event, state active, paused false, last_command ok true; errors recorded in last_command: no suspended journal, unknown suspended id, live owner, several restorable and no id (a live-owned journal does not count), a malformed id, journal already claimed, replay failure",
+   "pending": "result {}: as none; the pending interview is replaced (ended as stood_down, not_engaged, reason replaced by restore) only after the restore succeeded",
+   "active": "result {}: refused, last_command errors [interview active: suspend or end it first]; nothing changes",
+   "complete": "result {}: refused as in active"
+  },
+  "pause": {
+   "none": "result {}: runs the session-change check, records last_seen_session_id; last_command ok false, errors [interview not active]; no event",
+   "pending": "result {}: as none; the pending interview stays pending",
+   "active": "result {}: not paused: writes a pause event, status.paused true, last_command ok true; already paused: last_command errors [already paused], no event",
+   "complete": "result {}: as none (interview not active); the interview stays complete; a flag set before completion stays until the interview returns to active, which clears it"
+  },
+  "unpause": {
+   "none": "result {}: runs the session-change check, records last_seen_session_id; last_command ok false, errors [interview not active]; no event",
+   "pending": "result {}: as none; the pending interview stays pending",
+   "active": "result {}: paused: writes an unpause event, status.paused false, last_command ok true; not paused: last_command errors [not paused], no event",
+   "complete": "result {}: as none (interview not active); the interview stays complete"
+  },
+  "defer": {
+   "none": "result {}: runs the session-change check, records last_seen_session_id; last_command ok false, errors [interview not active]; no event",
+   "pending": "result {}: as none; the pending interview stays pending",
+   "active": "result {}: each valid id (or each Open, Stale or model-Parked item for all) is parked by user with a park event carrying prompts; each bad id (unknown, Resolved, already user-Parked) is listed in last_command.errors with ok false; nothing to park with all: errors [nothing to defer]; no id given: errors [no item ids given]; the interview stays active",
+   "complete": "result {}: last_command ok false, errors [nothing to defer]; no event; the interview stays complete"
   }
  }
 }

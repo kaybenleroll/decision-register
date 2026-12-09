@@ -1,8 +1,9 @@
 {
  "id": "S-26a",
- "title": "a hook call (note_prompt, check_stop or skill_started) with a different session id ends an active interview: abandoned with the log flagged and the gate inactive when items are open, normal without the flag when nothing is; the journal is archived",
+ "title": "a hook call (note_prompt, check_stop or skill_started) with a different session id suspends an active interview with an item not Resolved (suspend event by session_change, journal kept, decision log suspended, gate inactive) and ends one with nothing open as normal; nothing is archived on a suspend",
  "req": [
-  "REQ-26"
+  "REQ-26",
+  "REQ-95"
  ],
  "steps": [
   {
@@ -15,7 +16,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -75,6 +76,14 @@
       "parked": 0,
       "stale": 0
      }
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
     }
    ]
   },
@@ -83,7 +92,7 @@
    "assert": [
     {
      "path": "$key/${iid}.jsonl",
-     "exists": false
+     "nonempty": true
     },
     {
      "path": "$key/${iid}.pid",
@@ -91,7 +100,7 @@
     },
     {
      "path": "$key/archive/${iid}.jsonl",
-     "nonempty": true
+     "exists": false
     }
    ]
   },
@@ -101,28 +110,39 @@
     {
      "path": "decision-logs/decision-${iid}.md",
      "root": "project",
-     "matches": "(?s)\\Ainterview_id: ${iid}\njournal_position: [^\\n]+\nstate: ended\nmode: register\nend_kind: abandoned\nimplicit_start: false\n",
+     "matches": "(?s)\\Ainterview_id: ${iid}\njournal_position: [^\\n]+\nstate: suspended\nmode: register\nend_kind: none\nimplicit_start: [^\\n]+\n",
      "mode": "600"
+    },
+    {
+     "path": "$key/${iid}.pid",
+     "exists": false
+    },
+    {
+     "path": "$key/archive/${iid}.jsonl",
+     "exists": false
+    },
+    {
+     "path": "$key/${iid}.jsonl",
+     "nonempty": true
     }
    ]
   },
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "check_events",
-   "ended": true
+   "ended": false
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   },
   {
@@ -135,7 +155,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -200,6 +220,14 @@
       "parked": 0,
       "stale": 0
      }
+    },
+    {
+     "path": "suspended",
+     "len": 2
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
     }
    ]
   },
@@ -208,7 +236,7 @@
    "assert": [
     {
      "path": "$key/${iid}.jsonl",
-     "exists": false
+     "nonempty": true
     },
     {
      "path": "$key/${iid}.pid",
@@ -216,7 +244,7 @@
     },
     {
      "path": "$key/archive/${iid}.jsonl",
-     "nonempty": true
+     "exists": false
     }
    ]
   },
@@ -226,28 +254,39 @@
     {
      "path": "decision-logs/decision-${iid}.md",
      "root": "project",
-     "matches": "(?s)\\Ainterview_id: ${iid}\njournal_position: [^\\n]+\nstate: ended\nmode: register\nend_kind: abandoned\nimplicit_start: false\n",
+     "matches": "(?s)\\Ainterview_id: ${iid}\njournal_position: [^\\n]+\nstate: suspended\nmode: register\nend_kind: none\nimplicit_start: [^\\n]+\n",
      "mode": "600"
+    },
+    {
+     "path": "$key/${iid}.pid",
+     "exists": false
+    },
+    {
+     "path": "$key/archive/${iid}.jsonl",
+     "exists": false
+    },
+    {
+     "path": "$key/${iid}.jsonl",
+     "nonempty": true
     }
    ]
   },
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "check_events",
-   "ended": true
+   "ended": false
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   },
   {
@@ -260,7 +299,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },
@@ -296,7 +335,7 @@
   {
    "call": "skill_started",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "session_id": "sess-26a-2-new",
     "skill": "unlisted-skill"
    }
@@ -321,6 +360,14 @@
       "parked": 0,
       "stale": 0
      }
+    },
+    {
+     "path": "suspended",
+     "len": 3
+    },
+    {
+     "path": "suspended.0.suspended_by",
+     "eq": "session_change"
     }
    ]
   },
@@ -329,7 +376,7 @@
    "assert": [
     {
      "path": "$key/${iid}.jsonl",
-     "exists": false
+     "nonempty": true
     },
     {
      "path": "$key/${iid}.pid",
@@ -337,7 +384,7 @@
     },
     {
      "path": "$key/archive/${iid}.jsonl",
-     "nonempty": true
+     "exists": false
     }
    ]
   },
@@ -347,28 +394,39 @@
     {
      "path": "decision-logs/decision-${iid}.md",
      "root": "project",
-     "matches": "(?s)\\Ainterview_id: ${iid}\njournal_position: [^\\n]+\nstate: ended\nmode: register\nend_kind: abandoned\nimplicit_start: false\n",
+     "matches": "(?s)\\Ainterview_id: ${iid}\njournal_position: [^\\n]+\nstate: suspended\nmode: register\nend_kind: none\nimplicit_start: [^\\n]+\n",
      "mode": "600"
+    },
+    {
+     "path": "$key/${iid}.pid",
+     "exists": false
+    },
+    {
+     "path": "$key/archive/${iid}.jsonl",
+     "exists": false
+    },
+    {
+     "path": "$key/${iid}.jsonl",
+     "nonempty": true
     }
    ]
   },
   {
    "op": "journal",
    "action": "load",
-   "where": "archive"
+   "where": "active"
   },
   {
    "op": "journal",
    "action": "check_events",
-   "ended": true
+   "ended": false
   },
   {
    "op": "journal",
    "action": "assert_events",
    "last": {
-    "kind": "end",
-    "end_kind": "abandoned",
-    "mode": "register"
+    "kind": "suspend",
+    "by": "session_change"
    }
   },
   {
@@ -381,7 +439,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 5,
+    "tool_schema": 6,
     "skill": "grill-me",
     "mode": "register"
    },

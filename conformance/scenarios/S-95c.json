@@ -1,0 +1,168 @@
+{
+ "id": "S-95c",
+ "title": "while a journal is suspended nothing is refused as unfinished: an implicit start by log_item and a begin_interview both work, the suspended journal stays listed in status.suspended and never in resumable",
+ "req": [
+  "REQ-95",
+  "REQ-52",
+  "REQ-21"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-95c",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid1": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "first interview item"
+   }
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-95c"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "x1",
+    "kind": "question",
+    "text": "implicit start while suspended"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "save": {
+    "iid2": "interview_id"
+   },
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "items",
+     "eq": {
+      "open": 1,
+      "resolved": 0,
+      "parked": 0,
+      "stale": 0
+     }
+    },
+    {
+     "path": "resumable",
+     "len": 0
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "$iid1"
+    }
+   ]
+  },
+  {
+   "call": "end_interview",
+   "args": {
+    "abandon": true,
+    "reason": "test"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "existing",
+     "eq": false
+    }
+   ],
+   "save": {
+    "iid3": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "q2",
+    "kind": "question",
+    "text": "second interview item"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid3"
+    },
+    {
+     "path": "interview_id",
+     "ne": "$iid1"
+    },
+    {
+     "path": "suspended",
+     "len": 1
+    },
+    {
+     "path": "suspended.0.interview_id",
+     "eq": "$iid1"
+    },
+    {
+     "path": "resumable",
+     "len": 0
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "$key/${iid1}.jsonl",
+     "nonempty": true
+    },
+    {
+     "path": "$key/${iid1}.pid",
+     "exists": false
+    },
+    {
+     "path": "$key/archive/${iid1}.jsonl",
+     "exists": false
+    }
+   ]
+  }
+ ]
+}

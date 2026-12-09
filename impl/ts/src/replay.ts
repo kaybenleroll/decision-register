@@ -34,9 +34,15 @@ export interface Replayed {
   /** The `seq` of the last valid event (0 if none). */
   lastSeq: number;
   hookNotePrompt: number;
+  /** The user-prompt count (REQ-38 stamp clock): the last `prompt.count`, else `start.prompt_count`. */
+  promptCount: number;
   hookSkillStarted: number;
   hookCheckStop: number;
   blocks: Blocks;
+  /** The REQ-94 pause flag as the last `pause`, `unpause`, `suspend`, `restore` or `end` left it. */
+  paused: boolean;
+  /** A `complete` event not yet followed by a waking mutation (the pause flag clears on wake). */
+  completed: boolean;
 }
 
 export type ReplayResult =
@@ -56,6 +62,10 @@ const KINDS: readonly string[] = [
   "complete",
   "mismatch",
   "resume",
+  "suspend",
+  "restore",
+  "pause",
+  "unpause",
   "end",
 ];
 /** The only kinds a v1 (spike 3) line may have. */
@@ -90,8 +100,18 @@ function resolveEvent(r: Register, e: Record<string, unknown>): void {
   r.resolve(str(e, "id"), made.answer);
 }
 
+function wakes(s: Replayed): void {
+  if (s.completed) {
+    s.completed = false;
+    s.paused = false;
+  }
+}
+
 function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
   switch (kind) {
+    case "complete":
+      s.completed = true;
+      break;
     case "start": {
       s.interviewId = strOrNull(e, "interview_id");
       s.route = strOrNull(e, "route");
@@ -100,11 +120,14 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       s.implicit = e["implicit"] === true;
       s.hookNotePrompt =
         typeof e["prompt_count"] === "number" ? e["prompt_count"] : 0;
+      s.promptCount = s.hookNotePrompt;
       s.hookSkillStarted = s.route === "hook" ? 1 : 0;
       break;
     }
     case "engage":
-    case "resume": {
+    case "resume":
+    case "restore": {
+      if (kind === "restore") s.paused = false;
       // A claim: the call that wrote the event took the interview for this skill.
       const claimed = strOrNull(e, "skill");
       if (claimed !== null) s.skill = claimed;
@@ -118,6 +141,7 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       break;
     }
     case "item": {
+      wakes(s);
       const kindName = parseKind(str(e, "item_kind"));
       if (kindName === undefined) throw new Defect("item_kind is not a kind");
       const text = str(e, "text");
@@ -136,15 +160,19 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       break;
     }
     case "resolve":
+      wakes(s);
       resolveEvent(s.register, e);
       break;
     case "park": {
+      wakes(s);
       const reason = str(e, "reason");
       if (!isNonblank(reason)) throw new Defect("reason must not be blank");
-      s.register.park(str(e, "id"), actor(e, "parked_by"), reason);
+      const prompts = typeof e["prompts"] === "number" ? e["prompts"] : 0;
+      s.register.park(str(e, "id"), actor(e, "parked_by"), reason, prompts);
       break;
     }
     case "reopen": {
+      wakes(s);
       const id = str(e, "id");
       const stale = s.register.reopen(id);
       s.reopens.push({ id, reason: strOrNull(e, "reason") ?? "", stale });
@@ -163,11 +191,22 @@ function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
       }
       break;
     }
+    case "prompt":
+      if (typeof e["count"] === "number") s.promptCount = e["count"];
+      break;
+    case "pause":
+      s.paused = true;
+      break;
+    case "unpause":
+      s.paused = false;
+      break;
+    case "suspend":
     case "end":
-      s.ended = true;
+      s.paused = false;
+      if (kind === "end") s.ended = true;
       break;
     default:
-      break; // prompt, complete, mismatch: no register data
+      break; // complete, mismatch: no register data
   }
 }
 
@@ -186,7 +225,10 @@ export function replay(text: string): ReplayResult {
     hookNotePrompt: 0,
     hookSkillStarted: 0,
     hookCheckStop: 0,
+    promptCount: 0,
     blocks: { prompt: 0, finish: 0, unlogged: 0 },
+    paused: false,
+    completed: false,
   };
   const lines = text.split("\n");
   const torn = !text.endsWith("\n");
@@ -210,7 +252,7 @@ export function replay(text: string): ReplayResult {
     }
     const e = parsed as Record<string, unknown>;
     const v = e["v"] === undefined ? 1 : e["v"];
-    if (v !== 1 && v !== 2)
+    if (v !== 1 && v !== 2 && v !== 3)
       return { ok: false, line: lineNo, why: "unsupported v" };
     const kind = e["kind"];
     if (typeof kind !== "string" || !KINDS.includes(kind)) {
