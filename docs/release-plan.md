@@ -97,13 +97,23 @@ environment of the Claude Code process (the start command has no variable expans
 
 | `REGISTER_IMPL` | The launcher runs | Where it looks |
 |---|---|---|
-| unset or `ts` | `node <bundle>` | the first of: `$REGISTER_TS_BUNDLE` (non-empty), `<plugin>/../../impl/ts/dist/register.mjs` (a repository checkout), the first `register.mjs` on `PATH` |
+| unset or `ts` | `node <bundle>` | the first of: `$REGISTER_TS_BUNDLE` (non-empty), `<plugin>/../impl/ts/dist/register.mjs` (a repository checkout), the first `register.mjs` on `PATH` |
 | `rs` (retired) | the no-op stub, with the reason "Rust build retired" on stderr | `plugin/bin/register-stub.py` |
 | `off` or anything else | the no-op stub | `plugin/bin/register-stub.py` |
 
 A missing implementation serves the stub with `register unavailable: binary not found` on stderr; it is never success.
 
 Trying a release: download `register.mjs` and `SHA256SUMS`, check with `sha256sum -c`, keep `register.mjs` somewhere stable, then `REGISTER_TS_BUNDLE=/path/to/register.mjs claude` (with `register.mjs` in a `PATH` directory and no checkout bundle, `REGISTER_TS_BUNDLE` can be left out). The choice applies to sessions started afterwards.
+The download commands (shown for v0.1.3):
+
+```
+d=~/.local/share/decision-register/0.1.3
+mkdir -p "$d"
+gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p SHA256SUMS -D "$d"
+(cd "$d" && sha256sum -c SHA256SUMS --ignore-missing)
+```
+
+The matching plugin comes from the tag-pinned marketplace, `claude plugin marketplace add kaybenleroll/decision-register@v0.1.3`, then `claude plugin install decision-register@decision-register` (verified 2026-12-09 in an isolated config directory; removing an already configured marketplace deletes the plugin data, see plugin/README.md, "Pinning v0.1.3").
 The bundle has no `--version` (it starts the server and blocks on stdin), so verify with the `initialize` handshake.
 
 Order for the bundle (`REGISTER_IMPL` unset or `ts`; REQ-73, decided in #94; implemented in `plugin/bin/register-launch`, checked by
@@ -111,7 +121,7 @@ Order for the bundle (`REGISTER_IMPL` unset or `ts`; REQ-73, decided in #94; imp
 
 1. `$REGISTER_TS_BUNDLE`, if set and non-empty. A missing file serves the stub and does not fall through, so an explicit
    override never silently runs another bundle.
-2. `<plugin>/../../impl/ts/dist/register.mjs`, if it exists. A checkout under development beats an installed release.
+2. `<plugin>/../impl/ts/dist/register.mjs`, if it exists. A checkout under development beats an installed release.
 3. The first `register.mjs` on `PATH` (an installed release). A plugin installed from the marketplace is copied away from
    the repository (assumed from the documented marketplace behaviour; a marketplace update to v0.1.3 on a second clone was observed on 2026-11-28, section 5; REQ-75), so
    it has no repository-relative bundle and this step serves it.
@@ -174,7 +184,7 @@ linux-x64 = { asset_pattern = "register-rs-linux-x86_64", bin = "register-rs", c
 - `mise activate` (or shims for executables) must put the install directory on the `PATH` of the Claude Code process;
   untested (section 5).
 
-TypeScript bundle, in a `mise.toml` (from v0.1.3 on; the only entry once a release after #168 exists, so the "one tool key" limit above no longer applies):
+TypeScript bundle, in a `mise.toml` (version and checksum re-checked against the v0.1.3 release `SHA256SUMS` on 2026-12-09; from v0.1.3 on; the only entry once a release after #168 exists, so the "one tool key" limit above no longer applies):
 
 ```toml
 [tools."github:kaybenleroll/decision-register"]

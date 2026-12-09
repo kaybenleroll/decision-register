@@ -939,3 +939,10 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 - Done [assistant]: PR #189 squash-merged (e2cabb9); tag `v0.2.0` (annotated, as v0.1.3) pushed; `release.yml` succeeded and created the draft; the release notes were edited from the PR body and the release published with assets `register.mjs` and `SHA256SUMS`. #179 closed; milestone v0.2.0 closed with no open issues.
 - REQ-75 install test, run before the tag: a fresh clone of the release branch, added as a local-path marketplace in an isolated config directory, installed plugin 0.2.0; the built bundle behind the launcher answered `status` with server_version 0.2.0, tool_schema 6, journal_schema 3. Not run: a GitHub-hosted marketplace add from another machine, so the REQ-75 `[verified: docs; install from a second clone untested]` tag is unchanged.
 - Known gap [user-accepted]: grill-me and query-walkthrough stay in plain mode against schema 6 until kaybenleroll/dotfiles#750 is done; stated in the release notes.
+
+## 2026-12-09 (v0.1.3 pin tested; install docs corrected)
+
+- Done [assistant]: in an isolated config directory, `claude plugin marketplace add kaybenleroll/decision-register@v0.1.3` and `claude plugin install decision-register@decision-register` installed plugin 0.1.3; its launcher with the downloaded release `register.mjs` (checksum OK) answered `status` with `server_version` 0.1.3 and `tool_schema` 5.
+- Found [assistant]: `claude plugin marketplace remove` uninstalls the plugin and deletes its data directory (journals); a re-pin must copy it out and back. The user's chezmoi settings template sets `REGISTER_TS_BUNDLE` and a directory marketplace for the development machine, so `chezmoi apply` reverts a pin until the template changes.
+- Docs: stale v0.2.0 status text and the wrong bundle path (`<plugin>/../../impl` to `<plugin>/../impl`) corrected; download and pin commands added.
+- Not done [assistant]: the pin on the user's real configuration (the user runs the prepared script); the chezmoi template (dotfiles).

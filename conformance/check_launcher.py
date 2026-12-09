@@ -7,7 +7,7 @@ Positive checks that the launcher reaches the REAL server and does not mask a mi
        serve the stub (serverInfo name register-stub).
 The TypeScript bundle order (REQ-73) is checked on copies of the launcher in a temp tree under .scratch/launcher-check/,
 so the repository-relative path cannot match unless a check builds it: 1. $REGISTER_TS_BUNDLE (a missing file serves the
-stub, no fall-through), 2. <plugin>/../../impl/ts/dist/register.mjs, 3. the first register.mjs on PATH. A decoy
+stub, no fall-through), 2. <plugin>/../impl/ts/dist/register.mjs, 3. the first register.mjs on PATH. A decoy
 register.mjs that is not a server sits on PATH in the ordering checks, so a wrong order fails instead of passing. The
 stub and no-PATH-hit checks use an explicit PATH (node, python3, /usr/bin:/bin, no mise dirs) so an ambient bundle cannot
 change them and a missing node cannot pass them vacuously.
@@ -198,7 +198,7 @@ def bundle_order_checks(bundle, clean_path):
         os.makedirs(os.path.join(base, "plugin", "bin"))
         for f in ("register-launch", "register-stub.py"):
             shutil.copy(os.path.join(ROOT, "plugin", "bin", f), os.path.join(base, "plugin", "bin", f))
-        if with_checkout_bundle:  # <plugin>/../../impl/ts/dist/register.mjs relative to plugin/bin
+        if with_checkout_bundle:  # <plugin>/../impl/ts/dist/register.mjs relative to plugin/bin
             os.makedirs(os.path.join(base, "impl", "ts", "dist"))
             shutil.copy(bundle, os.path.join(base, "impl", "ts", "dist", "register.mjs"))
         return os.path.join(base, "plugin", "bin", "register-launch")

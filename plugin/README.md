@@ -4,7 +4,7 @@ Hooks, five typed commands (`commands/`), an MCP server entry (`register`) and a
 contains no skill text and nothing compiled (REQ-12, REQ-15): the `grill-me` skill stays in the user's
 dotfiles, and the server is a separate build.
 
-Status: version 0.2.0 prepared (release unit #179; tag held until kaybenleroll/dotfiles#750 lands); the last published release is 0.1.3 (2026-11-26, `tool_schema` 5). Version 0.2.0 (unit #187: suspend, restore, pause and defer) declares `tool_schema` 6 and
+Status: version 0.2.0 released on 2026-12-09 (release unit #179). The grill-me skill does not yet accept its `tool_schema` 6 (kaybenleroll/dotfiles#750), so to record an interview today pin 0.1.3 (2026-11-26, `tool_schema` 5; "Pinning v0.1.3" below). Version 0.2.0 (unit #187: suspend, restore, pause and defer) declares `tool_schema` 6 and
 `journal_schema` 3, and its hook pins send 6, so it needs a register-mode skill that accepts 6 (dotfiles) and the matching server. The
 TypeScript implementation serves all seventeen tools
 (`contract/tools.json`), including the `check_stop` finish gate and hook-started interviews. `status` reports
@@ -31,7 +31,7 @@ TypeScript bundle order (`REGISTER_IMPL` unset or `ts`), first match wins; `node
 
 1. `REGISTER_TS_BUNDLE`, when set and non-empty. A path that does not exist serves the stub; the launcher does not
    fall through to the other sources, so an explicit override never silently runs something else.
-2. `impl/ts/dist/register.mjs` relative to the plugin (`<plugin>/../../impl/ts/dist/register.mjs`), when it exists:
+2. `impl/ts/dist/register.mjs` relative to the plugin (`<plugin>/../impl/ts/dist/register.mjs`), when it exists:
    a repository checkout (`--plugin-dir`) under development.
 3. The first `register.mjs` on `PATH` (an installed release, for example from a GitHub release placed on `PATH`).
 
@@ -93,6 +93,32 @@ session after either step. A plugin enabled before the binary exists runs silent
 the no-op stub, `status` reports `unavailable`, and the failure is hidden in both `claude -p` and interactive sessions
 (`docs/evidence/live-run-6.md`, single trial each). Check with a `status` call. A failed hook (server not connected) does
 not block the turn.
+
+## Pinning v0.1.3
+
+Plugin and server must both be 0.1.3. Download the server and verify it:
+
+    d=~/.local/share/decision-register/0.1.3
+    mkdir -p "$d"
+    gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p SHA256SUMS -D "$d"
+    (cd "$d" && sha256sum -c SHA256SUMS --ignore-missing)
+
+Add the marketplace at the tag and install:
+
+    claude plugin marketplace add kaybenleroll/decision-register@v0.1.3
+    claude plugin install decision-register@decision-register
+
+Then set, in the `env` block of the Claude Code settings, `REGISTER_TS_BUNDLE` to the absolute path of that
+`register.mjs` and `REGISTER_IMPL` to `ts` (in 0.1.3 an unset `REGISTER_IMPL` means the Rust build, not the bundle).
+Restart the session and check that `status` reports `server_version` 0.1.3 and `tool_schema` 5.
+
+If a `decision-register` marketplace is already configured, remove it first
+(`claude plugin marketplace remove decision-register`). That also uninstalls the plugin and deletes its data,
+including interview journals: copy `~/.claude/plugins/data/decision-register-decision-register/` elsewhere first and
+copy it back after the install.
+
+Verified on 2026-12-09 (Claude Code 2.1.341, isolated config directory): these commands install plugin 0.1.3, and
+its launcher with the downloaded bundle reports `server_version` 0.1.3 and `tool_schema` 5.
 
 ## DISABLE
 
