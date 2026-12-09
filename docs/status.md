@@ -933,3 +933,9 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 - Done [assistant]: version 0.1.3 to 0.2.0 in `impl/ts/package.json`, `impl/ts/package-lock.json` and `plugin/.claude-plugin/plugin.json` (the server reports `pkg.version`; no other file pins it). The dangling sentence at the head of `docs/release-plan.md` is removed. Status text in `README.md`, `CLAUDE.md` and `plugin/README.md` now reads: v0.2.0 release prepared; tag held until kaybenleroll/dotfiles#750 lands. Requirements are unchanged.
 - Release notes: the GitHub release text (the release workflow creates a draft with generated notes; the notes are edited there, as for v0.1.3). The draft text is in the PR body of #179's pull request.
 - Not done [assistant]: tag, GitHub release, merge. The second-clone install test (REQ-75) is for the cut, after the tag. Open in the milestone besides #179: none. #169 (housekeeping for #33 and #34) is open outside the milestone and does not block.
+
+## 2026-12-09 (v0.2.0 released; Refs #179)
+
+- Done [assistant]: PR #189 squash-merged (e2cabb9); tag `v0.2.0` (annotated, as v0.1.3) pushed; `release.yml` succeeded and created the draft; the release notes were edited from the PR body and the release published with assets `register.mjs` and `SHA256SUMS`. #179 closed; milestone v0.2.0 closed with no open issues.
+- REQ-75 install test, run before the tag: a fresh clone of the release branch, added as a local-path marketplace in an isolated config directory, installed plugin 0.2.0; the built bundle behind the launcher answered `status` with server_version 0.2.0, tool_schema 6, journal_schema 3. Not run: a GitHub-hosted marketplace add from another machine, so the REQ-75 `[verified: docs; install from a second clone untested]` tag is unchanged.
+- Known gap [user-accepted]: grill-me and query-walkthrough stay in plain mode against schema 6 until kaybenleroll/dotfiles#750 is done; stated in the release notes.
