@@ -3,7 +3,7 @@
 #   REGISTER_IMPL unset or ts : node <bundle>, the bundle being the first of these that applies:
 #                                 1. $REGISTER_TS_BUNDLE, if set and non-empty (a missing file serves the stub;
 #                                    an explicit override never falls through to another bundle)
-#                                 2. <plugin>/../../impl/ts/dist/register.mjs, if it exists (a repository
+#                                 2. <plugin>/../impl/ts/dist/register.mjs, if it exists (a repository
 #                                    checkout under development beats an installed release)
 #                                 3. the first register.mjs found on PATH (an installed release; a marketplace
 #                                    copy of the plugin has no repository-relative bundle, so this serves it)
