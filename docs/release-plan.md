@@ -113,7 +113,7 @@ gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p 
 (cd "$d" && sha256sum -c SHA256SUMS --ignore-missing)
 ```
 
-The matching plugin comes from the tag-pinned marketplace, `claude plugin marketplace add kaybenleroll/decision-register@v0.1.3`, then `claude plugin install decision-register@decision-register` (verified 2026-12-09 in an isolated config directory; removing an already configured marketplace deletes the plugin data, see plugin/README.md, "Pinning v0.1.3").
+The matching plugin comes from the tag-pinned marketplace, `claude plugin marketplace add kaybenleroll/decision-register@v0.1.3`, then `claude plugin install decision-register@decision-register` (verified 2026-12-09 in an isolated config directory; removing an already configured marketplace deletes the plugin data, interview journals included: back it up first, see plugin/README.md, "Switching or re-pinning versions").
 The bundle has no `--version` (it starts the server and blocks on stdin), so verify with the `initialize` handshake.
 
 Order for the bundle (`REGISTER_IMPL` unset or `ts`; REQ-73, decided in #94; implemented in `plugin/bin/register-launch`, checked by
@@ -265,6 +265,8 @@ A plugin enabled before the binary exists runs silently with no record until ste
 ## 6. Migration from a v0.1.3 `register-rs` install (#168)
 
 The launcher default is now the TypeScript bundle. A machine installed from v0.1.3 (or earlier) runs `register-rs` by default; after the plugin updates past #168 that default is gone, and the launcher serves the no-op stub (`register unavailable: binary not found`, hidden failure: section 4, install order) until the bundle is found. Per machine:
+
+(If moving the plugin off a tag-pinned marketplace means removing the marketplace, that deletes the interview journals: back them up first, see plugin/README.md, "Switching or re-pinning versions".)
 
 1. Get `register.mjs`: the v0.1.3 release carries it (`gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p SHA256SUMS`, then `sha256sum -c SHA256SUMS --ignore-missing`), or build it (`cd impl/ts && npm ci && npm run build`). Node 26 or newer must be on the `PATH` of the Claude Code process.
 2. Put `register.mjs` on the `PATH` of the Claude Code process (for example the mise `register.mjs` stanza in section 4), or set `REGISTER_TS_BUNDLE=/path/to/register.mjs` in the environment of the Claude Code process.
