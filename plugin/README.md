@@ -103,6 +103,9 @@ Plugin and server must both be 0.1.3. Download the server and verify it:
     gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p SHA256SUMS -D "$d"
     (cd "$d" && sha256sum -c SHA256SUMS --ignore-missing)
 
+If a `decision-register` marketplace is already configured, read "Switching or re-pinning versions" below first:
+removing it deletes your interview journals.
+
 Add the marketplace at the tag and install:
 
     claude plugin marketplace add kaybenleroll/decision-register@v0.1.3
@@ -112,13 +115,32 @@ Then set, in the `env` block of the Claude Code settings, `REGISTER_TS_BUNDLE` t
 `register.mjs` and `REGISTER_IMPL` to `ts` (in 0.1.3 an unset `REGISTER_IMPL` means the Rust build, not the bundle).
 Restart the session and check that `status` reports `server_version` 0.1.3 and `tool_schema` 5.
 
-If a `decision-register` marketplace is already configured, remove it first
-(`claude plugin marketplace remove decision-register`). That also uninstalls the plugin and deletes its data,
-including interview journals: copy `~/.claude/plugins/data/decision-register-decision-register/` elsewhere first and
-copy it back after the install.
-
 Verified on 2026-12-09 (Claude Code 2.1.341, isolated config directory): these commands install plugin 0.1.3, and
 its launcher with the downloaded bundle reports `server_version` 0.1.3 and `tool_schema` 5.
+
+## Switching or re-pinning versions
+
+**Warning: `claude plugin marketplace remove decision-register` uninstalls the plugin and deletes its data directory,
+which holds the interview journals, suspended interviews included.** Changing the version of a tag-pinned
+marketplace means removing it and adding it again, so back the data directory up first. End any session that is using
+the plugin, then:
+
+    src="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/data/decision-register-decision-register"
+    bak="$HOME/decision-register-data-backup-$(date +%Y%m%d-%H%M%S)"
+    cp -a "$src" "$bak" &&
+    claude plugin marketplace remove decision-register
+
+Add the marketplace at the wanted version and install the plugin (the commands under "Pinning v0.1.3", with that tag;
+no `@<tag>` for the default branch), then copy the data back:
+
+    mkdir -p "$src" && cp -a "$bak/." "$src/"
+
+Keep the backup. Moving from 0.2.0 down to 0.1.3, a 0.1.3 server cannot replay a journal written by 0.2.0 after a
+suspend (`journal_schema` 3): it lists a suspended one as resumable and then fails, and it can delete one by file age
+after 30 days (`contract/CHANGES`).
+
+Verified on 2026-12-10 (Claude Code 2.1.341, isolated config directory, local-path marketplace, a placeholder file as
+the journal): `marketplace remove` deleted the file, and the backup and copy-back commands restored it.
 
 ## DISABLE
 

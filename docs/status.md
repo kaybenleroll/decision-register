@@ -946,3 +946,9 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 - Found [assistant]: `claude plugin marketplace remove` uninstalls the plugin and deletes its data directory (journals); a re-pin must copy it out and back. The user's chezmoi settings template sets `REGISTER_TS_BUNDLE` and a directory marketplace for the development machine, so `chezmoi apply` reverts a pin until the template changes.
 - Docs: stale v0.2.0 status text and the wrong bundle path (`<plugin>/../../impl` to `<plugin>/../impl`) corrected; download and pin commands added.
 - Not done [assistant]: the pin on the user's real configuration (the user runs the prepared script); the chezmoi template (dotfiles).
+
+## 2026-12-10 (housekeeping and journal warning; Refs #169, Refs #195)
+
+- Done [assistant]: #169 close-out. #33 closed on 2026-12-07, so the last item applied: a resolution comment was posted on #34, its #33 line ticked, and #34 closed.
+- Verified [assistant] (Claude Code 2.1.341, isolated config directory, run from an empty directory, local-path marketplace): `claude plugin marketplace remove` deleted the plugin data directory's contents, a placeholder journal included; a `cp -a` backup taken first restored it after reinstall. The real settings and plugin registry files had unchanged checksums.
+- Docs: `plugin/README.md` gains "Switching or re-pinning versions" (warning, backup and copy-back commands, downgrade limit); `docs/release-plan.md` sections 4 and 6 point to it.
