@@ -63,7 +63,8 @@ Local, from a clone (no marketplace needed):
 Run it from a directory outside the plugin. Sessions opened at the repository root do not load
 `plugin/.mcp.json` as a project server (REQ-12).
 
-Through the marketplace in this repository (root `.claude-plugin/marketplace.json`):
+Through the marketplace in a local clone (root `.claude-plugin/marketplace.json`; for an install from GitHub see
+"Installing a release from GitHub" below):
 
     /plugin marketplace add /path/to/decision-register
     /plugin install decision-register@decision-register
@@ -94,13 +95,50 @@ the no-op stub, `status` reports `unavailable`, and the failure is hidden in bot
 (`docs/evidence/live-run-6.md`, single trial each). Check with a `status` call. A failed hook (server not connected) does
 not block the turn.
 
+## Installing a release from GitHub
+
+Needed on the machine: Claude Code, `git`, `curl`, `node` (tested with 26.15.0) and `python3`. `python3` runs only the
+no-op stub; without it a missing or switched-off server fails to start instead of answering `unavailable`.
+No GitHub account or token is needed (`gh release download` does need one, so the commands use `curl`).
+
+Download the server and verify it (v0.2.0 shown):
+
+    v=0.2.0
+    d="$HOME/.local/share/decision-register/$v"
+    mkdir -p "$d"
+    for f in register.mjs SHA256SUMS; do
+        curl -fsSL -o "$d/$f" "https://github.com/kaybenleroll/decision-register/releases/download/v$v/$f"
+    done
+    (cd "$d" && sha256sum -c SHA256SUMS --ignore-missing)
+
+Make it findable, in one of two ways: copy `register.mjs` into a directory on the `PATH` of the Claude Code process
+(for example `~/.local/bin`), or set `REGISTER_TS_BUNDLE` in the `env` block of `~/.claude/settings.json`, with the
+absolute path written out (`~` and `$HOME` are not shown to expand there):
+
+    "env": { "REGISTER_TS_BUNDLE": "/home/<user>/.local/share/decision-register/0.2.0/register.mjs" }
+
+Then add the marketplace at the tag, install, and restart the session:
+
+    claude plugin marketplace add kaybenleroll/decision-register@v0.2.0
+    claude plugin install decision-register@decision-register
+
+Check that `status` reports `server_version` 0.2.0, `tool_schema` 6 and `journal_schema` 3. If a `decision-register`
+marketplace is already configured, read "Switching or re-pinning versions" below first.
+
+Verified on 2026-12-10 (Claude Code 2.1.341, clean Docker container with an empty home directory and no credentials):
+these commands install plugin 0.2.0 from GitHub, and its launcher, driven over stdio, reports the values above with
+either way of finding the bundle. Not run there: a Claude Code session (it needs a login), so the session's reading of
+the `env` block and its `PATH` is not covered by this test.
+
 ## Pinning v0.1.3
 
 Plugin and server must both be 0.1.3. Download the server and verify it:
 
     d=~/.local/share/decision-register/0.1.3
     mkdir -p "$d"
-    gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p SHA256SUMS -D "$d"
+    for f in register.mjs SHA256SUMS; do
+        curl -fsSL -o "$d/$f" "https://github.com/kaybenleroll/decision-register/releases/download/v0.1.3/$f"
+    done
     (cd "$d" && sha256sum -c SHA256SUMS --ignore-missing)
 
 If a `decision-register` marketplace is already configured, read "Switching or re-pinning versions" below first:
@@ -115,8 +153,9 @@ Then set, in the `env` block of the Claude Code settings, `REGISTER_TS_BUNDLE` t
 `register.mjs` and `REGISTER_IMPL` to `ts` (in 0.1.3 an unset `REGISTER_IMPL` means the Rust build, not the bundle).
 Restart the session and check that `status` reports `server_version` 0.1.3 and `tool_schema` 5.
 
-Verified on 2026-12-09 (Claude Code 2.1.341, isolated config directory): these commands install plugin 0.1.3, and
-its launcher with the downloaded bundle reports `server_version` 0.1.3 and `tool_schema` 5.
+Verified on 2026-12-09 (Claude Code 2.1.341, isolated config directory): the `claude plugin` commands install plugin
+0.1.3, and its launcher with the downloaded bundle reports `server_version` 0.1.3 and `tool_schema` 5. The `curl`
+download was run and its checksum verified on 2026-12-10.
 
 ## Switching or re-pinning versions
 
