@@ -5,7 +5,7 @@ released 2026-11-21) and v0.1.1 (tag 4cb5f99, released 2026-11-22) and v0.1.2 (t
 releases (none is a draft or pre-release, per `gh release list`). v0.1.3 (`tool_schema` 5, owner tracking; tracking issue #128, release issue #121) follows: tag `v0.1.3` (commit 53576fb), published 2026-11-26T12:13:53Z; the sections below describe the v0.1.2 install tests unless they say v0.1.3. Requirement rules are unchanged; where this
 note interprets one, it says so.
 
-Rust retirement (#168, 2026-12-07): the Rust build is removed from main, CI, the release assets and the launcher; the git tag `retired-rust` is the archive (ADR 0003 section 10). From the next release the only asset is `register.mjs` (with `SHA256SUMS`). Sections below that describe the `register-rs` binary, the glibc guard, the Rust stanza or the `rust` job describe v0.1.0 to v0.1.3 and are kept as history, marked as such; the live parts are sections 1 to 3 and the migration section 6.
+Rust retirement (#168, 2026-12-07): the Rust build is removed from main, CI, the release assets and the launcher; the git tag `retired-rust` is the archive (ADR 0003 section 10). v0.2.0 published `register.mjs` and `SHA256SUMS`; from v0.3.0 a release also publishes `upgrade.sh` (#202). Sections below that describe the `register-rs` binary, the glibc guard, the Rust stanza or the `rust` job describe v0.1.0 to v0.1.3 and are kept as history, marked as such; the live parts are sections 1 to 3 and the migration section 6.
 
 ## 1. CI (`.github/workflows/ci.yml`)
 
@@ -41,18 +41,47 @@ suffix). Any other `v*` tag fails the `check_release.py --tag` step. The first t
 
 1. Make the plugin and package versions equal and bump them together: `plugin/.claude-plugin/plugin.json`,
    `impl/ts/package.json` (and `package-lock.json`). Merge to `main` with CI green.
-2. Tag a commit on `main`: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
-3. `release.yml` runs `build`, then `publish`, which creates a **draft** release (`gh release create --draft --verify-tag`).
-4. Review the draft (the two assets, `SHA256SUMS` and `register.mjs`, and the notes), then publish it by hand. Nothing is published automatically.
+2. Required before tagging (#202): run the upgrade against the real CLI, `smoke/upgrade.sh X.Y.Z --ref <sha> --run`, where
+   `<sha>` is the pushed commit to be tagged. It needs `register.mjs` built from that commit: build in a separate
+   worktree (a build in this checkout goes live wherever `REGISTER_TS_BUNDLE` points at it) and pass it with
+   `--bundle <path>`. No `SKIP` line and no `FAIL` line may appear. It makes no model call and needs no login.
+3. Tag a commit on `main`: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
+4. `release.yml` runs `build`, then `publish`, which creates a **draft** release (`gh release create --draft --verify-tag`).
+5. Review the draft (the three assets, `register.mjs`, `upgrade.sh` and `SHA256SUMS`, and the notes), then publish it by hand. Nothing is published automatically. The workflow generates the notes (`--generate-notes`); add the text this document gives for that version (below) to the draft before publishing.
+6. After publishing, repeat step 2 against the published tag: `smoke/upgrade.sh X.Y.Z --run`. Record each run, this one and
+   the one of step 2, in `docs/evidence/upgrade-live-<date>.md`.
 
 `build` job, in order: the tag is an ancestor of `origin/main`; `.github/scripts/check_release.py --tag` (below); Node;
 `npm ci && npm run build`; stage the assets; `sha256sum -c`; assert that the staged set is
-exactly `SHA256SUMS register.mjs`; the full conformance suite against the **staged** bundle; `check_release.py` against the
+exactly `SHA256SUMS register.mjs upgrade.sh`; the full conformance suite against the **staged** bundle; `check_release.py` against the
 staged bundle; upload them as a workflow artefact. `publish` (tag runs only,
 `permissions: contents: write`, no checkout) re-verifies the checksums and creates the draft. Release builds use no caches.
 
-Pull requests that touch `release.yml` or `check_release.py` run the `build` job only (same steps, no tag), so everything
+Pull requests that touch `release.yml`, `check_release.py` or `scripts/upgrade.sh` run the `build` job only (same steps, no tag), so everything
 except the ancestor check and `publish` is exercised before the first tag.
+
+### v0.3.0 release notes text
+
+Add this to the generated notes of the v0.3.0 draft.
+
+> **Upgrading from v0.2.0 keeps your interviews only if you use `upgrade.sh`.**
+>
+> **Warning: data loss.** `claude plugin marketplace remove`, and `claude plugin uninstall` without `--keep-data`, delete the plugin data directory, which holds every interview journal, suspended ones included. Do not use the remove-and-add steps of the v0.2.0 README.
+>
+> 1. Suspend any interview in progress (`/decision-register:suspend`), then close all Claude Code sessions.
+> 2. If `REGISTER_TS_BUNDLE` points at a v0.2.0 `register.mjs` (your shell, or the `env` block of a settings file), unset it.
+> 3. In a new, empty directory, download the script and check it:
+>
+>    ```
+>    curl -fsSLO https://github.com/kaybenleroll/decision-register/releases/download/v0.3.0/upgrade.sh
+>    curl -fsSLO https://github.com/kaybenleroll/decision-register/releases/download/v0.3.0/SHA256SUMS
+>    sha256sum -c SHA256SUMS --ignore-missing
+>    ```
+>
+> 4. Run `bash upgrade.sh 0.3.0 --dry-run`, then `bash upgrade.sh 0.3.0`. It backs up the data directory first, and says what to change if it cannot go on. If it stops part way, run the same command again.
+> 5. Restart Claude Code, and bring a suspended interview back with `/decision-register:restore <id>`.
+>
+> Unfinished interviews, and those suspended by a session change, are still pruned after 30 days.
 
 ### glibc guard (historical: v0.1.0 to v0.1.3, removed in #168)
 
@@ -68,13 +97,14 @@ fail as intended).
 
 ### Assets (REQ-73, REQ-74)
 
-From the first release after #168 the assets are `register.mjs` and `SHA256SUMS`. The `register-rs-linux-x86_64` row is historical (v0.1.0 to v0.1.3; those releases keep the asset).
+`register.mjs` is the single server asset; a release also publishes `upgrade.sh`, and `SHA256SUMS` lists both (from v0.3.0, #202; v0.2.0 has `register.mjs` and `SHA256SUMS` only). The `register-rs-linux-x86_64` row is historical (v0.1.0 to v0.1.3; those releases keep the asset).
 
 | Asset | Content | Notes |
 |---|---|---|
 | `register-rs-linux-x86_64` | Rust release binary | Linux x86_64 only (REQ-74). Dynamically linked against glibc. The floor is set by the `GLIBC_` symbol versions the binary references, not by the runner image (an older runner cannot raise it): measured highest is GLIBC_2.34, so the floor is glibc 2.34. A `build` step enforces it (see "glibc guard"). Install as `register-rs` and `chmod 755` (release downloads do not carry the mode). |
 | `register.mjs` | esbuild single-file bundle, ESM, target `node26`, no runtime dependencies | Needs Node 26 or newer (`engines`); platform independent. |
-| `SHA256SUMS` | `sha256sum` lines for the assets | Verify with `sha256sum -c SHA256SUMS` in the download directory. |
+| `upgrade.sh` | the upgrade script, `scripts/upgrade.sh` as tagged | From v0.3.0. Run as `bash upgrade.sh <version>` (release downloads do not carry the mode). |
+| `SHA256SUMS` | `sha256sum` lines for the assets | Verify with `sha256sum -c SHA256SUMS --ignore-missing` in the download directory. |
 
 Names carry no version, so `releases/latest/download/<name>` is stable for D1 (the repository is public: downloads need no
 credentials; for example `gh release download vX.Y.Z -R kaybenleroll/decision-register`). The name `register.mjs` is final (set A, decided 2026-11-21, G6, #10, #96; `register-rs` and `register-ts` are no longer final names after #168, and `register-ts` was never an asset); it is the public interface, so
@@ -97,13 +127,13 @@ environment of the Claude Code process (the start command has no variable expans
 
 | `REGISTER_IMPL` | The launcher runs | Where it looks |
 |---|---|---|
-| unset or `ts` | `node <bundle>` | the first of: `$REGISTER_TS_BUNDLE` (non-empty), `<plugin>/../impl/ts/dist/register.mjs` (a repository checkout), the first `register.mjs` on `PATH` |
+| unset or `ts` | `node <bundle>` | the first of: `$REGISTER_TS_BUNDLE` (non-empty), `<plugin>/../impl/ts/dist/register.mjs` (a repository checkout), `${XDG_DATA_HOME:-~/.local/share}/decision-register/current/register.mjs`, the first `register.mjs` on `PATH` |
 | `rs` (retired) | the no-op stub, with the reason "Rust build retired" on stderr | `plugin/bin/register-stub.py` |
 | `off` or anything else | the no-op stub | `plugin/bin/register-stub.py` |
 
 A missing implementation serves the stub with `register unavailable: binary not found` on stderr; it is never success.
 
-Trying a release: download `register.mjs` and `SHA256SUMS`, check with `sha256sum -c`, keep `register.mjs` somewhere stable, then `REGISTER_TS_BUNDLE=/path/to/register.mjs claude` (with `register.mjs` in a `PATH` directory and no checkout bundle, `REGISTER_TS_BUNDLE` can be left out). The choice applies to sessions started afterwards.
+Trying a release: download `register.mjs` and `SHA256SUMS`, check with `sha256sum -c`, keep `register.mjs` somewhere stable, then `REGISTER_TS_BUNDLE=/path/to/register.mjs claude` (with `register.mjs` in a `PATH` directory, no checkout bundle and no `current/register.mjs`, `REGISTER_TS_BUNDLE` can be left out). The choice applies to sessions started afterwards.
 The download commands (shown for v0.1.3):
 
 ```
@@ -113,7 +143,7 @@ gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p 
 (cd "$d" && sha256sum -c SHA256SUMS --ignore-missing)
 ```
 
-The matching plugin comes from the tag-pinned marketplace, `claude plugin marketplace add kaybenleroll/decision-register@v0.1.3`, then `claude plugin install decision-register@decision-register` (verified 2026-12-09 in an isolated config directory; removing an already configured marketplace deletes the plugin data, interview journals included: back it up first, see plugin/README.md, "Switching or re-pinning versions").
+The matching plugin comes from the tag-pinned marketplace, `claude plugin marketplace add kaybenleroll/decision-register@v0.1.3`, then `claude plugin install decision-register@decision-register` (verified 2026-12-09 in an isolated config directory; removing an already configured marketplace deletes the plugin data, interview journals included: back it up first, see plugin/README.md, "Upgrading").
 The bundle has no `--version` (it starts the server and blocks on stdin), so verify with the `initialize` handshake.
 
 Order for the bundle (`REGISTER_IMPL` unset or `ts`; REQ-73, decided in #94; implemented in `plugin/bin/register-launch`, checked by
@@ -122,9 +152,11 @@ Order for the bundle (`REGISTER_IMPL` unset or `ts`; REQ-73, decided in #94; imp
 1. `$REGISTER_TS_BUNDLE`, if set and non-empty. A missing file serves the stub and does not fall through, so an explicit
    override never silently runs another bundle.
 2. `<plugin>/../impl/ts/dist/register.mjs`, if it exists. A checkout under development beats an installed release.
-3. The first `register.mjs` on `PATH` (an installed release). A plugin installed from the marketplace is copied away from
+3. `${XDG_DATA_HOME:-~/.local/share}/decision-register/current/register.mjs`, if it exists (the default install written
+   by `upgrade.sh`).
+4. The first `register.mjs` on `PATH` (an installed release). A plugin installed from the marketplace is copied away from
    the repository (assumed from the documented marketplace behaviour; a marketplace update to v0.1.3 on a second clone was observed on 2026-11-28, section 5; REQ-75), so
-   it has no repository-relative bundle and this step serves it.
+   it has no repository-relative bundle and step 3 or this step (or step 1) serves it.
 
 Then `node` must be on `PATH`, else the stub. The launcher runs the file as `node <file>`, so it need not be executable.
 Whether an environment variable set in `settings.json` `env` reaches the MCP server process is unverified, and so is
@@ -218,6 +250,8 @@ A plugin enabled before the binary exists runs silently with no record until ste
 - (Resolved: `publish` and the tag-on-`main` ancestor check ran for v0.1.0 and v0.1.1, `release.yml` success, and both
   releases are published.)
 - (Verified 2026-11-28, #32 close-out, https://github.com/kaybenleroll/decision-register/issues/32#issuecomment-7246883173) Marketplace install on a second clone (R1 acceptance, REQ-75). On <machine-B> (WSL2, Claude Code 2.1.331) a plain `claude plugin update` stayed at 0.1.1 (marketplace pinned to the v0.1.1 ref), so the labelled fallback ran: remove the marketplace, re-add `kaybenleroll/decision-register@v0.1.3`, reinstall. The plugin went 0.1.1 to 0.1.3, was listed, and the marketplace clone was at HEAD 53576fb (tag v0.1.3). Caveats: this is an update by re-add, not a first-time add; the marketplace is now pinned to v0.1.3, so later releases need a re-pin. Still unverified: any background-credential failure.
+  **Warning, added 2026-12-14 (#202):** do not repeat this fallback. Removing the marketplace deletes the plugin data,
+  interview journals included; upgrade as plugin/README.md, "Upgrading", describes.
 - (Verified 2026-11-28, #146) The seeded-failure demonstration on a real CI run. `seeded-failure-demo.yml`, dispatched on `main`
   at 83214fa (PR #148): run https://github.com/kaybenleroll/decision-register/actions/runs/46091772282, all three jobs succeeded
   (`rust-unit`, `ts-unit` and `conformance`), meaning each seeded run exited non-zero and each control run exited zero. Throwaway
@@ -266,7 +300,7 @@ A plugin enabled before the binary exists runs silently with no record until ste
 
 The launcher default is now the TypeScript bundle. A machine installed from v0.1.3 (or earlier) runs `register-rs` by default; after the plugin updates past #168 that default is gone, and the launcher serves the no-op stub (`register unavailable: binary not found`, hidden failure: section 4, install order) until the bundle is found. Per machine:
 
-(If moving the plugin off a tag-pinned marketplace means removing the marketplace, that deletes the interview journals: back them up first, see plugin/README.md, "Switching or re-pinning versions".)
+(If moving the plugin off a tag-pinned marketplace means removing the marketplace, that deletes the interview journals: back them up first, see plugin/README.md, "Upgrading".)
 
 1. Get `register.mjs`: the v0.1.3 release carries it (`gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p SHA256SUMS`, then `sha256sum -c SHA256SUMS --ignore-missing`), or build it (`cd impl/ts && npm ci && npm run build`). Node 26 or newer must be on the `PATH` of the Claude Code process.
 2. Put `register.mjs` on the `PATH` of the Claude Code process (for example the mise `register.mjs` stanza in section 4), or set `REGISTER_TS_BUNDLE=/path/to/register.mjs` in the environment of the Claude Code process.

@@ -1,0 +1,25 @@
+{
+ "id": "S-V20c",
+ "title": "a journal that v0.2.0 left unfinished while paused loads: resumed still paused, with no Stop block until unpaused",
+ "req": ["REQ-60", "REQ-22", "REQ-97"],
+ "steps": [
+  {"op": "seed", "path": "$key/iv-20261209T090000Z-0200000c.jsonl", "lines": [{"v": 3, "ts": "2026-12-09T09:00:01.000Z", "seq": 1, "kind": "start", "interview_id": "iv-20261209T090000Z-0200000c", "route": "begin_interview", "skill": "grill-me", "session_id": "sess-v020-old", "implicit": false, "prompt_count": 1}, {"v": 3, "ts": "2026-12-09T09:00:02.000Z", "seq": 2, "kind": "item", "id": "p1", "item_kind": "question", "text": "fixture question p1", "parent": null, "depends_on": []}, {"v": 3, "ts": "2026-12-09T09:00:03.000Z", "seq": 3, "kind": "pause"}]},
+  {"op": "restart"},
+  {"call": "note_prompt", "args": {"session_id": "sess-v020-new", "prompt": "after the upgrade"}},
+  {"call": "status", "args": {}, "assert": [{"path": "resumable", "len": 1}, {"path": "resumable.0.interview_id", "eq": "iv-20261209T090000Z-0200000c"}]},
+  {"call": "resume", "args": {"id": "iv-20261209T090000Z-0200000c"}},
+  {"call": "status", "args": {}, "assert": [{"path": "state", "eq": "active"}, {"path": "interview_id", "eq": "iv-20261209T090000Z-0200000c"}]},
+  {"call": "status", "args": {}, "assert": [{"path": "items", "eq": {"open": 1, "resolved": 0, "parked": 0, "stale": 0}}, {"path": "tree", "len": 1}, {"path": "tree.0.id", "eq": "p1"}, {"path": "tree.0.kind", "eq": "question"}, {"path": "tree.0.text", "eq": "fixture question p1"}, {"path": "tree.0.parent", "eq": null}, {"path": "tree.0.depends_on", "eq": []}, {"path": "tree.0.status", "eq": "Open"}, {"path": "tree.0.answer", "eq": null}, {"path": "tree.0.source", "eq": null}, {"path": "tree.0.rationale", "eq": null}, {"path": "tree.0.parked_by", "eq": null}, {"path": "tree.0.park_reason", "eq": null}, {"path": "paused", "eq": true}], "save": {"iid": "interview_id"}},
+  {"call": "check_stop", "args": {"session_id": "sess-v020-new", "last_assistant_message": "all done"}, "assert": [{"decision_block": false}]},
+  {"call": "unpause", "args": {"session_id": "sess-v020-new"}},
+  {"call": "status", "args": {}, "assert": [{"path": "paused", "eq": false}]},
+  {"call": "check_stop", "args": {"session_id": "sess-v020-new", "last_assistant_message": "all done"}, "assert": [{"decision_block": true}]},
+  {"call": "note_prompt", "args": {"session_id": "sess-v020-new", "prompt": "answer p1"}},
+  {"call": "resolve", "args": {"id": "p1", "answer": "yes", "source": "user", "rationale": "fixture"}},
+  {"call": "end_interview", "args": {}},
+  {"call": "status", "args": {}, "assert": [{"path": "state", "eq": "none"}]},
+  {"op": "journal", "action": "load", "where": "archive"},
+  {"op": "journal", "action": "check_events", "ended": true},
+  {"op": "journal", "action": "assert_events", "at": {"1": {"v": 3, "ts": "2026-12-09T09:00:01.000Z", "seq": 1, "kind": "start", "interview_id": "iv-20261209T090000Z-0200000c", "route": "begin_interview", "skill": "grill-me", "session_id": "sess-v020-old", "implicit": false, "prompt_count": 1}, "2": {"v": 3, "ts": "2026-12-09T09:00:02.000Z", "seq": 2, "kind": "item", "id": "p1", "item_kind": "question", "text": "fixture question p1", "parent": null, "depends_on": []}, "3": {"v": 3, "ts": "2026-12-09T09:00:03.000Z", "seq": 3, "kind": "pause"}}}
+ ]
+}
