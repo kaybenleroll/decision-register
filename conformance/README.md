@@ -50,6 +50,11 @@ The TAP detail of a passing scenario lists the values the assertions observed.
 
 Spawn dispositions. The driver starts every server with SIGINT, SIGHUP and SIGTERM set to the default action (SIG_DFL) in the child, so a suite started from a backgrounded or non-interactive shell, which may have ignored SIGINT or SIGHUP, cannot pass that ignore on. The scenario key `ignore_signals` (a non-empty list of distinct names from `SIGINT`, `SIGTERM`, `SIGHUP`) starts every server of that scenario with those signals set to ignored (SIG_IGN) in the child (inherited across `exec`, so also through a launcher), to test what a server does when its parent ignored them.
 
+Release compatibility (S-V20a to S-V20c, issue #202): journals written by the released v0.2.0 server, seeded verbatim
+apart from a fixed interview id and fixed timestamps, must still load. `python3 -I conformance/tools/make_v020_fixtures.py`
+writes the three files (it downloads v0.2.0 and checks its pinned sha256); do not edit them by hand. CI runs them and never
+regenerates them.
+
 Launcher scenarios (S-73, REQ-73, REQ-77): two scenario keys.
 
 - `launcher`: a relative path under the repository root (plain segments, no `..`, e.g. `plugin/bin/register-launch`). The runner starts that program instead of the command after `--`. While the file does not exist (or is not executable) the scenario is not run: TAP reports `ok ... # SKIP pending P1: ...`, the summary adds `# N pending`, and the exit code stays 0. S-73a and S-73b pass now that `plugin/bin/register-launch` exists; the skip applies only if the launcher is missing.
