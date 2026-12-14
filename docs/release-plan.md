@@ -41,9 +41,15 @@ suffix). Any other `v*` tag fails the `check_release.py --tag` step. The first t
 
 1. Make the plugin and package versions equal and bump them together: `plugin/.claude-plugin/plugin.json`,
    `impl/ts/package.json` (and `package-lock.json`). Merge to `main` with CI green.
-2. Tag a commit on `main`: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
-3. `release.yml` runs `build`, then `publish`, which creates a **draft** release (`gh release create --draft --verify-tag`).
-4. Review the draft (the three assets, `register.mjs`, `upgrade.sh` and `SHA256SUMS`, and the notes), then publish it by hand. Nothing is published automatically. The workflow generates the notes (`--generate-notes`); add the text this document gives for that version (below) to the draft before publishing.
+2. Required before tagging (#202): run the upgrade against the real CLI, `smoke/upgrade.sh X.Y.Z --ref <sha> --run`, where
+   `<sha>` is the pushed commit to be tagged. It needs `register.mjs` built from that commit: build in a separate
+   worktree (a build in this checkout goes live wherever `REGISTER_TS_BUNDLE` points at it) and pass it with
+   `--bundle <path>`. No `SKIP` line and no `FAIL` line may appear. It makes no model call and needs no login.
+3. Tag a commit on `main`: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
+4. `release.yml` runs `build`, then `publish`, which creates a **draft** release (`gh release create --draft --verify-tag`).
+5. Review the draft (the three assets, `register.mjs`, `upgrade.sh` and `SHA256SUMS`, and the notes), then publish it by hand. Nothing is published automatically. The workflow generates the notes (`--generate-notes`); add the text this document gives for that version (below) to the draft before publishing.
+6. After publishing, repeat step 2 against the published tag: `smoke/upgrade.sh X.Y.Z --run`. Record each run, this one and
+   the one of step 2, in `docs/evidence/upgrade-live-<date>.md`.
 
 `build` job, in order: the tag is an ancestor of `origin/main`; `.github/scripts/check_release.py --tag` (below); Node;
 `npm ci && npm run build`; stage the assets; `sha256sum -c`; assert that the staged set is
