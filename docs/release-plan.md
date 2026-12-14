@@ -5,7 +5,7 @@ released 2026-11-21) and v0.1.1 (tag 4cb5f99, released 2026-11-22) and v0.1.2 (t
 releases (none is a draft or pre-release, per `gh release list`). v0.1.3 (`tool_schema` 5, owner tracking; tracking issue #128, release issue #121) follows: tag `v0.1.3` (commit 53576fb), published 2026-11-26T12:13:53Z; the sections below describe the v0.1.2 install tests unless they say v0.1.3. Requirement rules are unchanged; where this
 note interprets one, it says so.
 
-Rust retirement (#168, 2026-12-07): the Rust build is removed from main, CI, the release assets and the launcher; the git tag `retired-rust` is the archive (ADR 0003 section 10). From the next release the only asset is `register.mjs` (with `SHA256SUMS`). Sections below that describe the `register-rs` binary, the glibc guard, the Rust stanza or the `rust` job describe v0.1.0 to v0.1.3 and are kept as history, marked as such; the live parts are sections 1 to 3 and the migration section 6.
+Rust retirement (#168, 2026-12-07): the Rust build is removed from main, CI, the release assets and the launcher; the git tag `retired-rust` is the archive (ADR 0003 section 10). v0.2.0 published `register.mjs` and `SHA256SUMS`; from v0.3.0 a release also publishes `upgrade.sh` (#202). Sections below that describe the `register-rs` binary, the glibc guard, the Rust stanza or the `rust` job describe v0.1.0 to v0.1.3 and are kept as history, marked as such; the live parts are sections 1 to 3 and the migration section 6.
 
 ## 1. CI (`.github/workflows/ci.yml`)
 
@@ -43,16 +43,39 @@ suffix). Any other `v*` tag fails the `check_release.py --tag` step. The first t
    `impl/ts/package.json` (and `package-lock.json`). Merge to `main` with CI green.
 2. Tag a commit on `main`: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
 3. `release.yml` runs `build`, then `publish`, which creates a **draft** release (`gh release create --draft --verify-tag`).
-4. Review the draft (the two assets, `SHA256SUMS` and `register.mjs`, and the notes), then publish it by hand. Nothing is published automatically.
+4. Review the draft (the three assets, `register.mjs`, `upgrade.sh` and `SHA256SUMS`, and the notes), then publish it by hand. Nothing is published automatically. The workflow generates the notes (`--generate-notes`); add the text this document gives for that version (below) to the draft before publishing.
 
 `build` job, in order: the tag is an ancestor of `origin/main`; `.github/scripts/check_release.py --tag` (below); Node;
 `npm ci && npm run build`; stage the assets; `sha256sum -c`; assert that the staged set is
-exactly `SHA256SUMS register.mjs`; the full conformance suite against the **staged** bundle; `check_release.py` against the
+exactly `SHA256SUMS register.mjs upgrade.sh`; the full conformance suite against the **staged** bundle; `check_release.py` against the
 staged bundle; upload them as a workflow artefact. `publish` (tag runs only,
 `permissions: contents: write`, no checkout) re-verifies the checksums and creates the draft. Release builds use no caches.
 
-Pull requests that touch `release.yml` or `check_release.py` run the `build` job only (same steps, no tag), so everything
+Pull requests that touch `release.yml`, `check_release.py` or `scripts/upgrade.sh` run the `build` job only (same steps, no tag), so everything
 except the ancestor check and `publish` is exercised before the first tag.
+
+### v0.3.0 release notes text
+
+Add this to the generated notes of the v0.3.0 draft.
+
+> **Upgrading from v0.2.0 keeps your interviews only if you use `upgrade.sh`.**
+>
+> **Warning: data loss.** `claude plugin marketplace remove`, and `claude plugin uninstall` without `--keep-data`, delete the plugin data directory, which holds every interview journal, suspended ones included. Do not use the remove-and-add steps of the v0.2.0 README.
+>
+> 1. Suspend any interview in progress (`/decision-register:suspend`), then close all Claude Code sessions.
+> 2. If `REGISTER_TS_BUNDLE` points at a v0.2.0 `register.mjs` (your shell, or the `env` block of a settings file), unset it.
+> 3. In a new, empty directory, download the script and check it:
+>
+>    ```
+>    curl -fsSLO https://github.com/kaybenleroll/decision-register/releases/download/v0.3.0/upgrade.sh
+>    curl -fsSLO https://github.com/kaybenleroll/decision-register/releases/download/v0.3.0/SHA256SUMS
+>    sha256sum -c SHA256SUMS --ignore-missing
+>    ```
+>
+> 4. Run `bash upgrade.sh 0.3.0 --dry-run`, then `bash upgrade.sh 0.3.0`. It backs up the data directory first, and says what to change if it cannot go on. If it stops part way, run the same command again.
+> 5. Restart Claude Code, and bring a suspended interview back with `/decision-register:restore <id>`.
+>
+> Unfinished interviews, and those suspended by a session change, are still pruned after 30 days.
 
 ### glibc guard (historical: v0.1.0 to v0.1.3, removed in #168)
 
@@ -68,13 +91,14 @@ fail as intended).
 
 ### Assets (REQ-73, REQ-74)
 
-From the first release after #168 the assets are `register.mjs` and `SHA256SUMS`. The `register-rs-linux-x86_64` row is historical (v0.1.0 to v0.1.3; those releases keep the asset).
+`register.mjs` is the single server asset; a release also publishes `upgrade.sh`, and `SHA256SUMS` lists both (from v0.3.0, #202; v0.2.0 has `register.mjs` and `SHA256SUMS` only). The `register-rs-linux-x86_64` row is historical (v0.1.0 to v0.1.3; those releases keep the asset).
 
 | Asset | Content | Notes |
 |---|---|---|
 | `register-rs-linux-x86_64` | Rust release binary | Linux x86_64 only (REQ-74). Dynamically linked against glibc. The floor is set by the `GLIBC_` symbol versions the binary references, not by the runner image (an older runner cannot raise it): measured highest is GLIBC_2.34, so the floor is glibc 2.34. A `build` step enforces it (see "glibc guard"). Install as `register-rs` and `chmod 755` (release downloads do not carry the mode). |
 | `register.mjs` | esbuild single-file bundle, ESM, target `node26`, no runtime dependencies | Needs Node 26 or newer (`engines`); platform independent. |
-| `SHA256SUMS` | `sha256sum` lines for the assets | Verify with `sha256sum -c SHA256SUMS` in the download directory. |
+| `upgrade.sh` | the upgrade script, `scripts/upgrade.sh` as tagged | From v0.3.0. Run as `bash upgrade.sh <version>` (release downloads do not carry the mode). |
+| `SHA256SUMS` | `sha256sum` lines for the assets | Verify with `sha256sum -c SHA256SUMS --ignore-missing` in the download directory. |
 
 Names carry no version, so `releases/latest/download/<name>` is stable for D1 (the repository is public: downloads need no
 credentials; for example `gh release download vX.Y.Z -R kaybenleroll/decision-register`). The name `register.mjs` is final (set A, decided 2026-11-21, G6, #10, #96; `register-rs` and `register-ts` are no longer final names after #168, and `register-ts` was never an asset); it is the public interface, so

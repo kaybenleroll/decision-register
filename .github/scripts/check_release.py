@@ -6,14 +6,16 @@ Run: python3 -I .github/scripts/check_release.py [--tag vX.Y.Z] [--ts PATH]
 Asserts that the plugin and the TypeScript package carry one version, equal to the tag when --tag is
 given (otherwise equal to the plugin version), and that the tool_schema in contract/tools.json equals the one the plugin
 hooks send. With --ts it also starts that built artefact, calls `status`, and checks that its server_version
-and tool_schema equal the expected values (so the asset that would be uploaded is the one checked). Exit status 1 on any
-failure.
+and tool_schema equal the expected values (so the asset that would be uploaded is the one checked). When a SHA256SUMS
+file lies beside that artefact, every file it lists must be present with that checksum, and an upgrade.sh beside it must
+be listed (releases before 0.3.0 publish none, so a directory without it passes). Exit status 1 on any failure.
 
 Note on REQ-77 ("versioned separately"): the build plan's R1 acceptance asks for the plugin version and tool_schema to be
 asserted equal across plugin and binary before release. This script enforces equal versions at release time only (one tag
 is one repository state); ordinary CI does not call it with --tag.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -58,6 +60,27 @@ def status_of(cmd):
     return json.loads(replies[2]["content"][0]["text"])
 
 
+def check_sums(directory):
+    """Verify the SHA256SUMS of an asset directory, if it has one."""
+    sums = os.path.join(directory, "SHA256SUMS")
+    if not os.path.isfile(sums):
+        return
+    listed = set()
+    with open(sums) as f:
+        for line in f.read().splitlines():
+            want, _, name = line.partition(" ")
+            name = name[1:]  # the second separator character: a space, or * in binary mode
+            listed.add(name)
+            path = os.path.join(directory, name)
+            got = None
+            if os.path.isfile(path):
+                with open(path, "rb") as asset:
+                    got = hashlib.sha256(asset.read()).hexdigest()
+            check(got == want, "SHA256SUMS matches %s" % name)
+    if os.path.isfile(os.path.join(directory, "upgrade.sh")):
+        check("upgrade.sh" in listed, "SHA256SUMS lists upgrade.sh")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag")
@@ -78,6 +101,9 @@ def main():
     hooks = jload("plugin/hooks/hooks.json")["hooks"]
     sent = {h["input"]["tool_schema"] for g in hooks.values() for x in g for h in x["hooks"] if "tool_schema" in h["input"]}
     check(sent == {schema}, "plugin hooks send tool_schema %s, contract is %s" % (sorted(sent), schema))
+
+    if a.ts:
+        check_sums(os.path.dirname(os.path.abspath(a.ts)))
 
     for name, cmd in (("register.mjs", ["node", a.ts] if a.ts else None),):
         if cmd is None:
