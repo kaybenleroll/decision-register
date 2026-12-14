@@ -960,3 +960,26 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 - Not run [assistant]: a Claude Code session (it needs a login), so its reading of the settings `env` block and its `PATH`, and the hooks, are not covered. `claude mcp list` did not start the server (folder not trusted).
 - README defects found and fixed [assistant]: no install-from-GitHub steps (only a local-path marketplace, and download commands for v0.1.3 only); `gh release download` fails without a GitHub login (exit 4), so the commands now use `curl`; `python3` was not listed as needed for the no-op stub (without it, and with no bundle, the launcher fails on `exec python3` instead of answering `unavailable`).
 - Unchanged: the REQ-75 tag `[verified: docs; install from a second clone untested]`; changing it needs the user's approval.
+
+## 2026-12-14 (two live interviews on v0.2.0 code; upgrade decisions; Refs #198, Refs #202, Refs #225)
+
+- Done [assistant]: two live `grill-me` interviews (2026-12-11 and 2026-12-13) recorded in `docs/evidence/live-run-8-v020-interviews.md`. In the second, defer, suspend, `/clear`, restore, pause and unpause behaved as expected. Both used the working-tree plugin and bundle at main f580d91, not a release install, so neither counts for #198 or #209.
+- Measured [assistant]: which uninstall and marketplace routes delete plugin data (`docs/evidence/upgrade-data-routes.md`), Claude Code 2.1.346; the scope cases used a directory-source marketplace. No real journal was run through an upgrade sequence.
+- Filed during the work: #223, #226, kaybenleroll/dotfiles#808.
+- The proposed answers were stress-tested before acceptance; Q3, Q4, Q8 and Q9 changed. #202's "Done when" now carries the Q2 wording. Nothing is built.
+
+| Item | Decision | Decided by |
+|---|---|---|
+| Q1 | Journals stay in the plugin data directory; upgrade with `uninstall --keep-data`; warn beside every plain uninstall or marketplace remove instruction. | user |
+| Q2 | #202 criterion: the documented upgrade keeps unfinished and suspended interviews usable, with data-loss warnings beside the other routes. | user, on recommendation |
+| Q3 | `uninstall --keep-data` for every listed install (all scopes and projects); no `marketplace remove` while any remains; then add `@tag` and install. State-checked steps, safe to re-run; stop on a moved project directory; stop before uninstalling if a settings declaration of the marketplace would make the add fail or be reverted. | user, on recommendation |
+| Q4 | Default bundle path `~/.local/share/decision-register/current/register.mjs`; mise and `PATH` installs stay supported (the script copies nothing, checks their server is already the target version, else stops with instructions). The launcher-resolution check applies. | user, on recommendation |
+| Q5 | `scripts/upgrade.sh`, fetched from the newest release and given the target version; verifies the download before touching the plugin; refuses a target below v0.2.0 or one that cannot read the existing journals' schema. | user, on recommendation |
+| Q6 | #225: run the hook-output spike first. No `tool_schema` bump in v0.3.0; if no notice is possible without one, ship only the budget rebuild. The REQ-32 and REQ-52 text still needs the user's approval. | user, on recommendation |
+| Q7 | Allow unfinished interviews at upgrade; the default route is suspend before, restore after; correct the #225 behaviour. | user, on recommendation |
+| Q8 | Live tests in an isolated config on this machine (`env -i`, minimal `PATH`, own `HOME`; the user logs in once). #209's clean-machine criterion is unchanged and is run separately later. | user, on recommendation |
+| Q9 | Refuse to upgrade while a pid file has a live owner, with an override flag; also print "close all sessions, then restart". | user, on recommendation |
+| Q10 | Copy the plugin data directory to a timestamped folder under `~/.local/share/decision-register/backups/` first; never auto-delete it; document the restore. | user, on recommendation |
+| Q11 | #202 test (proposed: on-demand script using the real CLI in an isolated config, no CI install of Claude Code). | deferred by the user |
+| Q12 | The upgrade script refuses a target below v0.2.0; the manual README route stays. | model |
+| Q13 | "v0.2.0 interviews still load" is shown by fixtures written by the released v0.2.0 bundle, committed as conformance scenarios. | model |
