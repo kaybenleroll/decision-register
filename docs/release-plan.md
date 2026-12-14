@@ -143,7 +143,7 @@ gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p 
 (cd "$d" && sha256sum -c SHA256SUMS --ignore-missing)
 ```
 
-The matching plugin comes from the tag-pinned marketplace, `claude plugin marketplace add kaybenleroll/decision-register@v0.1.3`, then `claude plugin install decision-register@decision-register` (verified 2026-12-09 in an isolated config directory; removing an already configured marketplace deletes the plugin data, interview journals included: back it up first, see plugin/README.md, "Switching or re-pinning versions").
+The matching plugin comes from the tag-pinned marketplace, `claude plugin marketplace add kaybenleroll/decision-register@v0.1.3`, then `claude plugin install decision-register@decision-register` (verified 2026-12-09 in an isolated config directory; removing an already configured marketplace deletes the plugin data, interview journals included: back it up first, see plugin/README.md, "Upgrading").
 The bundle has no `--version` (it starts the server and blocks on stdin), so verify with the `initialize` handshake.
 
 Order for the bundle (`REGISTER_IMPL` unset or `ts`; REQ-73, decided in #94; implemented in `plugin/bin/register-launch`, checked by
@@ -250,6 +250,8 @@ A plugin enabled before the binary exists runs silently with no record until ste
 - (Resolved: `publish` and the tag-on-`main` ancestor check ran for v0.1.0 and v0.1.1, `release.yml` success, and both
   releases are published.)
 - (Verified 2026-11-28, #32 close-out, https://github.com/kaybenleroll/decision-register/issues/32#issuecomment-7246883173) Marketplace install on a second clone (R1 acceptance, REQ-75). On <machine-B> (WSL2, Claude Code 2.1.331) a plain `claude plugin update` stayed at 0.1.1 (marketplace pinned to the v0.1.1 ref), so the labelled fallback ran: remove the marketplace, re-add `kaybenleroll/decision-register@v0.1.3`, reinstall. The plugin went 0.1.1 to 0.1.3, was listed, and the marketplace clone was at HEAD 53576fb (tag v0.1.3). Caveats: this is an update by re-add, not a first-time add; the marketplace is now pinned to v0.1.3, so later releases need a re-pin. Still unverified: any background-credential failure.
+  **Warning, added 2026-12-14 (#202):** do not repeat this fallback. Removing the marketplace deletes the plugin data,
+  interview journals included; upgrade as plugin/README.md, "Upgrading", describes.
 - (Verified 2026-11-28, #146) The seeded-failure demonstration on a real CI run. `seeded-failure-demo.yml`, dispatched on `main`
   at 83214fa (PR #148): run https://github.com/kaybenleroll/decision-register/actions/runs/46091772282, all three jobs succeeded
   (`rust-unit`, `ts-unit` and `conformance`), meaning each seeded run exited non-zero and each control run exited zero. Throwaway
@@ -298,7 +300,7 @@ A plugin enabled before the binary exists runs silently with no record until ste
 
 The launcher default is now the TypeScript bundle. A machine installed from v0.1.3 (or earlier) runs `register-rs` by default; after the plugin updates past #168 that default is gone, and the launcher serves the no-op stub (`register unavailable: binary not found`, hidden failure: section 4, install order) until the bundle is found. Per machine:
 
-(If moving the plugin off a tag-pinned marketplace means removing the marketplace, that deletes the interview journals: back them up first, see plugin/README.md, "Switching or re-pinning versions".)
+(If moving the plugin off a tag-pinned marketplace means removing the marketplace, that deletes the interview journals: back them up first, see plugin/README.md, "Upgrading".)
 
 1. Get `register.mjs`: the v0.1.3 release carries it (`gh release download v0.1.3 -R kaybenleroll/decision-register -p register.mjs -p SHA256SUMS`, then `sha256sum -c SHA256SUMS --ignore-missing`), or build it (`cd impl/ts && npm ci && npm run build`). Node 26 or newer must be on the `PATH` of the Claude Code process.
 2. Put `register.mjs` on the `PATH` of the Claude Code process (for example the mise `register.mjs` stanza in section 4), or set `REGISTER_TS_BUNDLE=/path/to/register.mjs` in the environment of the Claude Code process.

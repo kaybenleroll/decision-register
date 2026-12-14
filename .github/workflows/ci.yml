@@ -97,8 +97,10 @@ jobs:
           python3 -I scripts/selftest_session_tokens.py
           python3 -I scripts/selftest_scratch_refs.py
           python3 -I scripts/selftest_sensitive.py
+          python3 -I scripts/selftest_uninstall_warnings.py
           python3 -I scripts/check_scratch_refs.py
           python3 -I scripts/check_sensitive.py
+          python3 -I scripts/check_uninstall_warnings.py
 
       - name: Launcher and plugin checks (the TypeScript build reached through the launcher)
         run: python3 -I conformance/check_launcher.py
