@@ -5,8 +5,11 @@
 #                                    an explicit override never falls through to another bundle)
 #                                 2. <plugin>/../impl/ts/dist/register.mjs, if it exists (a repository
 #                                    checkout under development beats an installed release)
-#                                 3. the first register.mjs found on PATH (an installed release; a marketplace
-#                                    copy of the plugin has no repository-relative bundle, so this serves it)
+#                                 3. ${XDG_DATA_HOME:-$HOME/.local/share}/decision-register/current/register.mjs,
+#                                    if it exists (the default install written by upgrade.sh)
+#                                 4. the first register.mjs found on PATH (an installed release)
+#                               A marketplace copy of the plugin has no repository-relative bundle, so 1, 3 or 4
+#                               serves it.
 #                               node must be on PATH, else the stub.
 #   REGISTER_IMPL=rs          : the Rust build is retired (tag retired-rust, #168): the stub, with a stderr reason
 #   REGISTER_IMPL=off or any other value, or the chosen implementation is missing: a no-op stub server
@@ -29,6 +32,8 @@ ts)
         bundle=$REGISTER_TS_BUNDLE
     elif [ -f "$here/../../impl/ts/dist/register.mjs" ]; then
         bundle=$here/../../impl/ts/dist/register.mjs
+    elif [ -f "${XDG_DATA_HOME:-$HOME/.local/share}/decision-register/current/register.mjs" ]; then
+        bundle=${XDG_DATA_HOME:-$HOME/.local/share}/decision-register/current/register.mjs
     else
         oldifs=$IFS
         IFS=:

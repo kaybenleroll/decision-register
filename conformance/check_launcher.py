@@ -7,8 +7,11 @@ Positive checks that the launcher reaches the REAL server and does not mask a mi
        serve the stub (serverInfo name register-stub).
 The TypeScript bundle order (REQ-73) is checked on copies of the launcher in a temp tree under .scratch/launcher-check/,
 so the repository-relative path cannot match unless a check builds it: 1. $REGISTER_TS_BUNDLE (a missing file serves the
-stub, no fall-through), 2. <plugin>/../impl/ts/dist/register.mjs, 3. the first register.mjs on PATH. A decoy
-register.mjs that is not a server sits on PATH in the ordering checks, so a wrong order fails instead of passing. The
+stub, no fall-through), 2. <plugin>/../impl/ts/dist/register.mjs, 3. $XDG_DATA_HOME (or ~/.local/share)
+/decision-register/current/register.mjs, 4. the first register.mjs on PATH. A decoy
+register.mjs that is not a server sits on PATH or at current/ in the ordering checks, so a wrong order fails instead of
+passing. Every launcher run gets an empty HOME and XDG_DATA_HOME under .scratch/launcher-home/, so an install of the
+person running the checks cannot change them. The
 stub and no-PATH-hit checks use an explicit PATH (node, python3, /usr/bin:/bin, no mise dirs) so an ambient bundle cannot
 change them and a missing node cannot pass them vacuously.
 A real server is recognised by serverInfo.name not being register-stub, only contract tools listed (all seventeen), and a `status`
@@ -24,6 +27,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAUNCH = os.path.join(ROOT, "plugin", "bin", "register-launch")
+HOME = os.path.join(ROOT, ".scratch", "launcher-home")  # isolated; main() empties it
 TOOLS = json.load(open(os.path.join(ROOT, "contract", "tools.json")))
 SCHEMA = TOOLS["tool_schema"]
 NAMES = set(TOOLS["tools"] if isinstance(TOOLS["tools"], dict) else [t["name"] for t in TOOLS["tools"]])
@@ -37,9 +41,9 @@ def report(ok, name, why=""):
 
 
 def talk(env_extra, path=None, drop=(), launch=LAUNCH):
-    env = dict(os.environ)
+    env = dict(os.environ, HOME=HOME, XDG_DATA_HOME=os.path.join(HOME, "xdg"))
     for k in ("REGISTER_IMPL", "REGISTER_TS_BUNDLE") + tuple(drop):
-        env.pop(k, None)
+        env.pop(k, None)  # drop applies to the isolated values too
     env.update(env_extra)
     if path is not None:
         env["PATH"] = path
@@ -177,6 +181,18 @@ def has_bundle(d):
     return os.path.isfile(os.path.join(d, "register.mjs"))
 
 
+def put_current(data_home, source=None):
+    """Writes <data_home>/decision-register/current/register.mjs: a copy of source, or else the decoy."""
+    d = os.path.join(data_home, "decision-register", "current")
+    os.makedirs(d)
+    if source:
+        shutil.copy(source, os.path.join(d, "register.mjs"))
+    else:
+        with open(os.path.join(d, "register.mjs"), "w") as f:
+            f.write('process.stderr.write("%s\\n");\nprocess.exit(1);\n' % DECOY_MARK)
+    return data_home
+
+
 def bundle_order_checks(bundle, clean_path):
     """The ts resolution order on launcher copies in a temp tree; see the module docstring."""
     node, py = sh_which("node"), sh_which("python3")
@@ -232,10 +248,38 @@ def bundle_order_checks(bundle, clean_path):
            "ts 2 beats 3: the checkout bundle wins over a (decoy) register.mjs on PATH")
     report(is_real(talk(dict(ts, REGISTER_TS_BUNDLE=""), real_dir + os.pathsep + plain, launch=bare)),
            "ts: an empty REGISTER_TS_BUNDLE counts as unset (falls to PATH)")
-    report(is_stub(talk(ts, plain, launch=bare), missing), "ts: no override, no checkout bundle and no register.mjs on PATH serves the stub")
+    report(is_stub(talk(ts, plain, launch=bare), missing),
+           "ts: no override, checkout bundle, current/ or register.mjs on PATH serves the stub")
+
+    real_data = put_current(os.path.join(tmp, "data-real"), bundle)
+    decoy_data = put_current(os.path.join(tmp, "data-decoy"))
+    empty_data = os.path.join(tmp, "data-empty")
+    os.makedirs(os.path.join(empty_data, "decision-register"))
+    report(is_real(talk(dict(ts, XDG_DATA_HOME=real_data), plain, launch=bare)), "ts 3: current/register.mjs is used when present")
+    report(is_real(talk(dict(ts, XDG_DATA_HOME=decoy_data, REGISTER_TS_BUNDLE=os.path.join(other_dir, "register.mjs")),
+                        plain, launch=bare)),
+           "ts 1 beats 3: REGISTER_TS_BUNDLE wins over a (decoy) current/register.mjs")
+    report(is_real(talk(dict(ts, XDG_DATA_HOME=decoy_data), plain, launch=checkout)),
+           "ts 2 beats 3: the checkout bundle wins over a (decoy) current/register.mjs")
+    report(is_real(talk(dict(ts, XDG_DATA_HOME=real_data), with_decoy, launch=bare)),
+           "ts 3 beats 4: current/register.mjs wins over a (decoy) register.mjs on PATH")
+    report(is_real(talk(dict(ts, XDG_DATA_HOME=empty_data), real_dir + os.pathsep + plain, launch=bare)),
+           "ts: a missing current/register.mjs falls through to PATH")
+    # XDG_DATA_HOME against the HOME default: each side gets the decoy in turn
+    home_real, home_decoy = os.path.join(tmp, "home-real"), os.path.join(tmp, "home-decoy")
+    put_current(os.path.join(home_real, ".local", "share"), bundle)
+    put_current(os.path.join(home_decoy, ".local", "share"))
+    report(is_real(talk(dict(ts, HOME=home_decoy, XDG_DATA_HOME=real_data), plain, launch=bare)),
+           "ts 3: XDG_DATA_HOME is honoured over $HOME/.local/share")
+    report(is_real(talk(dict(ts, HOME=home_real), plain, drop=("XDG_DATA_HOME",), launch=bare)),
+           "ts 3: with XDG_DATA_HOME unset, $HOME/.local/share is used")
+    report(is_real(talk(dict(ts, HOME=home_real, XDG_DATA_HOME=""), plain, launch=bare)),
+           "ts 3: an empty XDG_DATA_HOME counts as unset")
 
 
 def main():
+    shutil.rmtree(HOME, ignore_errors=True)
+    os.makedirs(HOME)
     static_checks()
     missing = "register unavailable: binary not found"
     path = os.environ.get("PATH", "")

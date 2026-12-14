@@ -19,7 +19,7 @@ The launcher starts the TypeScript implementation (the only one; the Rust build 
 
 | `REGISTER_IMPL` | Starts |
 |---|---|
-| unset or `ts` | `node <bundle>`, the first bundle of this order: 1. `$REGISTER_TS_BUNDLE` (non-empty), 2. `impl/ts/dist/register.mjs` relative to the repository, 3. the first `register.mjs` on `PATH` |
+| unset or `ts` | `node <bundle>`, the first bundle of this order: 1. `$REGISTER_TS_BUNDLE` (non-empty), 2. `impl/ts/dist/register.mjs` relative to the repository, 3. `${XDG_DATA_HOME:-~/.local/share}/decision-register/current/register.mjs`, 4. the first `register.mjs` on `PATH` |
 | `off`, the retired `rs` (the stub says so), or any other value | the no-op stub (`plugin/bin/register-stub.py`, Python standard library only) |
 
 Build: `cd impl/ts && npm ci && npm run build` (Node 26). When the chosen
@@ -33,11 +33,13 @@ TypeScript bundle order (`REGISTER_IMPL` unset or `ts`), first match wins; `node
    fall through to the other sources, so an explicit override never silently runs something else.
 2. `impl/ts/dist/register.mjs` relative to the plugin (`<plugin>/../impl/ts/dist/register.mjs`), when it exists:
    a repository checkout (`--plugin-dir`) under development.
-3. The first `register.mjs` on `PATH` (an installed release, for example from a GitHub release placed on `PATH`).
+3. `${XDG_DATA_HOME:-~/.local/share}/decision-register/current/register.mjs`, when it exists: the default install
+   written by `upgrade.sh`.
+4. The first `register.mjs` on `PATH` (an installed release, for example from a GitHub release placed on `PATH`).
 
 A plugin installed from a marketplace is copied away from the repository, so it has no repository-relative bundle and
-step 3 (or step 1) serves it. Consequence for development runs: while a built `impl/ts/dist/register.mjs` exists in
-the checkout, step 2 wins over any installed `register.mjs` on `PATH`; to run the installed bundle from a checkout, set
+step 3 or 4 (or step 1) serves it. Consequence for development runs: while a built `impl/ts/dist/register.mjs` exists in
+the checkout, step 2 wins over any installed `register.mjs`; to run the installed bundle from a checkout, set
 `REGISTER_TS_BUNDLE` to it. Only a
 `PATH` that the Claude Code process itself carries counts (a shell without `mise activate`, or a GUI launch, may not
 have the install directory on it; untested, see `docs/release-plan.md` section 5).

@@ -97,13 +97,13 @@ environment of the Claude Code process (the start command has no variable expans
 
 | `REGISTER_IMPL` | The launcher runs | Where it looks |
 |---|---|---|
-| unset or `ts` | `node <bundle>` | the first of: `$REGISTER_TS_BUNDLE` (non-empty), `<plugin>/../impl/ts/dist/register.mjs` (a repository checkout), the first `register.mjs` on `PATH` |
+| unset or `ts` | `node <bundle>` | the first of: `$REGISTER_TS_BUNDLE` (non-empty), `<plugin>/../impl/ts/dist/register.mjs` (a repository checkout), `${XDG_DATA_HOME:-~/.local/share}/decision-register/current/register.mjs`, the first `register.mjs` on `PATH` |
 | `rs` (retired) | the no-op stub, with the reason "Rust build retired" on stderr | `plugin/bin/register-stub.py` |
 | `off` or anything else | the no-op stub | `plugin/bin/register-stub.py` |
 
 A missing implementation serves the stub with `register unavailable: binary not found` on stderr; it is never success.
 
-Trying a release: download `register.mjs` and `SHA256SUMS`, check with `sha256sum -c`, keep `register.mjs` somewhere stable, then `REGISTER_TS_BUNDLE=/path/to/register.mjs claude` (with `register.mjs` in a `PATH` directory and no checkout bundle, `REGISTER_TS_BUNDLE` can be left out). The choice applies to sessions started afterwards.
+Trying a release: download `register.mjs` and `SHA256SUMS`, check with `sha256sum -c`, keep `register.mjs` somewhere stable, then `REGISTER_TS_BUNDLE=/path/to/register.mjs claude` (with `register.mjs` in a `PATH` directory, no checkout bundle and no `current/register.mjs`, `REGISTER_TS_BUNDLE` can be left out). The choice applies to sessions started afterwards.
 The download commands (shown for v0.1.3):
 
 ```
@@ -122,9 +122,11 @@ Order for the bundle (`REGISTER_IMPL` unset or `ts`; REQ-73, decided in #94; imp
 1. `$REGISTER_TS_BUNDLE`, if set and non-empty. A missing file serves the stub and does not fall through, so an explicit
    override never silently runs another bundle.
 2. `<plugin>/../impl/ts/dist/register.mjs`, if it exists. A checkout under development beats an installed release.
-3. The first `register.mjs` on `PATH` (an installed release). A plugin installed from the marketplace is copied away from
+3. `${XDG_DATA_HOME:-~/.local/share}/decision-register/current/register.mjs`, if it exists (the default install written
+   by `upgrade.sh`).
+4. The first `register.mjs` on `PATH` (an installed release). A plugin installed from the marketplace is copied away from
    the repository (assumed from the documented marketplace behaviour; a marketplace update to v0.1.3 on a second clone was observed on 2026-11-28, section 5; REQ-75), so
-   it has no repository-relative bundle and this step serves it.
+   it has no repository-relative bundle and step 3 or this step (or step 1) serves it.
 
 Then `node` must be on `PATH`, else the stub. The launcher runs the file as `node <file>`, so it need not be executable.
 Whether an environment variable set in `settings.json` `env` reaches the MCP server process is unverified, and so is
