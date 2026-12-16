@@ -17,6 +17,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { describeError, log } from "./log.ts";
+
 export interface PidRecord {
   pid: number;
   start: number | null;
@@ -33,8 +35,30 @@ export const holdsClaim = (id: string): boolean => heldClaims.has(id);
 export const noteClaim = (id: string): void => void heldClaims.add(id);
 export const dropClaim = (id: string): void => void heldClaims.delete(id);
 
-/** Raised when another claimer wins (message `journal already claimed`). */
+/**
+ * Raised when another claimer wins (message starts `journal already claimed`; the
+ * contract text, contract/runtime.md "Pid file and claim").
+ */
 export class ClaimError extends Error {}
+
+/**
+ * Raised when a file-system failure, not another claimer, stopped a claim. Carries the
+ * errno `code` and `syscall`; its message never holds a path.
+ */
+export class ClaimFsError extends Error {
+  readonly code: string | undefined;
+  readonly syscall: string | undefined;
+  constructor(cause: unknown) {
+    super(describeError(cause));
+    const { code, syscall } = (cause ?? {}) as {
+      code?: unknown;
+      syscall?: unknown;
+    };
+    this.code = typeof code === "string" ? code : undefined;
+    this.syscall = typeof syscall === "string" ? syscall : undefined;
+    this.cause = cause;
+  }
+}
 
 export const pidPath = (dir: string, id: string): string =>
   join(dir, `${id}.pid`);
@@ -113,6 +137,11 @@ export function ownerAlive(content: string | null, ownClaim: boolean): boolean {
   if (rec === null) return false;
   if (rec.pid === process.pid) return ownClaim;
   if (!pidExists(rec.pid)) return false;
+  // F0126: a record with `start: null` (the start time could not be read when it was
+  // written) cannot be checked against pid reuse, so a live process with that pid counts
+  // as the owner. Deliberate: it errs towards "claimed", never towards taking over a live
+  // owner's journal; the cost is a stale file kept alive by an unrelated process, which
+  // `discard` clears. No behaviour change.
   return rec.start === null || startTime(rec.pid) === rec.start;
 }
 
@@ -125,14 +154,21 @@ export function readPid(path: string): string | null {
   }
 }
 
-/** Exclusive create (`O_CREAT|O_EXCL|O_WRONLY`, mode 0600); EEXIST propagates. */
+/**
+ * Exclusive create (`O_CREAT|O_EXCL|O_WRONLY`, mode 0600); any failure propagates (EEXIST
+ * when the file exists). A failed write removes the file this call created.
+ */
 export function createPid(path: string, rec: PidRecord): void {
   const fd = openSync(path, "wx", 0o600);
   try {
     writeSync(fd, encode(rec));
-  } finally {
+  } catch (e) {
+    // The file is ours (the exclusive open succeeded): do not leave it empty or partial.
     closeSync(fd);
+    removeFile(path);
+    throw e;
   }
+  closeSync(fd);
 }
 
 /** Removes a file, ignoring one that is already gone. */
@@ -147,44 +183,54 @@ export function removeFile(path: string): void {
 /**
  * Claims `<id>.pid` for this process, replacing the stale content `expected` (null if
  * the caller saw no file): rename aside, verify, exclusive create, delete the aside.
- * Throws `ClaimError` when another claimer won. `between` runs after the rename-aside,
- * for tests of the race.
+ * Throws `ClaimError` when another claimer won and `ClaimFsError` when a file-system
+ * failure stopped the claim. `between` runs after the rename-aside, for tests of the
+ * race; `rename` replaces `renameSync`, so tests can fail the restore.
  */
 export function claim(
   dir: string,
   id: string,
   expected: string | null,
   between?: () => void,
+  rename: (from: string, to: string) => void = renameSync,
 ): void {
   const path = pidPath(dir, id);
   let aside: string | null = null;
   if (expected !== null || existsSync(path)) {
     const target = `${path}.stale-${process.pid}-${randomBytes(4).toString("hex")}`;
     try {
-      renameSync(path, target);
+      rename(path, target);
       aside = target;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-        throw new ClaimError("journal already claimed");
+        throw new ClaimFsError(e);
       }
     }
   }
   between?.();
   if (aside !== null && readPid(aside) !== expected) {
     // Another claimer's live file: put it back unless a new one exists, then fail.
+    let left = "";
     if (!existsSync(path)) {
       try {
-        renameSync(aside, path);
-      } catch {
-        // leave it
+        rename(aside, path);
+      } catch (e) {
+        log("restoring the pid file failed", e);
+        left = ` (pid file left aside: ${describeError(e)})`;
       }
     }
-    throw new ClaimError("journal already claimed");
+    throw new ClaimError(`journal already claimed${left}`);
   }
   try {
     createPid(path, ownRecord(id));
-  } catch {
-    throw new ClaimError("journal already claimed");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") {
+      throw new ClaimError("journal already claimed");
+    }
+    // Not restoring the aside: it is the verified-stale record, a missing and a stale pid
+    // file both mean "no owner", prune removes `.stale-*` after an hour, and a rename back
+    // could overwrite a winning claimer's live file. createPid removed any partial file.
+    throw new ClaimFsError(e);
   }
   if (aside !== null) removeFile(aside);
 }

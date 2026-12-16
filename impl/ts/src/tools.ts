@@ -401,9 +401,19 @@ export class App {
     let id = newInterviewId();
     let journal = new Journal(id);
     // The pid file is created exclusively before the first event; a clash draws a new id.
-    while (!journal.createPidFile()) {
-      id = newInterviewId();
-      journal = new Journal(id);
+    for (;;) {
+      const made = journal.createPidFile();
+      if (made === "created") {
+        journal.adoptPidFile();
+      } else if (made !== "taken") {
+        // Fail open: the interview runs without a pid file (so it looks unowned).
+        log("creating the pid file failed", made.failed);
+      } else {
+        id = newInterviewId();
+        journal = new Journal(id);
+        continue;
+      }
+      break;
     }
     this.interviewId = id;
     this.journal = journal;
@@ -788,6 +798,7 @@ export class App {
       claim(dir, id, seen);
     } catch (e) {
       if (e instanceof ClaimError) throw new ToolError(e.message);
+      // A ClaimFsError names the fs failure (code and syscall), not "already claimed".
       log("claim failed", e);
       throw new ToolError(`cannot claim ${id}: ${describeError(e)}`);
     }

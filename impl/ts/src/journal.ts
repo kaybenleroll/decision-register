@@ -59,19 +59,20 @@ export class Journal {
   }
 
   /**
-   * Creates the pid file exclusively, before the first event (REQ-52). Returns false when
-   * the id is already taken (draw another); any other failure fails open and returns true.
+   * Creates the pid file exclusively, before the first event (REQ-52). Returns "created",
+   * "taken" (the id exists: draw another) or `{ failed }` (any other failure; the caller
+   * fails open). It has no side effects on this journal: the caller records a claim
+   * (`adoptPidFile`) on "created" only.
    */
-  createPidFile(): boolean {
+  createPidFile(): "created" | "taken" | { failed: unknown } {
     try {
       mkdirSync(this.dir, { recursive: true, mode: 0o700 });
       createPid(pidPath(this.dir, this.id), ownRecord(this.id));
-      this.hasPid = true;
-      noteClaim(this.id);
+      return "created";
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "EEXIST") return false;
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") return "taken";
+      return { failed: e };
     }
-    return true;
   }
 
   /** Marks the pid file as claimed by this process (after a resume claim). */
