@@ -19,6 +19,12 @@ without a valid precedence number.
 
 Log (newest first)
 
+(no bump, 2026-12-16, issue #223, user-authorised amendments to REQ-23, REQ-27 and REQ-43)  An allowed finish
+attempt while the register has no items leaves the interview active: no `complete` event, and the decision log is
+written with state active. journal.md "Written when" of `complete` and tools.json state_matrix.check_stop.active
+say so. No tool name, parameter, result shape, journal event shape or matched error text changes, so tool_schema
+stays 6 and journal_schema stays 3.
+
 tool_schema 6  (2026-12-08, issue #187, user decisions of 2026-12-04 on #172 and the approved requirements
 amendments REQ-26/27/38/40/41/45/52/60-63/77/94-99)  Suspend and restore, then pause and unpause (REQ-94), then
 defer (REQ-97; all of the same unreleased schema 6, no further bump; the plugin command files are not declared

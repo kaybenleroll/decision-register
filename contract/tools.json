@@ -3480,7 +3480,7 @@
   "check_stop": {
    "none": "result {}: allows and clears prompt_seen",
    "pending": "result {}: allows; the second check stands the interview down",
-   "active": "result {} or a block decision (REQ-42, REQ-43); while paused (REQ-94) every branch still runs (hook event, classifier, presented, complete transition, log writes) but the result is never a block and the block counters do not move",
+   "active": "result {} or a block decision (REQ-42, REQ-43); while paused (REQ-94) every branch still runs (hook event, classifier, presented, complete transition, log writes) but the result is never a block and the block counters do not move; an allowed finish attempt with an empty register stays active",
    "complete": "result {}: allows every turn"
   },
   "suspend": {

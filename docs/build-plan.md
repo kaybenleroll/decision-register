@@ -89,7 +89,7 @@ Ids are stable; one row = one suite scenario. The seven spike-3 scenarios (A1 to
 | S-22b start while pending, active or complete is a no-op returning the id, state intact | REQ-22 |
 | S-22c new start archives only the server's own earlier journal | REQ-22, REQ-61 |
 | S-22d interview ids match `iv-<UTC timestamp>-<8 hex>`; two servers run in turn on one project never reuse an id; server-assigned item ids are `Q<n>` (next unused) and caller-supplied ids are kept | REQ-22, REQ-23, REQ-30 |
-| S-23a allowed finish attempt writes the log; with nothing open the interview becomes `complete`, journal kept | REQ-23, REQ-27, REQ-63 |
+| S-23a allowed finish attempt writes the log; with nothing open and at least one item the interview becomes `complete`, journal kept | REQ-23, REQ-27, REQ-63 |
 | S-23b `reopen`, `log_item` or `resolve` (of a user-parked item) in `complete` returns it to `active`; no implicit start; a failing `park` (nothing is parkable in `complete`), `resolve` or `reopen` leaves it `complete` | REQ-21, REQ-23, REQ-27 |
 | S-23c `end_interview` with items open refused; with `abandon` and reason accepted; log says "ended incomplete by the model" | REQ-23, REQ-50 |
 | S-23d log file name carries the interview id; second interview does not overwrite | REQ-23 |
@@ -97,6 +97,7 @@ Ids are stable; one row = one suite scenario. The seven spike-3 scenarios (A1 to
 | S-23f `end_interview` after the replay step ends a complete interview as normal; journal archived | REQ-23, REQ-27 |
 | S-23g `status` and `end_interview` do not return a `complete` interview to `active`; `status` after `end_interview` reports state `none` | REQ-23, REQ-27 |
 | S-23h `end_interview` per state: `none` errors "no interview to end"; `pending` without `mode: plain` errors; `mode: plain` outside pending errors; `abandon: true` with nothing open errors; `abandon` without `reason` (and `reason` without `abandon`) rejected as invalid arguments; the result carries `decision_log` | REQ-23, REQ-27 |
+| S-23i an allowed finish attempt while the register has no items leaves the interview `active` (no `complete` event, log written with state `active`); an unlogged question is then blocked and `pause` succeeds | REQ-23, REQ-27, REQ-43 |
 | S-26a different `session_id` on a hook call while items are open ends the old interview as abandoned, log flagged incomplete, journal archived, gate inactive; with nothing open it ends without the flag | REQ-26 |
 | S-26b start after session change ends old then starts new (check precedes REQ-22 no-op) | REQ-22, REQ-26 |
 | S-26c same-session repeated hook calls do not end it | REQ-26 |
@@ -110,7 +111,7 @@ Ids are stable; one row = one suite scenario. The seven spike-3 scenarios (A1 to
 | S-27b hook-started interview is `pending`; a second Stop check with no model-facing register call stands it down: gate off, log note "skill did not engage", mode `not engaged` | REQ-27, REQ-62 |
 | S-27c engagement: `begin_interview` (register), `log_item`, `resolve`, `park` or `reopen` makes a pending interview `active`; `status` alone does not | REQ-27, REQ-21 |
 | S-27d `end_interview` with `mode: plain` stands a pending interview down at once, not flagged incomplete, log mode `plain` | REQ-27, REQ-23, REQ-62 |
-| S-27e `complete` state: Stop gate allows every turn including an unlogged question and a further finish attempt; only a mutating call returns it to `active` | REQ-27, REQ-23, REQ-43 |
+| S-27e `complete` state (entered only with at least one item): Stop gate allows every turn including an unlogged question and a further finish attempt; only a mutating call returns it to `active` | REQ-27, REQ-23, REQ-43 |
 | S-30a item fields round-trip through `status` | REQ-30 |
 | S-30b a `log_item` carrying a caller-supplied `id` already used errors `duplicate id: <id>`, logs nothing and writes no journal event | REQ-30 |
 | S-31a resolve without answer, source or rationale rejected; whitespace-only rejected; multi-line rationale rejected | REQ-31 |
@@ -166,10 +167,10 @@ Ids are stable; one row = one suite scenario. The seven spike-3 scenarios (A1 to
 | S-43s presented is every concerned item in creation order, not label or lexical order (Q2 before Q10) | REQ-43 |
 | S-43t question-mark test stripping: only backtick fences, one-line inline code, https? URLs and `>` quote lines are removed, in that order; only the ASCII ? counts | REQ-43 |
 | S-43u label and code details: closing wrapper after a line-start label (`**Q1**.`), multi-digit list markers, marker needs a space, only single-backtick code stripped (`?` in double backticks counts); unlogged block reason text not asserted | REQ-43 |
-| S-43v closing replay (closure sentence, closed offer, one trailing `?`, no live item concerned) is a finish attempt: blocked while an item is Open, allowed and complete once nothing is unresolved | REQ-43, REQ-46 |
+| S-43v closing replay (closure sentence, closed offer, one trailing `?`, no live item concerned) is a finish attempt: blocked while an item is Open, allowed and complete once nothing is unresolved and the register has at least one item | REQ-43, REQ-46 |
 | S-43w partial replay with a guard word, a final sentence without a closed-offer opener, or two `?` stays a question turn (unlogged block, `presented` []) | REQ-43, REQ-46 |
 | S-43x closing replay that cites or overlaps an Open item stays a question turn, allowed, `presented` = [that item] | REQ-43, REQ-46 |
-| S-43y rule e6 follow-on offer: a closure sentence on the last or final piece plus a follow-on-offer opener is a finish attempt (blocked while an item is Open, allowed and complete once nothing is unresolved); a guard word, or a completion verb without last/final, stays a question turn | REQ-43, REQ-46 |
+| S-43y rule e6 follow-on offer: a closure sentence on the last or final piece plus a follow-on-offer opener is a finish attempt (blocked while an item is Open, allowed and complete once nothing is unresolved and the register has at least one item); a guard word, or a completion verb without last/final, stays a question turn | REQ-43, REQ-46 |
 | S-43z rule e6 reply request: a message without `?` whose last non-blank line starts with `reply` or `respond` is a question turn (unlogged block, or allowed with `presented` = the overlapped item); reply not on the last line, after a list marker, in a quote line, or as `replying` stays a finish attempt | REQ-43, REQ-46 |
 | S-44a user-sourced answer with zero hook calls seen (counting calls made while inactive): error says hooks are not firing | REQ-44, REQ-27 |
 | S-45a `status` returns the full tree: every item with id, text, parent, status, answer, `parked_by`; order Open, Stale, Parked, Resolved, creation order within a group; Resolved items carry non-null answer, source and rationale, Parked items a reason | REQ-45, REQ-31 |
