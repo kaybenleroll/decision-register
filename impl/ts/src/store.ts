@@ -213,29 +213,35 @@ function ageMs(file: string, nowMs: number): number | null {
   }
 }
 
+/** What start-up pruning does with a journal file; see `suspendedFate`. */
+export type SuspendedFate = "keep" | "expired" | "byMtime";
+
 /**
- * Whether the journal is suspended and so expires by its `suspend` event, not by mtime
- * (REQ-99): a user suspend never expires, a session-change suspend after 30 days; one
- * whose event cannot be read counts as a user suspend. Returns true when it is kept
- * (and then the mtime rule does not apply); an expired one is removed here.
+ * Classifies a journal for pruning (REQ-99); reads and scans only, never deletes.
+ * "keep": suspended and not expired (a user suspend never expires, a session-change
+ * suspend lasts 30 days from its event; one whose event cannot be read counts as a user
+ * suspend), so the mtime rule does not apply. "expired": a session-change suspend older
+ * than 30 days by its event, to be removed. "byMtime": unreadable, ended or not
+ * suspended, so the ordinary mtime rule applies.
  */
-function suspendedKept(file: string, nowMs: number): boolean {
+export function suspendedFate(file: string, nowMs: number): SuspendedFate {
   let scan: TextScan;
   try {
     scan = scanText(readFileSync(file, "utf8"));
   } catch {
-    return false;
+    return "byMtime";
   }
-  if (scan.ended || !scan.suspended) return false;
+  if (scan.ended || !scan.suspended) return "byMtime";
   const at =
     scan.suspendedAt === null ? Number.NaN : Date.parse(scan.suspendedAt);
-  if (scan.suspendedBy === "session_change" && !Number.isNaN(at)) {
-    if (nowMs - at > PRUNE_AGE_MS) {
-      removeFile(file);
-      return true;
-    }
+  if (
+    scan.suspendedBy === "session_change" &&
+    !Number.isNaN(at) &&
+    nowMs - at > PRUNE_AGE_MS
+  ) {
+    return "expired";
   }
-  return true;
+  return "keep";
 }
 
 /**
@@ -265,7 +271,9 @@ export function prune(dir: string, nowMs: number): void {
   for (const name of names) {
     const file = join(dir, name);
     if (name.endsWith(".jsonl")) {
-      if (!suspendedKept(file, nowMs)) remove(file, PRUNE_AGE_MS);
+      const fate = suspendedFate(file, nowMs);
+      if (fate === "expired") removeFile(file);
+      else if (fate === "byMtime") remove(file, PRUNE_AGE_MS);
       continue;
     }
     const m = /^(.*)\.pid(\.stale-.*)?$/.exec(name);

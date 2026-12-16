@@ -9,7 +9,7 @@ import {
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { prune } from "../src/store.ts";
+import { PRUNE_AGE_MS, prune, suspendedFate } from "../src/store.ts";
 
 const base = join(process.cwd(), ".scratch");
 mkdirSync(base, { recursive: true });
@@ -45,4 +45,24 @@ test("prune removes old archives, journals, orphans and old stale files only", (
 
 test("prune on a missing directory does nothing", () => {
   prune(join(base, "no-such-dir"), Date.now());
+});
+
+test("suspendedFate classifies without deleting; prune deletes only the expired", () => {
+  const dir = mkdtempSync(join(base, "fate-"));
+  const at = Date.parse("2026-11-01T00:00:00.000Z");
+  const ts = new Date(at).toISOString();
+  const f = join(dir, "a.jsonl");
+  writeFileSync(
+    f,
+    `${JSON.stringify({ v: 3, ts, seq: 1, kind: "start" })}\n${JSON.stringify({ v: 3, ts, seq: 2, kind: "suspend", by: "session_change" })}\n`,
+  );
+  assert.equal(suspendedFate(f, at + PRUNE_AGE_MS), "keep");
+  assert.equal(suspendedFate(f, at + PRUNE_AGE_MS + 1), "expired");
+  assert.ok(existsSync(f), "the classifier never deletes");
+  prune(dir, at + PRUNE_AGE_MS);
+  assert.ok(existsSync(f));
+  prune(dir, at + PRUNE_AGE_MS + 1);
+  assert.ok(!existsSync(f));
+  const g = seed(join(dir, "b.jsonl"), 0);
+  assert.equal(suspendedFate(g, Date.now()), "byMtime");
 });
