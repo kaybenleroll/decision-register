@@ -521,11 +521,14 @@ class Run:
         """Create a file or directory below the data or project root, replacing any file there, as a crashed or
         earlier server might have left it: `content` (text), `lines` (objects dumped as JSON lines, strings verbatim),
         `json` (one JSON line, e.g. a pid file) or `mkdir`. Parent directories get mode 0700, files 0600 unless `mode`.
-        `$dead_pid` (the pid of a process that has exited) is available to the content."""
+        `$dead_pid` (the pid of a process that has exited) is available to the content, and `${ts_ago_N}` is the UTC
+        time N seconds ago (`2026-...Z`), so that a seeded event can sit a fixed age inside the 30-day rules whatever the date."""
         if "dead_pid" in json.dumps(st) and "dead_pid" not in self.vars:
             done = subprocess.Popen([sys.executable, "-c", "pass"])
             done.wait()
             self.vars["dead_pid"] = done.pid
+        for n in set(re.findall(r"ts_ago_(\d+)", json.dumps(st))):
+            self.vars["ts_ago_" + n] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - int(n)))
         p = self.fs_path(st)
         mode = int(st.get("mode", "700" if st.get("mkdir") else "600"), 8)
         os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
