@@ -4,12 +4,12 @@ Hooks, five typed commands (`commands/`), an MCP server entry (`register`) and a
 contains no skill text and nothing compiled (REQ-12, REQ-15): the `grill-me` skill stays in the user's
 dotfiles, and the server is a separate build.
 
-Status: version 0.2.0 released on 2026-12-09 (release unit #179). The grill-me skill does not yet accept its `tool_schema` 6 (kaybenleroll/dotfiles#750), so to record an interview today pin 0.1.3 (2026-11-26, `tool_schema` 5; "Pinning v0.1.3" below). Version 0.2.0 (unit #187: suspend, restore, pause and defer) declares `tool_schema` 6 and
-`journal_schema` 3, and its hook pins send 6, so it needs a register-mode skill that accepts 6 (dotfiles) and the matching server. The
+Status: version 0.2.0 released on 2026-12-09 (release unit #179). Version 0.2.0 (unit #187: suspend, restore, pause and defer) declares `tool_schema` 6 and
+`journal_schema` 3, and its hook pins send 6, so it needs a register-mode skill that accepts 6 (dotfiles; kaybenleroll/dotfiles#750 is closed, PR #756) and the matching server. Pin 0.1.3 (2026-11-26, `tool_schema` 5; "Pinning v0.1.3" below) only to stay on the older contract. The
 TypeScript implementation serves all seventeen tools
 (`contract/tools.json`), including the `check_stop` finish gate and hook-started interviews. `status` reports
 `owner_skill`, the skill that owns the interview (REQ-15, #113); `begin_interview` and `resume` claim or set it.
-The register-mode skills in the user's dotfiles accept `tool_schema` 4 and 5 now, and 6 once the dotfiles unit for #187 lands; a handover from another skill is a
+The register-mode skills in the user's dotfiles accept `tool_schema` 4, 5 and 6 (the dotfiles unit for #187 is kaybenleroll/dotfiles#750, closed); a handover from another skill is a
 skill-side exception (docs/status.md, 2026-11-24).
 
 ## Build the server
