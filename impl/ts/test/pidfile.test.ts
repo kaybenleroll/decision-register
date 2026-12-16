@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +14,7 @@ import { test } from "node:test";
 
 import {
   ClaimError,
+  ClaimFsError,
   claim,
   createPid,
   encode,
@@ -108,4 +111,124 @@ test("claim loses the race to a third process in the window after the rename", (
     ClaimError,
   );
   assert.equal(readFileSync(p, "utf8"), other);
+});
+
+const notRoot = process.getuid?.() !== 0;
+
+test("claim: an unwritable directory is a file-system error, not 'already claimed'", {
+  skip: !notRoot,
+}, () => {
+  const dir = tmp();
+  chmodSync(dir, 0o500);
+  try {
+    assert.throws(
+      () => claim(dir, "a", null),
+      (e: unknown) =>
+        e instanceof ClaimFsError &&
+        !(e instanceof ClaimError) &&
+        e.code === "EACCES" &&
+        !/already claimed/.test(e.message) &&
+        !e.message.includes(dir),
+    );
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+});
+
+test("claim: a failed aside rename is a file-system error", () => {
+  const dir = tmp();
+  const p = pidPath(dir, "a");
+  const stale = '{"pid":1073741824,"start":null,"interview_id":"a"}\n';
+  writeFileSync(p, stale);
+  const denied = (): never => {
+    throw Object.assign(new Error(`EPERM: ${dir}`), {
+      code: "EPERM",
+      syscall: "rename",
+    });
+  };
+  assert.throws(
+    () => claim(dir, "a", stale, undefined, denied),
+    (e: unknown) => e instanceof ClaimFsError && e.code === "EPERM",
+  );
+  assert.equal(readFileSync(p, "utf8"), stale);
+});
+
+test("claim: a create failure after the aside does not restore it and leaves no partial pid file", {
+  skip: !notRoot,
+}, () => {
+  const dir = tmp();
+  const p = pidPath(dir, "a");
+  const stale = '{"pid":1073741824,"start":null,"interview_id":"a"}\n';
+  writeFileSync(p, stale);
+  assert.throws(
+    () => claim(dir, "a", stale, () => chmodSync(dir, 0o500)),
+    ClaimFsError,
+  );
+  chmodSync(dir, 0o700);
+  assert.equal(existsSync(p), false);
+  assert.equal(readdirSync(dir).filter((n) => n.includes(".stale-")).length, 1);
+});
+
+test("claim: a restore failure on the verify path stays a ClaimError with the contract prefix", () => {
+  const dir = tmp();
+  const p = pidPath(dir, "a");
+  const stale = '{"pid":1073741824,"start":null,"interview_id":"a"}\n';
+  writeFileSync(p, stale);
+  let calls = 0;
+  const failSecond = (from: string, to: string): void => {
+    calls += 1;
+    if (calls === 2) {
+      throw Object.assign(new Error(`EACCES: ${to}`), {
+        code: "EACCES",
+        syscall: "rename",
+      });
+    }
+    renameSync(from, to);
+  };
+  // The stale file is replaced between the rename and the verify: another claimer won.
+  assert.throws(
+    () => claim(dir, "a", "other content", undefined, failSecond),
+    (e: unknown) =>
+      e instanceof ClaimError &&
+      !(e instanceof ClaimFsError) &&
+      e.message.startsWith("journal already claimed") &&
+      e.message.includes("pid file left aside: EACCES (rename)") &&
+      !e.message.includes(dir),
+  );
+  assert.equal(calls, 2);
+});
+
+test("claim: a restore failure is logged when REGISTER_LOG is set", () => {
+  const dir = tmp();
+  writeFileSync(pidPath(dir, "a"), "x");
+  let err = "";
+  const real = process.stderr.write;
+  process.stderr.write = ((s: string | Uint8Array): boolean => {
+    err += String(s);
+    return true;
+  }) as typeof process.stderr.write;
+  process.env["REGISTER_LOG"] = "1";
+  let n = 0;
+  try {
+    assert.throws(
+      () =>
+        claim(dir, "a", "y", undefined, (from, to) => {
+          if (++n === 2) throw new Error(`raw ${to}`);
+          renameSync(from, to);
+        }),
+      ClaimError,
+    );
+  } finally {
+    delete process.env["REGISTER_LOG"];
+    process.stderr.write = real;
+  }
+  assert.match(err, /restoring the pid file failed: raw /);
+});
+
+test("createPid removes the file it created when the write fails", () => {
+  const dir = tmp();
+  const p = pidPath(dir, "a");
+  const rec = { ...ownRecord("a"), pid: 1n as unknown as number };
+  assert.throws(() => createPid(p, rec)); // BigInt cannot be serialised
+  assert.equal(existsSync(p), false);
 });

@@ -15,6 +15,7 @@ import {
   type ReopenRecord,
 } from "./declog.ts";
 import { Journal, projectDir } from "./journal.ts";
+import { describeError, log } from "./log.ts";
 import {
   ClaimError,
   claim,
@@ -249,6 +250,8 @@ const NOT_FIRING =
 const truncate = (s: string): string => Array.from(s).slice(0, 120).join("");
 
 export class App {
+  /** The Stop-message classifier; a field only so a test can make it throw. */
+  classifier: typeof classify = classify;
   private register = new Register();
   private reopens: ReopenRecord[] = [];
   private state: State = "none";
@@ -398,9 +401,19 @@ export class App {
     let id = newInterviewId();
     let journal = new Journal(id);
     // The pid file is created exclusively before the first event; a clash draws a new id.
-    while (!journal.createPidFile()) {
-      id = newInterviewId();
-      journal = new Journal(id);
+    for (;;) {
+      const made = journal.createPidFile();
+      if (made === "created") {
+        journal.adoptPidFile();
+      } else if (made !== "taken") {
+        // Fail open: the interview runs without a pid file (so it looks unowned).
+        log("creating the pid file failed", made.failed);
+      } else {
+        id = newInterviewId();
+        journal = new Journal(id);
+        continue;
+      }
+      break;
     }
     this.interviewId = id;
     this.journal = journal;
@@ -732,9 +745,8 @@ export class App {
     try {
       archiveJournal(projectDir(), id);
     } catch (e) {
-      throw new ToolError(
-        `cannot archive ${id}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      log("archive failed", e);
+      throw new ToolError(`cannot archive ${id}: ${describeError(e)}`);
     }
     return { interview_id: id, archived: true };
   }
@@ -786,9 +798,9 @@ export class App {
       claim(dir, id, seen);
     } catch (e) {
       if (e instanceof ClaimError) throw new ToolError(e.message);
-      throw new ToolError(
-        `cannot claim ${id}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      // A ClaimFsError names the fs failure (code and syscall), not "already claimed".
+      log("claim failed", e);
+      throw new ToolError(`cannot claim ${id}: ${describeError(e)}`);
     }
     const file = join(dir, `${id}.jsonl`);
     let result: ReturnType<typeof replay>;
@@ -798,9 +810,7 @@ export class App {
       result = replay(text);
     } catch (e) {
       removeFile(pid);
-      throw new ToolError(
-        `cannot read ${id}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      throw new ToolError(`cannot read ${id}: ${describeError(e)}`);
     }
     if (!result.ok) {
       removeFile(pid);
@@ -815,8 +825,9 @@ export class App {
           Buffer.byteLength(text.slice(0, text.lastIndexOf("\n") + 1)),
         );
       }
-    } catch {
+    } catch (e) {
       // fail open: the append below may then fail and set write_error
+      log("truncating the torn final line failed", e);
     }
     return result.state;
   }
@@ -1465,7 +1476,7 @@ export class App {
     };
     let cls: Classification;
     try {
-      cls = classify(
+      cls = this.classifier(
         message,
         this.register.list().map((i) => ({
           id: i.id,
@@ -1473,7 +1484,10 @@ export class App {
           status: i.status.kind,
         })),
       );
-    } catch {
+    } catch (e) {
+      // Fail open (REQ-50): an unclassifiable message is allowed through as "unknown".
+      // The log line is the visible signal that the gate degraded.
+      log("classifier failed", e);
       cls = { kind: "unknown" };
     }
     if (cls.kind === "empty") {

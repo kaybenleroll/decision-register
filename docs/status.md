@@ -999,3 +999,12 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 
 - Done [assistant]: `smoke/upgrade.sh 0.3.0` passed on the default route against the real CLI at head 6d73d98, 41 checks, 0 failed (Claude Code 2.1.346, one run, patched version string, local assets). Recorded in `docs/evidence/upgrade-live-2026-12-14.md`. This replaces "the default route was not run" above.
 - Not shown [assistant]: the published v0.3.0 tag and download path; the by-hand abandon steps were run at the earlier head f85d5b6 only; the git-root `settings.local.json` reading is not exercised by the live test.
+
+## 2026-12-16 (v0.3.0 pid and prune safety, unit #275; branch issue-275-pid-prune-safety; Refs #275)
+
+- Done [assistant]: five commits. #232 splits the prune predicate (`suspendedFate`) from deletion. #259 adds prune tests that kill boundary and expiry-rule mutants. #231 adds opt-in `REGISTER_LOG` stderr logging, an error sanitiser and a guarded start-up prune. #230 gives distinct file-system errors on pid claim and makes `createPidFile` tri-state (a restore failure stays `journal already claimed`). The last commit fixes conformance.
+- Measured [assistant]: #259 mutation record. Flipping `>` to `>=` on the event, mtime and stale-pid comparisons, and routing suspended journals to the mtime rule, each fail a named test.
+- Done [assistant]: #231's `status` diagnostic criterion and #230's `status` surfacing move to a new v0.4.0 issue. #231 is a contract change.
+- Done [assistant]: conformance scenarios S-96e, S-96j and S-96p seeded session_change suspends dated 2026-11-16. Those crossed the 30-day prune limit on 2026-12-16 09:30 UTC and failed on main too. They now use the new `${ts_ago_N}` seed variable (documented in `conformance/README.md`).
+- Measured [assistant]: 194 unit tests; conformance 216/216; stdout drain 20/20.
+- Not run [assistant]: `scripts/selftest_upgrade.py` hangs here (also without these changes); shellcheck is not installed. CI is the arbiter.

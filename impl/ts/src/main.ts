@@ -3,7 +3,7 @@ import { createInterface } from "node:readline";
 import { projectDir } from "./journal.ts";
 import { Server } from "./protocol.ts";
 import { Shutdown, SIGNALS } from "./shutdown.ts";
-import { clockMs, prune } from "./store.ts";
+import { clockMs, prune, safePrune } from "./store.ts";
 
 // Installed first, so a signal during start-up still takes the shutdown path. Node resets any
 // disposition inherited as ignored, so SIGHUP, SIGINT and SIGTERM are always handled, whatever
@@ -34,7 +34,7 @@ for (const [name, num] of Object.entries(SIGNALS)) {
   process.on(name, () => shutdown.atSignal(num));
 }
 
-prune(projectDir(), clockMs());
+safePrune(() => prune(projectDir(), clockMs()));
 const app = new Server();
 server = app;
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });

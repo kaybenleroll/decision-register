@@ -71,7 +71,7 @@
     },
     {
      "v": 3,
-     "ts": "2026-11-16T09:30:17Z",
+     "ts": "${ts_ago_300}",
      "seq": 3,
      "kind": "suspend",
      "by": "session_change"
