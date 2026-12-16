@@ -1008,3 +1008,13 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 - Done [assistant]: conformance scenarios S-96e, S-96j and S-96p seeded session_change suspends dated 2026-11-16. Those crossed the 30-day prune limit on 2026-12-16 09:30 UTC and failed on main too. They now use the new `${ts_ago_N}` seed variable (documented in `conformance/README.md`).
 - Measured [assistant]: 194 unit tests; conformance 216/216; stdout drain 20/20.
 - Not run [assistant]: `scripts/selftest_upgrade.py` hangs here (also without these changes); shellcheck is not installed. CI is the arbiter.
+
+## 2026-12-16 (zero-item interview stays active, unit #223; branch issue-223-empty-interview; Refs #223)
+
+- Done [assistant]: an allowed finish attempt while the register has no items leaves the interview `active`: no `complete` event, the decision log written with state `active`. The guard is an empty register, not an empty gate list, so an interview whose items are all settled still completes. The unlogged-question block points to `end_interview` while nothing is logged. No `tool_schema` change.
+- Done [assistant]: the log is still written at that finish (decision 2 of the approved plan), which keeps "a log at every allowed finish attempt" true in REQ-23, REQ-62 and REQ-63.
+- Decided [assistant]: server exit is unchanged (decision 3). Reasons: the fix stays on the one transition the issue names; the exit path is shared with the #225 and #229 suspend and restore work; a mid-session server restart followed by `resume` keeps the interview's owner. Cost: a session closed before the first item now leaves an `unfinished` journal, and the next `begin_interview` or implicit start by `log_item` is refused with "call resume or discard" until the user does so. Confidence: moderate; the live v0.3.0 runs (#198) would show whether this is a nuisance, and archiving zero-item journals at exit is then a follow-up.
+- Done [user authorised 2026-12-16]: suffix amendments to REQ-23, REQ-27 and REQ-43; existing text and table rows unchanged.
+- Done [assistant]: `contract/check_lifecycle_events.py` re-pins the `complete` "Written when" cell (`667c72ed60` to `7d9b8731e6`); the event mapping is unchanged and no REQ-27 pin moved.
+- Measured [assistant]: 198 unit tests; conformance 217/217, including the new S-23i; the CI contract, launcher and S-73 steps pass locally; lint and typecheck pass. With the server change removed, two of the four new unit tests and S-23i fail; the other two guard behaviour that did not change. The bundle was built in a copy of the tree, not over the one in use.
+- Not run [assistant]: a live grill-me on a release install (#198, at the v0.3.0 tag).
