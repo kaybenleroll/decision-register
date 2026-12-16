@@ -486,6 +486,7 @@ test("prune: user suspend never expires, session_change after 30 days by its eve
     by: string | null,
     ageDays: number,
     torn = false,
+    mtimeDays: number | null = null,
   ) => {
     const ts = new Date(now - ageDays * DAY).toISOString();
     const text = torn
@@ -493,8 +494,10 @@ test("prune: user suspend never expires, session_change after 30 days by its eve
       : `${JSON.stringify({ v: 3, ts, seq: 1, kind: "start" })}\n${by === null ? "" : `${JSON.stringify({ v: 3, ts, seq: 2, kind: "suspend", by })}\n`}`;
     const f = join(dir, `${name}.jsonl`);
     writeFileSync(f, text);
-    // the file is always old by mtime: expiry must not use it for suspended journals
-    const t = (now - 400 * DAY) / 1000;
+    // suspended journals are old by mtime by default: expiry must not use it for them;
+    // an unfinished (not suspended) journal takes its mtime from its age
+    const days = mtimeDays ?? (by === null && !torn ? ageDays : 400);
+    const t = (now - days * DAY) / 1000;
     utimesSync(f, t, t);
     return f;
   };
@@ -503,13 +506,16 @@ test("prune: user suspend never expires, session_change after 30 days by its eve
   const scNew = mk("iv-sc-new", "session_change", 29);
   const torn = mk("iv-torn", null, 100, true);
   const crash = mk("iv-crash", null, 31);
+  const recent = mk("iv-recent", null, 5);
   prune(dir, now);
+  assert.ok(existsSync(recent));
   assert.ok(existsSync(user));
   assert.ok(existsSync(scNew));
   assert.ok(existsSync(torn));
   assert.ok(!existsSync(scOld));
   assert.ok(!existsSync(crash));
   assert.deepEqual(readdirSync(dir).sort(), [
+    "iv-recent.jsonl",
     "iv-sc-new.jsonl",
     "iv-torn.jsonl",
     "iv-user.jsonl",
