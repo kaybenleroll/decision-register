@@ -8,6 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
+import { describeError, log } from "./log.ts";
 import {
   createPid,
   dropClaim,
@@ -118,7 +119,8 @@ export class Journal {
       this.queue = [];
       this.writeError = null;
     } catch (e) {
-      this.writeError = e instanceof Error ? e.message : String(e);
+      log("journal write failed", e);
+      this.writeError = describeError(e);
     }
   }
 
@@ -135,7 +137,8 @@ export class Journal {
       mkdirSync(dest, { recursive: true, mode: 0o700 });
       renameSync(this.file, join(dest, basename(this.file)));
     } catch (e) {
-      this.writeError = e instanceof Error ? e.message : String(e);
+      log("journal archive failed", e);
+      this.writeError = describeError(e);
     }
   }
 }

@@ -5,10 +5,17 @@
 // `<project>/.scratch/` if that directory exists at the interview's first log, else
 // `<project>/decision-logs/` (created with a `.gitignore` holding `*`).
 
-import { mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import { projectPath } from "./journal.ts";
+import { describeError, log } from "./log.ts";
 import type { Item } from "./register.ts";
 
 /** One reopen: the reason given and the ids it made stale (REQ-23 reopen history). */
@@ -128,7 +135,13 @@ export class DecisionLog {
       this.written = true;
       this.writeError = null;
     } catch (e) {
-      this.writeError = e instanceof Error ? e.message : String(e);
+      log("decision log write failed", e);
+      this.writeError = describeError(e);
+      try {
+        unlinkSync(`${file}.tmp`);
+      } catch {
+        // no temp file to remove, or not removable: fail open
+      }
     }
   }
 

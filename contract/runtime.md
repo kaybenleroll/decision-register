@@ -20,6 +20,10 @@ Authority: REQ-61, REQ-77, REQ-80, REQ-27 rule 1, REQ-40, REQ-94 to REQ-99. `too
 
 Spike 3's `JOURNAL_DIR` is not part of this contract.
 
+## Optional diagnostics
+
+`REGISTER_LOG` is not injected by the suite and not part of the table above. It is off by default; any non-empty value makes the server write one line per failure that is otherwise silent (a degraded Stop classifier, a failed start-up prune, a journal or decision-log write error) to stderr, never to stdout. Raw file paths appear only in these lines; tool results and `status` carry only an errno code and syscall.
+
 ## Journal location (REQ-61)
 
 An implementation must produce these exact paths (byte-identical across any two builds); the suite computes the same paths (`conformance/run.py`, scenarios S-L1 and S-L2).

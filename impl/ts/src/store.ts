@@ -10,6 +10,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { log } from "./log.ts";
+
 import {
   holdsClaim,
   ownerAlive,
@@ -242,6 +244,15 @@ export function suspendedFate(file: string, nowMs: number): SuspendedFate {
     return "expired";
   }
   return "keep";
+}
+
+/** Runs the start-up prune; any failure (even building its arguments) is logged and ignored. */
+export function safePrune(run: () => void): void {
+  try {
+    run();
+  } catch (e) {
+    log("start-up prune failed", e);
+  }
 }
 
 /**
