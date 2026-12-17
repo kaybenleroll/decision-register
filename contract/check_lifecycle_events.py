@@ -92,9 +92,12 @@ RULES = {1: ("68449d82be", ["start", "hook", "resume"]),      # session ids on s
          4: ("74a002ee26", ["complete", "item", "resolve", "park", "reopen", "end"]),
          5: ("612af85d55", ["end", "resume"])}        # signals added to the exit triggers (2026-11-21): same events, no new one
 # Re-pinned 2026-11-23 (issue #113, owner claim): the `engage` and `resume` cells gain the `skill` field (the claimant); no new event kind and no new transition, so the mapping is unchanged.
+# Re-pinned 2026-12-16 (unit #223, REQ-23/27/43 amendments): the `complete` cell gains "and the register has at least one
+# item". The same `complete` event records the narrowed clause (with `stop`); an allowed finish on an empty register writes
+# `stop` only, so the mapping is unchanged.
 # "Written when" cell of every event kind (key) and the End kinds / runtime.md ends tables
 WRITTEN = {"start": "35db742d85", "engage": "d44ec3c290", "prompt": "5d519c11cb", "hook": "52f929a950", "item": "05f2987824",
-           "resolve": "6cd3fd08a5", "park": "31e34c7695", "reopen": "b81686baa7", "stop": "177316c034", "complete": "667c72ed60",
+           "resolve": "6cd3fd08a5", "park": "31e34c7695", "reopen": "b81686baa7", "stop": "177316c034", "complete": "7d9b8731e6",
            "mismatch": "43e35bf3cc", "resume": "82034bbd13", "end": "82c95031fb",
            "suspend": "d29e481d7c", "restore": "4e782cb64e",   # suspend and restore added 2026-12-08 (unit #187, journal_schema 3)
            "pause": "547d52acf1", "unpause": "6fd1c08db5"}   # pause and unpause added 2026-12-08 (unit #187 C3, same journal_schema 3)

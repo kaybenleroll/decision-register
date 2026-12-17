@@ -306,6 +306,13 @@ test("a session change with nothing open ends normally; a complete one is not do
   assert.equal(first["end_kind"], "normal");
 
   const { interview_id: two } = call(app, "begin_interview", BEGIN);
+  call(app, "log_item", { id: "q1", kind: "question", text: "t" });
+  call(app, "resolve", {
+    id: "q1",
+    answer: "a",
+    source: "model",
+    rationale: "r",
+  });
   hook(app, "check_stop", { session_id: "z", last_assistant_message: "done" });
   assert.equal(call(app, "status", {})["state"], "complete");
   hook(app, "note_prompt", { session_id: "y", prompt: "p" });

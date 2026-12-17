@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { projectKey } from "../src/journal.ts";
 import { App } from "../src/tools.ts";
 
 // Journals and pid files go to a fresh directory, never the shared default data root.
@@ -542,6 +543,13 @@ test("begin_interview claims a pending or ownerless interview; an active owned o
   // complete to active through log_item keeps the owner.
   app = new App();
   begin(app, "grill-me");
+  call(app, "log_item", { id: "q1", kind: "question", text: "t" });
+  call(app, "resolve", {
+    id: "q1",
+    answer: "a",
+    source: "model",
+    rationale: "r",
+  });
   call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
   assert.equal(call(app, "status", {})["state"], "complete");
   assert.equal(owner(app), "grill-me");
@@ -579,4 +587,68 @@ test("status.owner_skill: null with no interview, the starting skill after a hoo
   call(app, "log_item", { id: "q1", kind: "question", text: "t" });
   assert.equal(call(app, "status", {})["state"], "active");
   assert.equal(owner(app), null);
+});
+
+const finish = (app: App): R =>
+  call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
+const unlogged = (app: App): R =>
+  call(app, "check_stop", {
+    session_id: "s",
+    last_assistant_message: "What colour should the door be?",
+  });
+
+test("an allowed finish attempt with an empty register leaves the interview active (#223)", () => {
+  const app = new App();
+  const { interview_id: id } = call(app, "begin_interview", BEGIN);
+  assert.deepEqual(finish(app), {});
+  const s = call(app, "status", {});
+  assert.equal(s["state"], "active");
+  assert.match(readFileSync(s["decision_log"], "utf8"), /^state: active$/m);
+  const block = unlogged(app);
+  assert.equal(block["decision"], "block");
+  assert.match(block["reason"], /end_interview/);
+  call(app, "pause", { session_id: "s" }, false);
+  assert.equal(call(app, "status", {})["paused"], true);
+  q(app, "q1");
+  assert.equal(
+    call(app, "end_interview", { abandon: true, reason: "r" })["end_kind"],
+    "ended_incomplete_by_model",
+  );
+  const events = readFileSync(
+    join(
+      process.env["CLAUDE_PLUGIN_DATA"] as string,
+      projectKey(),
+      "archive",
+      `${id}.jsonl`,
+    ),
+    "utf8",
+  )
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l)["kind"]);
+  assert.ok(!events.includes("complete"));
+});
+
+test("end_interview before the first item ends an empty interview as normal (#223)", () => {
+  const app = started();
+  finish(app);
+  assert.equal(call(app, "end_interview", {})["end_kind"], "normal");
+});
+
+test("a finish attempt with every item resolved still completes (#223)", () => {
+  const app = started();
+  q(app, "q1");
+  call(app, "resolve", { id: "q1", ...ANS });
+  finish(app);
+  assert.equal(call(app, "status", {})["state"], "complete");
+});
+
+test("an unlogged question with every item resolved keeps the 'Open items:' lead (#223)", () => {
+  const app = started();
+  q(app, "q1");
+  call(app, "resolve", { id: "q1", ...ANS });
+  const block = unlogged(app);
+  assert.equal(block["decision"], "block");
+  assert.match(block["reason"], /Open items:/);
+  assert.doesNotMatch(block["reason"], /end_interview/);
 });

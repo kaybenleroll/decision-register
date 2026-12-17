@@ -1,0 +1,149 @@
+{
+ "id": "S-23i",
+ "title": "an allowed finish attempt while the register has no items leaves the interview active: no complete event, the decision log is written with state active, an unlogged question is still blocked and pause succeeds",
+ "req": [
+  "REQ-23",
+  "REQ-27",
+  "REQ-43"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-23i",
+    "prompt": "hi"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-23i",
+    "last_assistant_message": "research is running in the background"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "interview_id",
+     "eq": "$iid"
+    },
+    {
+     "path": "decision_log",
+     "matches": "^/.*decision-${iid}\\.md$"
+    }
+   ]
+  },
+  {
+   "op": "fs",
+   "assert": [
+    {
+     "path": "decision-logs/decision-${iid}.md",
+     "root": "project",
+     "matches": "(?m)^state: active$"
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-23i",
+    "last_assistant_message": "What colour should the door be?"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "pause",
+   "args": {
+    "session_id": "sess-23i"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "paused",
+     "eq": true
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-23i",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "events": [
+    {
+     "kind": "stop",
+     "decision": "allow",
+     "classification": "finish"
+    },
+    {
+     "kind": "stop",
+     "decision": "block",
+     "classification": "question"
+    },
+    {
+     "kind": "pause"
+    }
+   ],
+   "absent": [
+    "complete"
+   ]
+  }
+ ]
+}

@@ -285,6 +285,23 @@
    ]
   },
   {
+   "call": "log_item",
+   "args": {
+    "id": "q1",
+    "kind": "question",
+    "text": "text-zero"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "q1",
+    "answer": "an",
+    "source": "model",
+    "rationale": "why"
+   }
+  },
+  {
    "call": "check_stop",
    "args": {
     "session_id": "sess-20d",

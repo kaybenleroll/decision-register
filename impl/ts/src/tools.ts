@@ -1513,15 +1513,22 @@ export class App {
         this.blocks.prompt += 1;
         this.blocks.unlogged += 1;
         stop("block", "question", []);
+        const lead =
+          this.register.list().length === 0
+            ? "That question is not in the decision register. Log it with log_item, then ask it again. No items are logged yet; if this interview is not going ahead, call end_interview."
+            : "That question is not in the decision register. Log it with log_item, then ask it again. Open items:";
         return {
           decision: "block",
-          reason: this.blockReason(
-            this.gateList(),
-            "That question is not in the decision register. Log it with log_item, then ask it again. Open items:",
-          ),
+          reason: this.blockReason(this.gateList(), lead),
         };
       }
       stop("allow", "question", []);
+      return {};
+    }
+    // Nothing asked yet (#223): the turn may end, but the interview is not complete.
+    if (this.register.list().length === 0) {
+      stop("allow", "finish", []);
+      this.writeLog("active", "register", "none", null);
       return {};
     }
     const open = this.gateList();
