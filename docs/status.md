@@ -1018,3 +1018,7 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 - Done [assistant]: `contract/check_lifecycle_events.py` re-pins the `complete` "Written when" cell (`667c72ed60` to `7d9b8731e6`); the event mapping is unchanged and no REQ-27 pin moved.
 - Measured [assistant]: 198 unit tests; conformance 217/217, including the new S-23i; the CI contract, launcher and S-73 steps pass locally; lint and typecheck pass. With the server change removed, two of the four new unit tests and S-23i fail; the other two guard behaviour that did not change. The bundle was built in a copy of the tree, not over the one in use.
 - Not run [assistant]: a live grill-me on a release install (#198, at the v0.3.0 tag).
+
+## 2026-12-18: Codex review of pull requests enabled
+
+Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex review on each pull request. No pull request opened without `/new-feature` is reviewed automatically; use `/review-pr <N>` for those. The first live review ran on PR #281 at commit `446d3f8` and reported no findings.
