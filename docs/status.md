@@ -1021,4 +1021,4 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 
 ## 2026-12-18: Codex review of pull requests enabled
 
-Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex review on each pull request. No pull request opened without `/new-feature` is reviewed automatically; use `/review-pr <N>` for those. No live review has run on this repository yet.
+Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex review on each pull request. No pull request opened without `/new-feature` is reviewed automatically; use `/review-pr <N>` for those. The first live review ran on PR #281 at commit `446d3f8` and reported no findings.
