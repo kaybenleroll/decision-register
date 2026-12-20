@@ -346,3 +346,195 @@ test("e6 classify: a single labelled request stays first", () => {
     presented: ["Q1"],
   });
 });
+
+// --- boundary matrix (umbrella #260, part 1) ---
+
+const stale: ItemView = {
+  id: "Q3",
+  text: "backup schedule window",
+  status: "Stale",
+};
+const parked: ItemView = {
+  id: "Q4",
+  text: "monitoring alert threshold",
+  status: "Parked",
+};
+const matrix: ItemView[] = [...items, stale, parked];
+
+const boundaryRows: ReadonlyArray<{
+  name: string;
+  message: string;
+  items: ItemView[];
+  expected: ReturnType<typeof classify>;
+}> = [
+  {
+    name: "overlap: two shared content words do not cite",
+    message: "Is the storage engine fine?",
+    items,
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "overlap: three shared content words cite",
+    message: "Is the storage engine choice fine?",
+    items,
+    expected: { kind: "question", presented: ["Q1"] },
+  },
+  {
+    name: "overlap: four shared content words cite",
+    message: "Is the storage engine choice final?",
+    items: [{ id: "Q1", text: "storage engine choice final", status: "Open" }],
+    expected: { kind: "question", presented: ["Q1"] },
+  },
+  {
+    name: "overlap: repeated words in the message count once",
+    message: "storage storage storage engine?",
+    items,
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "overlap: stop words and one-letter tokens do not count",
+    message: "Is the storage engine a choice of x?",
+    items: [
+      { id: "Q1", text: "storage engine of the x choice", status: "Open" },
+    ],
+    expected: { kind: "question", presented: ["Q1"] },
+  },
+  {
+    name: "empty items: a question presents nothing",
+    message: "Which one?",
+    items: [],
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "empty items: no question mark finishes",
+    message: "all done",
+    items: [],
+    expected: { kind: "finish" },
+  },
+  {
+    name: "empty items: blank message is empty",
+    message: "",
+    items: [],
+    expected: { kind: "empty" },
+  },
+  {
+    name: "empty items: a label cites nothing",
+    message: "Q1: which one?",
+    items: [],
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "non-Qn id: a label does not cite it",
+    message: "X1: which one?",
+    items: [{ id: "X1", text: "unrelated words here", status: "Open" }],
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "non-Qn id: a single labelled request does not match it",
+    message: "X1: pick one",
+    items: [{ id: "X1", text: "unrelated words here", status: "Open" }],
+    expected: { kind: "finish" },
+  },
+  {
+    name: "non-Qn id: a suffixed id is not a label",
+    message: "Q1: which one?",
+    items: [{ id: "Q1a", text: "unrelated words here", status: "Open" }],
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "non-Qn id: overlap still cites it",
+    message: "Is the storage engine choice fine?",
+    items: [{ id: "X1", text: "storage engine choice", status: "Open" }],
+    expected: { kind: "question", presented: ["X1"] },
+  },
+  {
+    name: "stale: a label cites a Stale item",
+    message: "Q3: which one?",
+    items: matrix,
+    expected: { kind: "question", presented: ["Q3"] },
+  },
+  {
+    name: "stale: overlap cites a Stale item",
+    message: "Is the backup schedule window ok?",
+    items: matrix,
+    expected: { kind: "question", presented: ["Q3"] },
+  },
+  {
+    name: "stale: a single labelled request without ? is a question turn",
+    message: "Q3. pick one",
+    items: matrix,
+    expected: { kind: "question", presented: ["Q3"] },
+  },
+  {
+    name: "parked: a label does not cite a Parked item",
+    message: "Q4: which one?",
+    items: matrix,
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "parked: overlap does not cite a Parked item",
+    message: "Is the monitoring alert threshold ok?",
+    items: matrix,
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "parked: a single labelled request without ? finishes",
+    message: "Q4. pick one",
+    items: matrix,
+    expected: { kind: "finish" },
+  },
+  {
+    name: "fence: a ? inside a fenced block does not ask",
+    message: "Here is the code\n```\nwhy?\n```\ndone",
+    items,
+    expected: { kind: "finish" },
+  },
+  {
+    name: "fence: an unclosed fence is not stripped",
+    message: "Here is the code\n```\nwhy?",
+    items,
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "fence: a fenced block is ignored when counting request lines",
+    message: "Q1: pick one\n```\nsome code\nmore code\n```",
+    items,
+    expected: { kind: "question", presented: ["Q1"] },
+  },
+  {
+    name: "fence: a label inside a fence does not make a single request",
+    message: "```\nQ1: pick one\n```",
+    items,
+    expected: { kind: "finish" },
+  },
+  {
+    name: "url: a ? inside a URL does not ask",
+    message: "See https://example.com/a?b=1 for notes",
+    items,
+    expected: { kind: "finish" },
+  },
+  {
+    name: "url: a ? after a URL still asks",
+    message: "See https://example.com/a?b=1 now?",
+    items,
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "url: a URL-only line is ignored when counting request lines",
+    message: "https://example.com/x\nQ1: pick one",
+    items,
+    expected: { kind: "question", presented: ["Q1"] },
+  },
+  {
+    name: "url: a second prose line blocks the single-request rule",
+    message: "Q1: pick one\nplus more prose",
+    items,
+    expected: { kind: "finish" },
+  },
+];
+
+for (const row of boundaryRows) {
+  test(`boundary: ${row.name}`, () => {
+    assert.deepEqual(classify(row.message, row.items), row.expected);
+  });
+}

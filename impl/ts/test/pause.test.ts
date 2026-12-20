@@ -42,6 +42,10 @@ const sid = (s: string) => ({ session_id: s });
 const item = (id: string) => ({ id, kind: "question", text: `t-${id}` });
 const stop = (app: App, msg = "All done.", s = "a"): R =>
   call(app, "check_stop", { session_id: s, last_assistant_message: msg });
+const eventsOf = (app: App, file: string): R[] => {
+  (app as any).journal.flush(); // journal writes are write-behind
+  return events(file);
+};
 const last = (app: App): R => call(app, "status")["last_command"];
 
 function open(app: App, ids: string[] = ["q1"]): string {
@@ -80,12 +84,32 @@ test("pause: event, status.paused, no block on a finish attempt with an item ope
 });
 
 test("pause: an unlogged question is not blocked and a logged one is still classified", () => {
-  sandbox();
+  const dir = sandbox();
   const app = new App();
-  open(app, ["q1"]);
+  const id = open(app, ["Q1"]);
+  const file = join(dir, `${id}.jsonl`);
+  const stops = (): R[] =>
+    eventsOf(app, file).filter((e) => e["kind"] === "stop");
+  // control: unpaused, the unlogged question is blocked
+  assert.equal(stop(app, "What about the other thing?")["decision"], "block");
+  assert.equal(stops().at(-1)?.["decision"], "block");
+  assert.equal(stops().at(-1)?.["classification"], "question");
+  assert.deepEqual(stops().at(-1)?.["presented"], []);
   call(app, "pause", sid("a"));
+  const n = stops().length;
   assert.deepEqual(stop(app, "What about the other thing?"), {});
-  assert.deepEqual(stop(app, "Is t-q1 right? (q1)"), {});
+  assert.deepEqual(stop(app, "Q1: first?"), {});
+  const s = stops().slice(n);
+  assert.equal(s.length, 2);
+  assert.equal(s[0]?.["decision"], "allow");
+  assert.equal(s[0]?.["classification"], "question");
+  assert.deepEqual(s[0]?.["presented"], []);
+  // the logged question is classified as presented, not merely let through
+  assert.equal(s[1]?.["decision"], "allow");
+  assert.equal(s[1]?.["classification"], "question");
+  assert.deepEqual(s[1]?.["presented"], ["Q1"]);
+  // a pause does not count the unlogged question against the cap
+  assert.equal(s[1]?.["blocks"].unlogged, 1);
 });
 
 test("pause: refusals go to last_command; only active takes it", () => {
@@ -112,17 +136,29 @@ test("pause: refusals go to last_command; only active takes it", () => {
   assert.equal(kinds.filter((k) => k === "unpause").length, 0);
 });
 
-test("pause: _meta calls and bad arguments are errors", () => {
+test("pause: _meta calls and bad arguments are errors, each with its own message", () => {
   sandbox();
   const app = new App();
+  const err = (name: string, args: unknown, modelFacing: boolean): string => {
+    const r = app.call(name, args, modelFacing);
+    assert.equal(r?.isError, true);
+    return r?.text ?? "";
+  };
   for (const name of ["pause", "unpause"]) {
-    assert.equal(app.call(name, sid("a"), true)?.isError, true);
-    assert.equal(app.call(name, {}, false)?.isError, true);
     assert.equal(
-      app.call(name, { session_id: "a", id: "x" }, false)?.isError,
-      true,
+      err(name, sid("a"), true),
+      `${name} is hook-facing: a call carrying _meta claudecode/toolUseId is rejected`,
+    );
+    assert.equal(
+      err(name, {}, false),
+      "invalid arguments: missing required parameter session_id",
+    );
+    assert.equal(
+      err(name, { session_id: "a", id: "x" }, false),
+      "invalid arguments: unknown argument id",
     );
   }
+  assert.equal(last(app) ?? null, null);
 });
 
 test("pause: complete transition and decision log still happen; unpause is refused in complete", () => {
@@ -160,18 +196,38 @@ test("pause: complete transition and decision log still happen; unpause is refus
   );
 });
 
-test("pause: three source user answers in one prompt are accepted", () => {
-  sandbox();
-  const app = new App();
-  open(app, ["Q1", "Q2", "Q3"]);
-  call(app, "pause", sid("a"));
-  stop(app, "Q1: first?\nQ2: second?\nQ3: third?");
-  call(app, "note_prompt", { session_id: "a", prompt: "q1 a, q2 b, q3 c" });
-  for (const id of ["Q1", "Q2", "Q3"]) {
-    call(app, "resolve", { id, answer: "x", source: "user", rationale: "r" });
-  }
-  assert.equal(call(app, "status")["items"]["resolved"], 3);
-});
+for (const paused of [true, false]) {
+  test(`pause: three source user answers in one prompt are accepted and a fourth refused (paused ${paused})`, () => {
+    const dir = sandbox();
+    const app = new App();
+    const id = open(app, ["Q1", "Q2", "Q3", "Q4"]);
+    if (paused) call(app, "pause", sid("a"));
+    stop(app, "Q1: first?\nQ2: second?\nQ3: third?");
+    const stopEv = eventsOf(app, join(dir, `${id}.jsonl`))
+      .filter((e) => e["kind"] === "stop")
+      .at(-1);
+    // the setup the allowance of 3 relies on: all three were classified as presented
+    assert.equal(stopEv?.["decision"], "allow");
+    assert.equal(stopEv?.["classification"], "question");
+    assert.deepEqual(stopEv?.["presented"], ["Q1", "Q2", "Q3"]);
+    call(app, "note_prompt", { session_id: "a", prompt: "q1 a, q2 b, q3 c" });
+    const user = (id: string) => ({
+      id,
+      answer: "x",
+      source: "user",
+      rationale: "r",
+    });
+    for (const q of ["Q1", "Q2", "Q3"]) call(app, "resolve", user(q));
+    assert.equal(call(app, "status")["items"]["resolved"], 3);
+    const r = app.call("resolve", user("Q4"), true);
+    assert.equal(r?.isError, true);
+    assert.equal(
+      r?.text,
+      "user-answer budget spent: 3 of 3 used for the current user prompt",
+    );
+    assert.equal(call(app, "status")["items"]["resolved"], 3);
+  });
+}
 
 test("pause survives a restart: resume of the crash-unfinished journal keeps it", () => {
   const dir = sandbox();
@@ -254,6 +310,12 @@ test("replay rebuilds paused from pause, unpause, suspend, restore and end", () 
   assert.equal(run("start", "pause", "unpause"), false);
   assert.equal(run("start", "pause", "suspend"), false);
   assert.equal(run("start", "pause", "suspend", "restore"), false);
+  // end clears it
+  assert.equal(run("start", "pause", "end"), false);
+  // restore alone clears it: no suspend came between, so the restore branch decides
+  assert.equal(run("start", "pause", "restore"), false);
+  // control: an event of another kind leaves the pause in place
+  assert.equal(run("start", "pause", "hook"), true);
 });
 
 test("replay clears paused when a mutation wakes a completed interview", () => {
