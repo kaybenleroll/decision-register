@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   type Actor,
   type Answer,
+  isOneline,
   isValidId,
   makeAnswer,
   type NewItem,
@@ -195,3 +196,61 @@ test("ordering and counts", () => {
   );
   assert.deepEqual(r.counts(), { open: 1, resolved: 1, parked: 1, stale: 1 });
 });
+
+// Boundary matrix (#286, part of #260): park stamp, id length, line separators.
+const STAMP_MESSAGE =
+  "cannot reopen a: item is Parked by the user and no user prompt has arrived since the park";
+
+for (const [name, prompts, count, accepted] of [
+  [
+    "boundary: reopen of user-Parked item with prompt count above the stamp is accepted",
+    3,
+    4,
+    true,
+  ],
+  [
+    "boundary: reopen of user-Parked item with prompt count equal to the stamp is refused",
+    3,
+    3,
+    false,
+  ],
+  [
+    "boundary: reopen of user-Parked item with prompt count below the stamp is refused",
+    3,
+    2,
+    false,
+  ],
+] as const) {
+  test(name, () => {
+    const r = reg([
+      ["a", []],
+      ["b", ["a"]],
+    ]);
+    r.resolve("b", ans());
+    r.park("a", "user", "r", prompts);
+    if (accepted) {
+      assert.deepEqual(r.reopen("a", count), ["b"]);
+      assert.equal(kindOf(r, "a"), "Open");
+      assert.equal(kindOf(r, "b"), "Stale");
+    } else {
+      assert.throws(() => r.reopen("a", count), { message: STAMP_MESSAGE });
+      assert.equal(kindOf(r, "a"), "Parked");
+      assert.equal(kindOf(r, "b"), "Resolved");
+    }
+  });
+}
+
+test("boundary: isValidId accepts exactly 64 characters and refuses 65", () => {
+  assert.ok(isValidId("a".repeat(64)));
+  assert.ok(!isValidId("a".repeat(65)));
+});
+
+for (const [name, sep] of [
+  ["vertical tab", "\v"],
+  ["form feed", "\f"],
+] as const) {
+  test(`boundary: isOneline refuses a ${name} separator`, () => {
+    assert.ok(!isOneline(`a${sep}b`));
+    assert.ok(isOneline("a b"));
+  });
+}
