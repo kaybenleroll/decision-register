@@ -1022,3 +1022,11 @@ The user's approvals below are recorded in this session of 2026-12-06. Decisions
 ## 2026-12-18: Codex review of pull requests enabled
 
 Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex review on each pull request. No pull request opened without `/new-feature` is reviewed automatically; use `/review-pr <N>` for those. The first live review ran on PR #281 at commit `446d3f8` and reported no findings.
+
+## 2026-12-20: unattended loop settings (branch unattended-setup; Refs kaybenleroll/dotfiles#817)
+
+- Done [user authorised 2026-12-20]: added `.claude/unattended.json` (test command, the two required CI checks, further protected paths) and `scripts/test.sh`, which mirrors CI except `scripts/selftest_upgrade.py`; merge method left unset and limits at their defaults.
+- Done [user authorised 2026-12-20]: `CLAUDE.md` gained an exception letting the loop's builder and fix sessions push their `loop-tmp/` branch.
+- Done [user authorised 2026-12-20]: `main` protection now binds administrators.
+- Measured [assistant]: `scripts/test.sh` exits 0 on a fresh clone inside the loop's container image, in about 80 seconds.
+- Not done [assistant]: the loop's command guard does not refuse tag pushes or release commands, although the user wants releases and tags left unautomated; no tag ruleset exists yet; no run has been made.

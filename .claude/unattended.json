@@ -1,0 +1,17 @@
+{
+  "test_command": "scripts/test.sh",
+  "required_checks": [
+    "TypeScript build, unit tests and conformance suite",
+    "Contract, launcher and offline smoke checks"
+  ],
+  "protected_paths": [
+    "plugin",
+    "scripts",
+    "conformance",
+    "contract",
+    "smoke",
+    "impl/ts/package.json",
+    "docs/requirements.md",
+    "docs/adr"
+  ]
+}
