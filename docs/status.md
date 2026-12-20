@@ -1034,3 +1034,8 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 ## 2026-12-20: lockfile protected from the unattended loop (branch unattended-lockfile; Refs kaybenleroll/dotfiles#817)
 
 - Done [user authorised 2026-12-20]: added `impl/ts/package-lock.json` to `protected_paths` in `.claude/unattended.json`, as the first loop interview asked.
+
+## 2026-12-20: classifier boundary matrix (unit #284, part 1 of umbrella #260; branch loop-tmp/284-1; Refs #284)
+
+- Done [assistant]: `impl/ts/test/classifier.test.ts` gained a named boundary matrix (`boundary: ...` rows): two shared content words do not cite an item and three do; empty items list; non-`Qn` ids; Stale and Parked items (label, overlap and single labelled request); fenced code and URL stripping, through `classify` because `stripFencesAndUrls` and `stripForQuestionMark` are not exported. Covers #260 findings C3 and C2; C4 dropped as overstated. Test-only; no source change.
+- Measured [assistant]: mutants of `classifier.ts` each made at least one named boundary test fail: `shared >= 3` to `>= 2` (2 tests) and to `>= 4` (4 tests); `unresolved` without Stale, and with Parked included; removing the fence strip, the URL strip, or both from `stripFencesAndUrls` and from `stripForQuestionMark` (one test each). 225 unit tests pass.
