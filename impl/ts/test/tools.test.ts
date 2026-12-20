@@ -652,3 +652,258 @@ test("an unlogged question with every item resolved keeps the 'Open items:' lead
   assert.match(block["reason"], /Open items:/);
   assert.doesNotMatch(block["reason"], /end_interview/);
 });
+
+// Guard tests (#258): each asserts the specific message or state of one guard.
+
+const USER = { source: "user", answer: "x", rationale: "r" };
+const prompt = (app: App): unknown =>
+  app.call("note_prompt", { session_id: "s", prompt: "p" }, false);
+const stop = (app: App): R =>
+  call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
+const text = (app: App, name: string, args: unknown): string =>
+  String(app.call(name, args, true)?.text);
+
+test("guard: a model resolve of a parent with one child is refused (REQ-35)", () => {
+  const app = started();
+  q(app, "p");
+  q(app, "c1", { parent: "p" });
+  fails(
+    app,
+    "resolve",
+    { id: "p", ...ANS },
+    /parent p has 1 child item\(s\), fewer than 2: only the user may resolve it \(REQ-35\)/,
+  );
+  assert.equal(call(app, "status", {})["items"].open, 2);
+  // Two children lift the rule.
+  q(app, "c2", { parent: "p" });
+  assert.equal(call(app, "resolve", { id: "p", ...ANS })["status"], "Resolved");
+});
+
+test("guard: the user may resolve a parent with one child", () => {
+  const app = started();
+  q(app, "p");
+  q(app, "c1", { parent: "p" });
+  assert.equal(
+    call(app, "resolve", { id: "p", ...USER })["status"],
+    "Resolved",
+  );
+});
+
+test("guard: the stop gate lists a model-resolved under-sized parent only", () => {
+  const app = started();
+  q(app, "p"); // resolved by the model while it has no child, then given one
+  call(app, "resolve", { id: "p", ...ANS });
+  q(app, "c1", { parent: "p" });
+  call(app, "resolve", { id: "c1", ...ANS });
+  const r = stop(app);
+  assert.equal(r["decision"], "block");
+  assert.match(r["reason"], /- p: t p/);
+  assert.doesNotMatch(r["reason"], /c1/);
+  // A second child makes the parent adequately sized: the gate opens.
+  q(app, "c2", { parent: "p" });
+  call(app, "resolve", { id: "c2", ...ANS });
+  assert.deepEqual(stop(app), {});
+});
+
+test("guard: the stop gate does not list a user-resolved under-sized parent", () => {
+  const app = started();
+  q(app, "p");
+  call(app, "resolve", { id: "p", ...USER });
+  q(app, "c1", { parent: "p" });
+  call(app, "resolve", { id: "c1", ...ANS });
+  assert.deepEqual(stop(app), {});
+});
+
+test("guard: begin_interview rejects a bad mode", () => {
+  for (const mode of [undefined, "plain", "Register", "", 1]) {
+    const app = new App();
+    const args: R = { tool_schema: 6, skill: "grill-me" };
+    if (mode !== undefined) args["mode"] = mode;
+    const t = text(app, "begin_interview", args);
+    if (mode === undefined) assert.match(t, /mode/, "missing");
+    else if (typeof mode === "number") assert.match(t, /mode/, "number");
+    else assert.match(t, /mode must be register/, String(mode));
+    assert.equal(call(app, "status", {})["state"], "none");
+  }
+});
+
+test("guard: begin_interview rejects a blank or missing skill", () => {
+  for (const skill of [undefined, "", "   "]) {
+    const app = new App();
+    const args: R = { tool_schema: 6, mode: "register" };
+    if (skill !== undefined) args["skill"] = skill;
+    const r = app.call("begin_interview", args, true);
+    assert.equal(r?.isError, true, String(skill));
+    assert.match(String(r?.text), /skill/);
+    assert.equal(call(app, "status", {})["state"], "none");
+  }
+});
+
+test("guard: begin_interview rejects a non-integer or non-positive tool_schema", () => {
+  for (const ts of [1.5, -1, 0, "6", null]) {
+    const app = new App();
+    const r = app.call("begin_interview", { ...BEGIN, tool_schema: ts }, true);
+    assert.equal(r?.isError, true, String(ts));
+    assert.match(String(r?.text), /tool_schema/);
+    assert.doesNotMatch(String(r?.text), /mismatch/, String(ts));
+    assert.equal(call(app, "status", {})["state"], "none");
+  }
+});
+
+test("guard: a model answer on a decision via log_item is refused", () => {
+  const app = started();
+  fails(
+    app,
+    "log_item",
+    { id: "d1", kind: "decision", text: "t", ...ANS },
+    /decision item can be answered by the user only: d1/,
+  );
+  assert.equal(call(app, "status", {})["items"].open, 0);
+  fails(
+    app,
+    "log_item",
+    { kind: "decision", text: "t", ...ANS },
+    /decision item can be answered by the user only: \(new item\)/,
+  );
+  // A user answer on a decision is accepted.
+  assert.equal(
+    q(app, "d2", { kind: "decision", ...USER })["status"],
+    "Resolved",
+  );
+});
+
+test("guard: a volunteered user answer is capped at 4 per prompt", () => {
+  const app = started();
+  prompt(app);
+  for (let n = 1; n <= 4; n++) {
+    const r = app.call(
+      "log_item",
+      { id: `v${n}`, kind: "question", text: "t", ...USER },
+      true,
+    );
+    assert.equal(r?.isError, false, `v${n}`);
+  }
+  assert.match(
+    text(app, "log_item", { id: "v5", kind: "question", text: "t", ...USER }),
+    /volunteered-answer cap reached: 4 per user prompt/,
+  );
+  assert.equal(call(app, "status", {})["items"].resolved, 4);
+  // A new prompt resets the count.
+  stop(app);
+  prompt(app);
+  assert.equal(
+    app.call(
+      "log_item",
+      { id: "v5", kind: "question", text: "t", ...USER },
+      true,
+    )?.isError,
+    false,
+  );
+});
+
+test("guard: a volunteered user answer needs a prompt since the last Stop check", () => {
+  const app = started();
+  prompt(app);
+  stop(app);
+  assert.match(
+    text(app, "log_item", { id: "v1", kind: "question", text: "t", ...USER }),
+    /no user prompt since the last Stop check/,
+  );
+  assert.equal(call(app, "status", {})["items"].resolved, 0);
+  prompt(app);
+  assert.equal(
+    app.call(
+      "log_item",
+      { id: "v1", kind: "question", text: "t", ...USER },
+      true,
+    )?.isError,
+    false,
+  );
+});
+
+test("guard: a volunteered user answer before any prompt says the hooks are not firing", () => {
+  const app = started();
+  assert.match(
+    text(app, "log_item", { id: "v1", kind: "question", text: "t", ...USER }),
+    /hooks are not firing/,
+  );
+});
+
+test("guard: a user park needs a prompt, then spends the per-prompt budget", () => {
+  const app = started();
+  q(app, "a");
+  q(app, "b");
+  const park = (id: string): string =>
+    text(app, "park", { id, reason: "r", parked_by: "user" });
+  assert.match(park("a"), /hooks are not firing/);
+  prompt(app);
+  assert.equal(
+    app.call("park", { id: "a", reason: "r", parked_by: "user" }, true)
+      ?.isError,
+    false,
+  );
+  assert.match(park("b"), /user-answer budget spent: 1 of 1/);
+  assert.equal(call(app, "status", {})["items"].parked, 1);
+});
+
+test("boundary: ids of 64 characters are valid, 65 and empty are not", () => {
+  const app = started();
+  const id64 = "a".repeat(64);
+  assert.equal(q(app, id64)["id"], id64);
+  const re = /id must match \^\[A-Za-z0-9_\.-\]\{1,64\}\$/;
+  fails(
+    app,
+    "log_item",
+    { id: "a".repeat(65), kind: "question", text: "t" },
+    re,
+  );
+  fails(app, "log_item", { id: "", kind: "question", text: "t" }, re);
+  fails(app, "resolve", { id: "a".repeat(65), ...ANS }, re);
+  fails(app, "resolve", { id: "", ...ANS }, re);
+  // The same limits apply to parent and depends_on.
+  fails(
+    app,
+    "log_item",
+    { kind: "question", text: "t", parent: "a".repeat(65) },
+    /parent must match/,
+  );
+  fails(
+    app,
+    "log_item",
+    { kind: "question", text: "t", depends_on: ["a".repeat(65)] },
+    /depends_on must match/,
+  );
+  fails(
+    app,
+    "log_item",
+    { kind: "question", text: "t", depends_on: [""] },
+    /depends_on must match/,
+  );
+  assert.equal(q(app, "x", { depends_on: [id64] })["status"], "Open");
+});
+
+test("boundary: depends_on empty, duplicated, missing or malformed", () => {
+  const app = started();
+  q(app, "a");
+  assert.equal(q(app, "e", { depends_on: [] })["status"], "Open");
+  assert.equal(q(app, "d", { depends_on: ["a", "a"] })["status"], "Open");
+  fails(
+    app,
+    "log_item",
+    { id: "m", kind: "question", text: "t", depends_on: ["nope"] },
+    /missing item: nope/,
+  );
+  fails(
+    app,
+    "log_item",
+    { id: "m", kind: "question", text: "t", depends_on: "a" },
+    /depends_on must be an array of ids/,
+  );
+  fails(
+    app,
+    "log_item",
+    { id: "m", kind: "question", text: "t", depends_on: [1] },
+    /depends_on must be an array of ids/,
+  );
+  assert.equal(call(app, "status", {})["items"].open, 3);
+});
