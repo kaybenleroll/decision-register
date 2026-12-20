@@ -359,3 +359,110 @@ test("defer with empty args (a bare command) records 'no item ids given' and par
   });
   assert.equal(call(app, "status")["items"].parked, 0);
 });
+
+test("boundary: defer all parks a Stale item and a model-Parked item, with the user park reason", () => {
+  sandbox();
+  const app = new App();
+  open(app, ["p", "m", "o"]);
+  call(app, "log_item", item("d", { depends_on: ["p"] }));
+  call(app, "resolve", { id: "p", ...mark });
+  call(app, "resolve", { id: "d", ...mark });
+  call(app, "reopen", { id: "p", reason: "r" }); // makes d Stale
+  call(app, "park", { id: "m", reason: "mr", parked_by: "model" });
+  assert.equal(statusOf(app, "d")["status"], "Stale");
+  defer(app, "all");
+  assert.equal(last(app).ok, true);
+  for (const id of ["d", "m", "p", "o"]) {
+    const s = statusOf(app, id);
+    assert.equal(s["status"], "Parked", id);
+    assert.equal(s["parked_by"], "user", id);
+    assert.equal(s["park_reason"], "deferred by the user", id);
+  }
+});
+
+const BOUNDARY: {
+  name: string;
+  args: string;
+  parked: string[];
+  errors: string[];
+  ok: boolean;
+}[] = [
+  {
+    name: "whitespace-only args",
+    args: "   ",
+    parked: [],
+    errors: ["no item ids given"],
+    ok: false,
+  },
+  {
+    name: "separator-only args",
+    args: " , ,, ",
+    parked: [],
+    errors: ["no item ids given"],
+    ok: false,
+  },
+  {
+    name: "double comma between ids",
+    args: "q1,,q2",
+    parked: ["q1", "q2"],
+    errors: [],
+    ok: true,
+  },
+  {
+    name: "leading space",
+    args: " q1",
+    parked: ["q1"],
+    errors: [],
+    ok: true,
+  },
+  {
+    name: "all with another id is not the keyword",
+    args: "all q1",
+    parked: ["q1"],
+    errors: ["no such item: all"],
+    ok: false,
+  },
+  {
+    name: "ALL is case-sensitive and not the keyword",
+    args: "ALL",
+    parked: [],
+    errors: ["no such item: ALL"],
+    ok: false,
+  },
+  {
+    name: "64-character id is valid",
+    args: "x".repeat(64),
+    parked: ["x".repeat(64)],
+    errors: [],
+    ok: true,
+  },
+  {
+    name: "65-character id is no such item",
+    args: "x".repeat(65),
+    parked: [],
+    errors: [`no such item: ${"x".repeat(65)}`],
+    ok: false,
+  },
+];
+
+for (const row of BOUNDARY) {
+  test(`boundary: defer ${row.name}`, () => {
+    sandbox();
+    const app = new App();
+    open(app, ["q1", "q2", "q3", "x".repeat(64)]);
+    defer(app, row.args);
+    const l = last(app);
+    assert.equal(l.ok, row.ok);
+    assert.deepEqual(l.errors, row.errors);
+    for (const id of ["q1", "q2", "q3", "x".repeat(64)]) {
+      const s = statusOf(app, id);
+      if (row.parked.includes(id)) {
+        assert.equal(s["status"], "Parked", id);
+        assert.equal(s["parked_by"], "user", id);
+        assert.equal(s["park_reason"], "deferred by the user", id);
+      } else {
+        assert.equal(s["status"], "Open", id);
+      }
+    }
+  });
+}

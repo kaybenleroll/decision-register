@@ -1039,3 +1039,8 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 
 - Done [assistant]: `impl/ts/test/classifier.test.ts` gained a named boundary matrix (`boundary: ...` rows): two shared content words do not cite an item and three do; empty items list; non-`Qn` ids; Stale and Parked items (label, overlap and single labelled request); fenced code and URL stripping, through `classify` because `stripFencesAndUrls` and `stripForQuestionMark` are not exported. Covers #260 findings C3 and C2; C4 dropped as overstated. Test-only; no source change.
 - Measured [assistant]: mutants of `classifier.ts` each made at least one named boundary test fail: `shared >= 3` to `>= 2` (2 tests) and to `>= 4` (4 tests); `unresolved` without Stale, and with Parked included; removing the fence strip, the URL strip, or both from `stripFencesAndUrls` and from `stripForQuestionMark` (one test each). 225 unit tests pass.
+
+## 2026-12-20: defer boundary matrix (unit #285, part 2 of umbrella #260; branch loop-tmp/285-1; Refs #285)
+
+- Done [assistant]: `impl/ts/test/defer.test.ts` gained a Stale and model-Parked `defer all` test and named `boundary: defer ...` rows: whitespace-only and separator-only args, `q1,,q2`, ` q1`, `all q1`, `ALL`, a 64-character id (valid) and a 65-character id (no such item). Each row asserts item status, `parked_by`, park reason and `last_command`. Covers #260 findings C2 (defer.test.ts:0 and :98). Test-only; no source change.
+- Measured [assistant]: mutants of `tools.ts` and `register.ts`, each failing at least one named test: Stale removed from the `defer all` filter (1 test); model-Parked removed from it (2); id length limit 64 to 63 (8 rows). Mutants reverted.
