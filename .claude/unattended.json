@@ -11,6 +11,7 @@
     "contract",
     "smoke",
     "impl/ts/package.json",
+    "impl/ts/package-lock.json",
     "docs/requirements.md",
     "docs/adr"
   ]

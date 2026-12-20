@@ -1030,3 +1030,7 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Done [user authorised 2026-12-20]: `main` protection now binds administrators.
 - Measured [assistant]: `scripts/test.sh` exits 0 on a fresh clone inside the loop's container image, in about 80 seconds.
 - Not done [assistant]: the loop's command guard does not refuse tag pushes or release commands, although the user wants releases and tags left unautomated; no tag ruleset exists yet; no run has been made.
+
+## 2026-12-20: lockfile protected from the unattended loop (branch unattended-lockfile; Refs kaybenleroll/dotfiles#817)
+
+- Done [user authorised 2026-12-20]: added `impl/ts/package-lock.json` to `protected_paths` in `.claude/unattended.json`, as the first loop interview asked.
