@@ -1067,3 +1067,8 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Done [assistant]: version 0.2.0 to 0.3.0 in `impl/ts/package.json`, `impl/ts/package-lock.json` (the top-level version and the root `packages[""]` entry) and `plugin/.claude-plugin/plugin.json`. These are the files `docs/release-plan.md` section 2 and `.github/scripts/check_release.py` require; no dependency changed, so the lockfile was edited by hand. `.claude-plugin/marketplace.json` carries no version and was not touched. Other 0.2.0 strings (historical status entries, the 0.2.0 install and downgrade instructions in `plugin/README.md`, `upgrade.sh` floor checks, upgrade self-test fixtures) are the previous release or the minimum supported version and were left alone.
 - Measured [assistant]: `python3 -I .github/scripts/check_release.py --tag v0.3.0` reports 0 failed (plugin and package versions equal 0.3.0, hooks send `tool_schema` 6 equal to the contract). `scripts/test.sh` in the loop image on a fresh clone with the bump applied exits 0 with no failing line.
 - Not done [assistant]: the `--ts` check against the built bundle (CI builds it at the tag), the tag, the release, merge and publish. The status text in `README.md`, `CLAUDE.md` and `plugin/README.md` still describes v0.2.0 and is for the release unit to update.
+
+## 2026-12-22 (v0.3.0 pre-tag upgrade test; Refs #201)
+
+- Measured [assistant]: `smoke/upgrade.sh 0.3.0 --ref 61cd41daf16cf9a7792813829e4b657eb3a18ef3 --bundle <built-bundle> --run` from a detached worktree with a bundle built there: 41 passed, 0 failed, 0 SKIP, exit 0, route `default`. Record: `docs/evidence/upgrade-live-2026-12-22.md`.
+- Not done [assistant]: the tag, the release, and the rerun against the published tag.
