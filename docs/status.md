@@ -1072,3 +1072,8 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 
 - Measured [assistant]: `smoke/upgrade.sh 0.3.0 --ref 61cd41daf16cf9a7792813829e4b657eb3a18ef3 --bundle <built-bundle> --run` from a detached worktree with a bundle built there: 41 passed, 0 failed, 0 SKIP, exit 0, route `default`. Record: `docs/evidence/upgrade-live-2026-12-22.md`.
 - Not done [assistant]: the tag, the release, and the rerun against the published tag.
+
+## 2026-12-22 (v0.3.0 published-tag upgrade test; Refs #201, Refs #198)
+
+- Measured [assistant]: `smoke/upgrade.sh 0.3.0 --run` against the published release v0.3.0 (no `--ref`), from a detached worktree of main: 41 passed, 0 failed, 0 SKIP, exit 0, route `default`. The release `register.mjs` and `upgrade.sh` have the same sha256 as the pre-tag run. Record: `docs/evidence/upgrade-live-2026-12-22.md` (addendum).
+- Not done [assistant]: the live in-session suspend, upgrade and restore interview test (#198) is still to do.
