@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -27,9 +28,21 @@ import {
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), "pidtest-"));
 
+/** The pid of a child this test started, which has exited and been reaped (spawnSync waits for it). */
+function deadPid(): number {
+  const r = spawnSync(process.execPath, ["-e", ""], { stdio: "ignore" });
+  assert.equal(r.status, 0);
+  assert.ok(r.pid !== undefined && r.pid > 0);
+  return r.pid;
+}
+
+/** A pid-file line naming a dead child: content that claim() may take over. */
+const staleRecord = (): string =>
+  encode({ pid: deadPid(), start: null, interview_id: "a" });
+
 test("start time of this process is an integer", () => {
   assert.ok(startTime(process.pid) !== null);
-  assert.equal(startTime(2 ** 30), null);
+  assert.equal(startTime(deadPid()), null);
 });
 
 test("parsePid rejects junk and accepts a record", () => {
@@ -50,13 +63,26 @@ test("liveness: own pid needs the current claim, a dead pid or other start is de
   assert.equal(ownerAlive(mine, false), false);
   assert.equal(ownerAlive(null, false), false);
   assert.equal(ownerAlive("garbage", false), false);
-  const parent = process.ppid;
-  const live = { pid: parent, start: startTime(parent), interview_id: "a" };
-  assert.equal(ownerAlive(encode(live), false), true);
-  assert.equal(ownerAlive(encode({ ...live, start: 1 }), false), false);
-  assert.equal(ownerAlive(encode({ ...live, start: null }), false), true);
+  // A live other process: a child this test starts and kills.
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+    stdio: "ignore",
+  });
+  try {
+    const pid = child.pid;
+    assert.ok(pid !== undefined);
+    const live = { pid, start: startTime(pid), interview_id: "a" };
+    assert.notEqual(live.start, null);
+    assert.equal(ownerAlive(encode(live), false), true);
+    assert.equal(ownerAlive(encode({ ...live, start: 1 }), false), false);
+    assert.equal(ownerAlive(encode({ ...live, start: null }), false), true);
+  } finally {
+    child.kill("SIGKILL");
+  }
   assert.equal(
-    ownerAlive(encode({ pid: 2 ** 30, start: null, interview_id: "a" }), false),
+    ownerAlive(
+      encode({ pid: deadPid(), start: null, interview_id: "a" }),
+      false,
+    ),
     false,
   );
 });
@@ -75,7 +101,7 @@ test("createPid is exclusive and mode 0600", () => {
 test("claim replaces a stale file and removes the aside", () => {
   const dir = tmp();
   const p = pidPath(dir, "a");
-  const stale = '{"pid":1073741824,"start":null,"interview_id":"a"}\n';
+  const stale = staleRecord();
   writeFileSync(p, stale);
   claim(dir, "a", stale);
   assert.equal(parsePid(readFileSync(p, "utf8"))?.pid, process.pid);
@@ -103,7 +129,7 @@ test("claim fails when the file changed between read and rename (another claimer
 test("claim loses the race to a third process in the window after the rename", () => {
   const dir = tmp();
   const p = pidPath(dir, "a");
-  const stale = '{"pid":1073741824,"start":null,"interview_id":"a"}\n';
+  const stale = staleRecord();
   writeFileSync(p, stale);
   const other = '{"pid":9,"start":null,"interview_id":"a"}\n';
   assert.throws(
@@ -138,7 +164,7 @@ test("claim: an unwritable directory is a file-system error, not 'already claime
 test("claim: a failed aside rename is a file-system error", () => {
   const dir = tmp();
   const p = pidPath(dir, "a");
-  const stale = '{"pid":1073741824,"start":null,"interview_id":"a"}\n';
+  const stale = staleRecord();
   writeFileSync(p, stale);
   const denied = (): never => {
     throw Object.assign(new Error(`EPERM: ${dir}`), {
@@ -158,7 +184,7 @@ test("claim: a create failure after the aside does not restore it and leaves no 
 }, () => {
   const dir = tmp();
   const p = pidPath(dir, "a");
-  const stale = '{"pid":1073741824,"start":null,"interview_id":"a"}\n';
+  const stale = staleRecord();
   writeFileSync(p, stale);
   assert.throws(
     () => claim(dir, "a", stale, () => chmodSync(dir, 0o500)),
@@ -172,7 +198,7 @@ test("claim: a create failure after the aside does not restore it and leaves no 
 test("claim: a restore failure on the verify path stays a ClaimError with the contract prefix", () => {
   const dir = tmp();
   const p = pidPath(dir, "a");
-  const stale = '{"pid":1073741824,"start":null,"interview_id":"a"}\n';
+  const stale = staleRecord();
   writeFileSync(p, stale);
   let calls = 0;
   const failSecond = (from: string, to: string): void => {
