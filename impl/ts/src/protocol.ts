@@ -2,14 +2,11 @@
 
 import contract from "../../../contract/tools.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
-import { App, type JsonObject } from "./tools.ts";
+import { App, isObject, type JsonObject } from "./tools.ts";
 
 export const PROTOCOL_VERSION = "2024-11-05";
 
 type Id = unknown;
-
-const isObject = (v: unknown): v is JsonObject =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const replyOk = (id: Id, result: unknown): string =>
   JSON.stringify({ jsonrpc: "2.0", id, result });

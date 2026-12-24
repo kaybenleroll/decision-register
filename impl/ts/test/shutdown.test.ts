@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { DRAIN_BOUND_MS, Shutdown, SIGNALS } from "../src/shutdown.ts";
@@ -106,30 +105,35 @@ test("the default drain bound is the 5 s of the retired Rust signal bound (tag r
   assert.equal(DRAIN_BOUND_MS, 5000);
 });
 
-test("a stalled EOF drain ends with exit(0, false) after the bound, once", async () => {
+test("a stalled EOF drain ends with exit(0, false) after the bound, once", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { s, calls } = make(false, 20);
   s.atEof();
   assert.deepEqual(calls.exit, [0]);
-  await sleep(5);
+  t.mock.timers.tick(19);
   assert.deepEqual(calls.drain, [true], "not before the bound");
-  await sleep(80);
+  t.mock.timers.tick(1);
   assert.deepEqual(calls.exit, [0, 0]);
   assert.deepEqual(calls.drain, [true, false]);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls.exit, [0, 0], "the bound fires once");
   assert.equal(calls.run, 1);
 });
 
-test("drained() clears the bound timer: no second exit", async () => {
+test("drained() clears the bound timer: no second exit", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { s, calls } = make(false, 20);
   s.atEof();
   s.drained();
-  await sleep(80);
+  t.mock.timers.tick(1000);
   assert.deepEqual(calls.drain, [true]);
 });
 
-test("a signal shutdown starts no bound timer", async () => {
+test("a signal shutdown starts no bound timer", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { s, calls } = make(false, 10);
   s.atSignal(SIGNALS.SIGTERM);
-  await sleep(50);
+  t.mock.timers.tick(1000);
   assert.deepEqual(calls.exit, [143]);
 });
 

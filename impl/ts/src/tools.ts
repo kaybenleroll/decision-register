@@ -28,8 +28,10 @@ import {
 import {
   type Actor,
   type Answer,
+  ID_PATTERN,
   type Item,
   isNonblank,
+  isOpen,
   isValidId,
   type Kind,
   makeAnswer,
@@ -118,7 +120,7 @@ class ToolError extends Error {}
 const bad = (msg: string): ToolError =>
   new ToolError(`invalid arguments: ${msg}`);
 
-const isObject = (v: unknown): v is JsonObject =>
+export const isObject = (v: unknown): v is JsonObject =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 function checkKnown(args: JsonObject, allowed: readonly string[]): void {
@@ -145,7 +147,7 @@ function textArg(args: JsonObject, name: string): string {
 }
 
 function idValue(name: string, s: string): string {
-  if (!isValidId(s)) throw bad(`${name} must match ^[A-Za-z0-9_.-]{1,64}$`);
+  if (!isValidId(s)) throw bad(`${name} must match ${ID_PATTERN.source}`);
   return s;
 }
 
@@ -451,14 +453,7 @@ export class App {
 
   /** Open, Stale and model-parked items: what `end_interview` calls open (REQ-23). */
   private openItems(): Item[] {
-    return this.register.ordered().filter((i) => {
-      const s = i.status;
-      return (
-        s.kind === "Open" ||
-        s.kind === "Stale" ||
-        (s.kind === "Parked" && s.by === "model")
-      );
-    });
+    return this.register.ordered().filter((i) => isOpen(i.status));
   }
 
   /** Whether any item is not Resolved: Open, Stale or Parked by anyone (REQ-95). */
@@ -960,12 +955,7 @@ export class App {
     if (tokens.length === 1 && tokens[0] === "all") {
       ids = this.register
         .list()
-        .filter(
-          (i) =>
-            i.status.kind === "Open" ||
-            i.status.kind === "Stale" ||
-            (i.status.kind === "Parked" && i.status.by === "model"),
-        )
+        .filter((i) => isOpen(i.status))
         .map((i) => i.id);
       if (ids.length === 0) {
         return this.recordCommand("defer", typed, ["nothing to defer"]);
@@ -1012,7 +1002,7 @@ export class App {
     const shown = badId ? (rawId ?? "") : (wanted ?? "");
     const refuse = (msg: string): JsonObject =>
       this.recordCommand("restore", shown, [msg]);
-    if (badId) return refuse("id must match ^[A-Za-z0-9_.-]{1,64}$");
+    if (badId) return refuse(`id must match ${ID_PATTERN.source}`);
     if (this.state === "active" || this.state === "complete") {
       return refuse("interview active: suspend or end it first");
     }
@@ -1406,8 +1396,8 @@ export class App {
   private gateList(): Item[] {
     return this.register.ordered().filter((i) => {
       const s = i.status;
-      if (s.kind === "Open" || s.kind === "Stale") return true;
-      if (s.kind === "Parked") return s.by === "model";
+      if (isOpen(s)) return true;
+      if (s.kind !== "Resolved") return false;
       const children = this.register.childCount(i.id);
       return (
         s.answer.source === "model" && children > 0 && children < MIN_CHILDREN

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -572,17 +573,27 @@ test("restore treats an empty or blank id as absent (what a bare hook command se
   assert.equal(raw(app, "discard", { id: "" }).isError, true);
 });
 
-/** Writes a pid file naming this process's parent, which is alive and not this process. */
-function livePid(dir: string, id: string): string {
+/** A running child of this test: a live process that is not this one. Kill it when done. */
+function liveChild(): ChildProcess {
+  return spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+    stdio: "ignore",
+  });
+}
+
+/** The pid of a child this test started, which has exited and been reaped. */
+function deadPid(): number {
+  const r = spawnSync(process.execPath, ["-e", ""], { stdio: "ignore" });
+  assert.equal(r.status, 0);
+  assert.ok(r.pid !== undefined && r.pid > 0);
+  return r.pid;
+}
+
+/** Writes a pid file naming `child`, which is alive and not this process. */
+function livePid(dir: string, id: string, child: ChildProcess): string {
+  const pid = child.pid;
+  assert.ok(pid !== undefined);
   const path = join(dir, `${id}.pid`);
-  writeFileSync(
-    path,
-    encode({
-      pid: process.ppid,
-      start: startTime(process.ppid),
-      interview_id: id,
-    }),
-  );
+  writeFileSync(path, encode({ pid, start: startTime(pid), interview_id: id }));
   return path;
 }
 
@@ -591,16 +602,22 @@ test("restore claims against a live pid file that appeared after the scan: journ
   const app = new App();
   const id = open(app);
   call(app, "suspend", sid("a"));
-  const pid = livePid(dir, id);
-  const before = readFileSync(pid, "utf8");
+  const child = liveChild();
   const other = new App() as any;
-  assert.throws(
-    () => other.claimAndReplay(id, true),
-    /journal already claimed/,
-  );
-  assert.equal(readFileSync(pid, "utf8"), before);
+  let pid: string;
+  try {
+    pid = livePid(dir, id, child);
+    const before = readFileSync(pid, "utf8");
+    assert.throws(
+      () => other.claimAndReplay(id, true),
+      /journal already claimed/,
+    );
+    assert.equal(readFileSync(pid, "utf8"), before);
+  } finally {
+    child.kill("SIGKILL");
+  }
   // a dead owner's stale file is still taken over
-  writeFileSync(pid, encode({ pid: 2147483646, start: 1, interview_id: id }));
+  writeFileSync(pid, encode({ pid: deadPid(), start: 1, interview_id: id }));
   call(other as App, "restore", { session_id: "b", id });
   assert.equal(lastCommand(other as App).ok, true);
 });
@@ -612,15 +629,22 @@ test("restore without an id: a journal live-owned by another server is not a cho
   call(app, "suspend", sid("a"));
   const id2 = open(app, ["q2"]);
   call(app, "suspend", sid("a"));
-  livePid(dir, id1);
-  call(app, "restore", sid("a"));
-  assert.equal(lastCommand(app).ok, true);
-  assert.equal(call(app, "status")["interview_id"], id2);
-  call(app, "suspend", sid("a"));
-  // only the live-owned one remains restorable-looking: refused as live-owned
-  rmSync(join(dir, `${id2}.jsonl`));
-  call(app, "restore", sid("a"));
-  assert.deepEqual(lastCommand(app).errors, [`journal is live-owned: ${id1}`]);
+  const child = liveChild();
+  try {
+    livePid(dir, id1, child);
+    call(app, "restore", sid("a"));
+    assert.equal(lastCommand(app).ok, true);
+    assert.equal(call(app, "status")["interview_id"], id2);
+    call(app, "suspend", sid("a"));
+    // only the live-owned one remains restorable-looking: refused as live-owned
+    rmSync(join(dir, `${id2}.jsonl`));
+    call(app, "restore", sid("a"));
+    assert.deepEqual(lastCommand(app).errors, [
+      `journal is live-owned: ${id1}`,
+    ]);
+  } finally {
+    child.kill("SIGKILL");
+  }
 });
 
 test("a malformed restore id still runs the session-change check and is recorded as a refusal", () => {
