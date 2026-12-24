@@ -20,9 +20,11 @@ export const isNonblank = (s: string): boolean => /[^\p{White_Space}]/u.test(s);
 export const isOneline = (s: string): boolean =>
   isNonblank(s) && !/[\r\n\v\f\x85\u2028\u2029]/.test(s);
 
-/** Ids match `^[A-Za-z0-9_.-]{1,64}$`. */
-export const isValidId = (s: string): boolean =>
-  /^[A-Za-z0-9_.-]{1,64}$/.test(s);
+/** The id pattern; error messages quote its `source`. */
+export const ID_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/** Whether `s` matches ID_PATTERN. */
+export const isValidId = (s: string): boolean => ID_PATTERN.test(s);
 
 declare const answerBrand: unique symbol;
 
@@ -75,6 +77,15 @@ export type Status =
   | { readonly kind: "Stale"; readonly answer: Answer };
 
 export type StatusName = Status["kind"];
+
+/**
+ * Whether an item in status `s` counts as open: Open, Stale, or Parked by the model.
+ * The one statement of the rule: park accepts exactly these items.
+ */
+export const isOpen = (s: Status): boolean =>
+  s.kind === "Open" ||
+  s.kind === "Stale" ||
+  (s.kind === "Parked" && s.by === "model");
 
 const OPEN: Status = Object.freeze({ kind: "Open" });
 
@@ -170,12 +181,7 @@ export class Register {
   /** Throws unless `park` would accept `id`; returns the item. */
   assertParkable(id: string): Item {
     const item = this.lookup(id);
-    const s = item.status;
-    const allowed =
-      s.kind === "Open" ||
-      s.kind === "Stale" ||
-      (s.kind === "Parked" && s.by === "model");
-    if (!allowed) Register.reject("park", item);
+    if (!isOpen(item.status)) Register.reject("park", item);
     return item;
   }
 
@@ -210,20 +216,13 @@ export class Register {
 
   /** Resolve accepts Open, Stale and Parked (either parker); rejects Resolved. */
   resolve(id: string, answer: Answer): void {
-    const item = this.lookup(id);
-    if (item.status.kind === "Resolved") Register.reject("resolve", item);
+    const item = this.assertResolvable(id);
     item.status = { kind: "Resolved", answer };
   }
 
   /** Park accepts Open, Stale and model-Parked; rejects Resolved and user-Parked. */
   park(id: string, by: Actor, reason: string, prompts = 0): void {
-    const item = this.lookup(id);
-    const s = item.status;
-    const allowed =
-      s.kind === "Open" ||
-      s.kind === "Stale" ||
-      (s.kind === "Parked" && s.by === "model");
-    if (!allowed) Register.reject("park", item);
+    const item = this.assertParkable(id);
     item.status = { kind: "Parked", by, reason, prompts };
   }
 
