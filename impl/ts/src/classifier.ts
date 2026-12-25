@@ -47,6 +47,10 @@ const startLabel = (digits: string): RegExp =>
     `^[ \\t]*(?:(?:[-*+]|\\d+[.)])[ \\t]+)?${WRAP}{0,2}[Qq]${digits}(?:[:.)]${WRAP}{0,2}|${WRAP}{1,2}[:.)])`,
   );
 
+/** True when `line` starts with the label of the item whose id has `digits` (the one use of startLabel). */
+const startsWithLabel = (line: string, digits: string): boolean =>
+  startLabel(digits).test(line);
+
 const labelDigits = (id: string): string | null => {
   const m = /^Q(\d+)$/.exec(id);
   return m === null ? null : (m[1] as string);
@@ -219,7 +223,7 @@ export function classify(
     const d = labelDigits(i.id);
     if (d === null) return false;
     return (
-      midLabel(d).test(u) || u.split("\n").some((l) => startLabel(d).test(l))
+      midLabel(d).test(u) || u.split("\n").some((l) => startsWithLabel(l, d))
     );
   };
 
@@ -231,7 +235,7 @@ export function classify(
   if (!asks && lines.length === 1) {
     for (const i of live) {
       const d = labelDigits(i.id);
-      if (d !== null && startLabel(d).test(lines[0] as string)) {
+      if (d !== null && startsWithLabel(lines[0] as string, d)) {
         return { kind: "question", presented: [i.id] };
       }
     }
