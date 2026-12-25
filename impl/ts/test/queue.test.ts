@@ -133,3 +133,34 @@ test("extra fields are merged into the written event after v, ts, seq and kind",
     },
   );
 });
+
+test("retractLast on an empty queue keeps seq", (t) => {
+  isolate(t);
+  const j = new Journal("iv-q6", 3);
+  j.retractLast();
+  assert.equal(j.seq, 3);
+  j.flush();
+  assert.equal(existsSync(join(projectDir(), "iv-q6.jsonl")), false);
+});
+
+test("retractLast drops the last queued event and its seq; the event is never written", (t) => {
+  isolate(t);
+  const j = new Journal("iv-q7");
+  j.append("start", {});
+  j.append("suspend", { by: "user" });
+  j.retractLast();
+  assert.equal(j.seq, 1);
+  j.append("hook", { tool: "note_prompt" });
+  assert.equal(j.seq, 2);
+  j.flush();
+  assert.deepEqual(
+    eventsIn(join(projectDir(), "iv-q7.jsonl")).map((e) => [
+      e["kind"],
+      e["seq"],
+    ]),
+    [
+      ["start", 1],
+      ["hook", 2],
+    ],
+  );
+});

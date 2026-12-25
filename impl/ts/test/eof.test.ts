@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -235,4 +236,44 @@ test("onEof() on a restored interview keeps its journal unfinished", (t) => {
   assert.ok(!existsSync(join(dir, `${id}.pid`)));
   assert.ok(!existsSync(join(dir, "archive", `${id}.jsonl`)));
   assert.equal(kindsIn(join(dir, `${id}.jsonl`)).at(-1), "restore");
+});
+
+test("a journal write failure while EOF suspends a complete interview leaves it complete, with its pid file and no suspend event", (t) => {
+  const { dir } = isolate(t);
+  const app = new App();
+  call(
+    app,
+    "note_prompt",
+    { session_id: "s-eof-w", prompt: "my answer" },
+    false,
+  );
+  const id = call(app, "begin_interview", BEGIN)["interview_id"];
+  call(app, "log_item", { id: "q1", kind: "question", text: "parked" });
+  call(app, "park", { id: "q1", reason: "later", parked_by: "user" });
+  call(
+    app,
+    "check_stop",
+    { session_id: "s-eof-w", last_assistant_message: "all done" },
+    false,
+  );
+  const before = call(app, "status", {});
+  assert.equal(before["state"], "complete");
+  // A folder where the journal file should be: the append fails with EISDIR.
+  const file = join(dir, `${id}.jsonl`);
+  renameSync(file, `${file}.aside`);
+  mkdirSync(file);
+  app.onEof();
+  const after = call(app, "status", {});
+  assert.equal(after["state"], "complete");
+  assert.equal(after["interview_id"], id);
+  assert.equal(after["last_event"], before["last_event"]);
+  assert.equal(after["write_error"], "EISDIR (open)");
+  assert.ok(existsSync(join(dir, `${id}.pid`)));
+  // Writing recovers: whatever is still queued reaches the file, and no suspend is among it.
+  rmSync(file, { recursive: true });
+  renameSync(`${file}.aside`, file);
+  (app as unknown as { journal: { flush(): void } }).journal.flush();
+  const kinds = kindsIn(file);
+  assert.equal(kinds.includes("suspend"), false);
+  assert.equal(kinds.length, before["last_event"]);
 });
