@@ -3,15 +3,24 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 import { DecisionLog, type LogSnapshot, render } from "../src/declog.ts";
 import { Journal, projectKey } from "../src/journal.ts";
+import {
+  type Actor,
+  type Answer,
+  type Item,
+  makeAnswer,
+} from "../src/register.ts";
 
 function scratch(): string {
   const base = join(process.cwd(), ".scratch");
@@ -98,4 +107,126 @@ test("the body lists the reopen history with reasons and stale ids", () => {
   );
   assert.match(body, /- q1 reopened: new evidence \(stale: q2, q3\)/);
   assert.match(render(snap()), /## Reopen history\n\n\(none\)/);
+});
+
+/**
+ * A fresh project directory under the OS temp directory for one test: CLAUDE_PROJECT_DIR
+ * points at it until the test ends, then the old value comes back and the folder goes.
+ */
+function tempProject(t: TestContext): string {
+  const before = process.env["CLAUDE_PROJECT_DIR"];
+  const proj = mkdtempSync(join(tmpdir(), "declog-proj-"));
+  process.env["CLAUDE_PROJECT_DIR"] = proj;
+  t.after(() => {
+    if (before === undefined) delete process.env["CLAUDE_PROJECT_DIR"];
+    else process.env["CLAUDE_PROJECT_DIR"] = before;
+    rmSync(proj, { recursive: true, force: true });
+  });
+  return proj;
+}
+
+function answer(text: string, source: Actor, rationale: string): Answer {
+  const r = makeAnswer(text, source, rationale);
+  assert.ok(r.ok);
+  return r.answer;
+}
+
+test("render() writes each item status with its head, answer, rationale and parked-by lines, and the note", () => {
+  const items: Item[] = [
+    {
+      id: "q1",
+      kind: "question",
+      text: "open one",
+      parent: null,
+      dependsOn: [],
+      status: { kind: "Open" },
+    },
+    {
+      id: "q2",
+      kind: "decision",
+      text: "resolved one",
+      parent: null,
+      dependsOn: [],
+      status: { kind: "Resolved", answer: answer("yes", "user", "because") },
+    },
+    {
+      id: "q3",
+      kind: "question",
+      text: "stale one",
+      parent: null,
+      dependsOn: ["q1"],
+      status: { kind: "Stale", answer: answer("old", "model", "was so") },
+    },
+    {
+      id: "q4",
+      kind: "subquestion",
+      text: "parked one",
+      parent: "q1",
+      dependsOn: [],
+      status: { kind: "Parked", by: "user", reason: "later", prompts: 2 },
+    },
+  ];
+  const lines = render(snap({ note: "skill did not engage", items })).split(
+    "\n",
+  );
+  const from = lines.indexOf("# Decision log");
+  assert.deepEqual(lines.slice(from, lines.indexOf("## Reopen history")), [
+    "# Decision log",
+    "",
+    "Note: skill did not engage",
+    "",
+    "## Items",
+    "",
+    "- q1 (question, Open): open one",
+    "- q2 (decision, Resolved): resolved one",
+    "  - answer (user): yes",
+    "  - rationale: because",
+    "- q3 (question, Stale): stale one",
+    "  - answer (model): old",
+    "  - rationale: was so",
+    "- q4 (subquestion, Parked): parked one",
+    "  - parked by user: later",
+    "",
+  ]);
+});
+
+test("render() with no note and no items writes no Note line and (none)", () => {
+  const lines = render(snap()).split("\n");
+  const from = lines.indexOf("# Decision log");
+  assert.deepEqual(lines.slice(from, lines.indexOf("## Reopen history")), [
+    "# Decision log",
+    "",
+    "## Items",
+    "",
+    "(none)",
+    "",
+  ]);
+});
+
+test("a second write replaces the log and leaves a single file", (t) => {
+  const proj = tempProject(t);
+  const log = new DecisionLog("iv-5");
+  log.write(snap({ interviewId: "iv-5", journalPosition: 1 }));
+  log.write(snap({ interviewId: "iv-5", journalPosition: 2 }));
+  const dir = join(proj, "decision-logs");
+  assert.deepEqual(readdirSync(dir).sort(), [".gitignore", "decision-iv-5.md"]);
+  assert.equal(log.path, join(dir, "decision-iv-5.md"));
+  const lines = readFileSync(join(dir, "decision-iv-5.md"), "utf8").split("\n");
+  assert.equal(lines[1], "journal_position: 2");
+});
+
+test("the first chosen directory is kept when the scratch directory appears after the first write", (t) => {
+  const proj = tempProject(t);
+  const log = new DecisionLog("iv-6");
+  log.write(snap({ interviewId: "iv-6", journalPosition: 1 }));
+  const scratchDir = join(proj, ".scratch"); // scratch-ok
+  mkdirSync(scratchDir);
+  log.write(snap({ interviewId: "iv-6", journalPosition: 2 }));
+  const file = join(proj, "decision-logs", "decision-iv-6.md");
+  assert.equal(log.path, file);
+  assert.equal(
+    readFileSync(file, "utf8").split("\n")[1],
+    "journal_position: 2",
+  );
+  assert.deepEqual(readdirSync(scratchDir), []);
 });

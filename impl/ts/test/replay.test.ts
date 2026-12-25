@@ -133,3 +133,25 @@ test("a v0.1.2 journal whose engage and resume lines lack skill replays ownerles
   const resume = ev(3, "resume", { session_id: "s2", from_seq: 2 });
   assert.equal(ok([implicit, engage, resume].join("\n") + "\n").skill, null);
 });
+
+test("an empty journal replays to an empty state", () => {
+  const s = ok("");
+  assert.equal(s.lastSeq, 0);
+  assert.equal(s.interviewId, null);
+  assert.deepEqual(s.register.list(), []);
+  assert.equal(s.ended, false);
+});
+
+test("a journal of one lone newline fails at line 1", () => {
+  assert.deepEqual(replay("\n"), { ok: false, line: 1, why: "invalid JSON" });
+});
+
+test("a journal with no start event replays its items with no interview id", () => {
+  const s = ok(`${item(1, "q1")}\n`);
+  assert.equal(s.interviewId, null);
+  assert.equal(s.lastSeq, 1);
+  assert.deepEqual(
+    s.register.list().map((i) => i.id),
+    ["q1"],
+  );
+});

@@ -6,15 +6,16 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
-import { startTime } from "../src/pidfile.ts";
+import { parsePid, startTime } from "../src/pidfile.ts";
 import { App } from "../src/tools.ts";
 
 type R = Record<string, any>;
@@ -342,4 +343,83 @@ test("resume while pending stands the pending interview down after success", () 
   );
   assert.match(archived, /"reason":"replaced by resume"/);
   assert.equal(existsSync(join(dir, `${pendingId}.pid`)), false);
+});
+
+/** Removes the folders sandbox() made for this test when the test ends. */
+function tidy(t: TestContext): void {
+  const made = [
+    process.env["CLAUDE_PLUGIN_DATA"],
+    process.env["CLAUDE_PROJECT_DIR"],
+  ];
+  t.after(() => {
+    for (const d of made)
+      if (d !== undefined) rmSync(d, { recursive: true, force: true });
+  });
+}
+
+/** Journal texts with no complete event: nothing at all, and one torn line. */
+const NO_EVENTS = [
+  ["an empty journal", ""],
+  ["a torn-only journal", '{"v":3,"ts"'],
+] as const;
+
+for (const [name, text] of NO_EVENTS) {
+  test(`${name} is listed with last_event 0 and resumes to active, followed by the resume event alone`, (t) => {
+    const dir = sandbox();
+    tidy(t);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "iv-e.jsonl"), text);
+    const app = new App();
+    assert.deepEqual(call(app, "status")["resumable"], [
+      { interview_id: "iv-e", last_event: 0 },
+    ]);
+    assert.deepEqual(call(app, "resume", { id: "iv-e" }), {
+      interview_id: "iv-e",
+      state: "active",
+      last_event: 0,
+      items: { open: 0, resolved: 0, parked: 0, stale: 0 },
+    });
+    const evs = readFileSync(join(dir, "iv-e.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    assert.deepEqual(
+      evs.map((e) => [e.seq, e.kind, e.from_seq]),
+      [[1, "resume", 0]],
+    );
+    assert.equal(call(app, "status")["last_event"], 1);
+    assert.equal(
+      parsePid(readFileSync(join(dir, "iv-e.pid"), "utf8"))?.pid,
+      process.pid,
+    );
+  });
+
+  test(`${name} is discarded into archive/ unchanged`, (t) => {
+    const dir = sandbox();
+    tidy(t);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "iv-e.jsonl"), text);
+    const app = new App();
+    assert.deepEqual(call(app, "discard"), {
+      interview_id: "iv-e",
+      archived: true,
+    });
+    assert.deepEqual(readdirSync(dir), ["archive"]);
+    assert.equal(
+      readFileSync(join(dir, "archive", "iv-e.jsonl"), "utf8"),
+      text,
+    );
+  });
+}
+
+test("resume and discard of an id that fails the pattern give the id-pattern error", (t) => {
+  sandbox();
+  tidy(t);
+  const app = new App();
+  for (const name of ["resume", "discard"]) {
+    assert.deepEqual(app.call(name, { id: "bad id" }, true), {
+      text: "invalid arguments: id must match ^[A-Za-z0-9_.-]{1,64}$",
+      isError: true,
+    });
+  }
 });

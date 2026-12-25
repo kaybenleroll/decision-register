@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
 import { replay } from "../src/replay.ts";
@@ -346,4 +346,43 @@ test("replay clears paused when a mutation wakes a completed interview", () => {
     paused(text(["start"], ["pause"], ["complete"], ["item", item])),
     false,
   );
+});
+
+/** Removes the folders sandbox() made for this test when the test ends. */
+function tidy(t: TestContext): void {
+  const made = [
+    process.env["CLAUDE_PLUGIN_DATA"],
+    process.env["CLAUDE_PROJECT_DIR"],
+  ];
+  t.after(() => {
+    for (const d of made)
+      if (d !== undefined) rmSync(d, { recursive: true, force: true });
+  });
+}
+
+test("pause and unpause while pending record 'interview not active' and leave it pending", (t) => {
+  const dir = sandbox();
+  tidy(t);
+  const app = new App();
+  call(app, "skill_started", {
+    tool_schema: 6,
+    session_id: "a",
+    skill: "grill-me",
+  });
+  const id = call(app, "status")["interview_id"];
+  assert.equal(call(app, "status")["state"], "pending");
+  for (const name of ["pause", "unpause"]) {
+    assert.deepEqual(call(app, name, sid("a")), {});
+    assert.deepEqual(last(app), {
+      name,
+      args: "",
+      ok: false,
+      errors: ["interview not active"],
+    });
+    assert.equal(call(app, "status")["state"], "pending");
+    assert.equal(call(app, "status")["paused"], false);
+  }
+  const kinds = eventsOf(app, join(dir, `${id}.jsonl`)).map((e) => e["kind"]);
+  assert.equal(kinds.includes("pause"), false);
+  assert.equal(kinds.includes("unpause"), false);
 });

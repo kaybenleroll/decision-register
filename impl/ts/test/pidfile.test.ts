@@ -258,3 +258,16 @@ test("createPid removes the file it created when the write fails", () => {
   assert.throws(() => createPid(p, rec)); // BigInt cannot be serialised
   assert.equal(existsSync(p), false);
 });
+
+for (const [name, content] of [
+  ["JSON null", "null"],
+  ["a JSON array", "[]"],
+  ["pid 0", '{"pid":0,"start":null,"interview_id":"a"}'],
+  ["a negative pid", '{"pid":-3,"start":null,"interview_id":"a"}'],
+  ["a fractional pid", '{"pid":1.5,"start":null,"interview_id":"a"}'],
+  ["a fractional start", '{"pid":5,"start":2.5,"interview_id":"a"}'],
+] as const) {
+  test(`parsePid returns null for ${name}`, () => {
+    assert.equal(parsePid(content), null);
+  });
+}

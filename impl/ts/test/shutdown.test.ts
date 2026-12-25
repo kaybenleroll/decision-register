@@ -148,3 +148,36 @@ new Shutdown(() => {}, () => {}, 60000).atEof();`;
   assert.equal(r.status, 0, String(r.stderr));
   assert.ok(Date.now() - t0 < 20000, "did not wait for the 60 s timer");
 });
+
+test("drained() before atEof() leaves the bound working", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { s, calls } = make(false, 20);
+  s.drained();
+  s.atEof();
+  t.mock.timers.tick(19);
+  assert.deepEqual(calls.drain, [true], "not before the bound");
+  t.mock.timers.tick(1);
+  assert.deepEqual(calls.exit, [0, 0]);
+  assert.deepEqual(calls.drain, [true, false]);
+});
+
+test("drained() twice does not throw and the bound stays cleared", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { s, calls } = make(false, 20);
+  s.atEof();
+  s.drained();
+  assert.doesNotThrow(() => s.drained());
+  t.mock.timers.tick(1000);
+  assert.deepEqual(calls.exit, [0]);
+});
+
+test("a signal after drained() and before exit still exits 0 without draining", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { s, calls } = make(false, 20);
+  s.atEof();
+  s.drained();
+  s.atSignal(SIGNALS.SIGTERM);
+  assert.equal(calls.run, 1);
+  assert.deepEqual(calls.exit, [0, 0]);
+  assert.deepEqual(calls.drain, [true, false]);
+});
