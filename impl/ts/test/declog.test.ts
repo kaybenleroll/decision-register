@@ -83,7 +83,30 @@ test("an unwritable log directory fails open", () => {
   log.write(snap());
   assert.equal(log.written, false);
   assert.equal(log.path, join(file, "decision-logs", "decision-iv-3.md"));
-  assert.notEqual(log.writeError, null);
+  // The project "directory" is a file, so creating decision-logs/ under it fails.
+  assert.equal(log.writeError, "ENOTDIR (mkdir)");
+  // The same DecisionLog writes once the project directory is usable.
+  rmSync(file);
+  mkdirSync(file);
+  log.write(snap());
+  assert.equal(log.written, true);
+  assert.equal(log.writeError, null);
+  assert.equal(existsSync(log.path as string), true);
+});
+
+test("a failed rename leaves no temp file behind", () => {
+  const proj = scratch();
+  process.env["CLAUDE_PROJECT_DIR"] = proj;
+  // The log's own path is a directory, so renaming the temp file onto it fails.
+  const target = join(proj, "decision-logs", "decision-iv-5.md");
+  mkdirSync(target, { recursive: true });
+  const log = new DecisionLog("iv-5");
+  log.write(snap({ interviewId: "iv-5" }));
+  assert.equal(log.written, false);
+  assert.equal(log.path, target);
+  assert.equal(log.writeError, "EISDIR (rename)");
+  assert.equal(existsSync(`${target}.tmp`), false);
+  assert.ok(statSync(target).isDirectory());
 });
 
 test("archive moves the journal into archive/", () => {
@@ -102,11 +125,23 @@ test("archive moves the journal into archive/", () => {
 test("the body lists the reopen history with reasons and stale ids", () => {
   const body = render(
     snap({
-      reopens: [{ id: "q1", reason: "new evidence", stale: ["q2", "q3"] }],
+      reopens: [
+        { id: "q1", reason: "new evidence", stale: ["q2", "q3"] },
+        { id: "q4", reason: "typo", stale: [] },
+      ],
     }),
   );
-  assert.match(body, /- q1 reopened: new evidence \(stale: q2, q3\)/);
-  assert.match(render(snap()), /## Reopen history\n\n\(none\)/);
+  // The whole section, from its heading up to the next heading.
+  const section = (text: string): string =>
+    text.slice(
+      text.indexOf("## Reopen history"),
+      text.indexOf("## Hook health"),
+    );
+  assert.equal(
+    section(body),
+    "## Reopen history\n\n- q1 reopened: new evidence (stale: q2, q3)\n- q4 reopened: typo\n\n",
+  );
+  assert.equal(section(render(snap())), "## Reopen history\n\n(none)\n\n");
 });
 
 /**

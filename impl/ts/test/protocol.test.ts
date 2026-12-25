@@ -8,6 +8,7 @@ import ceilings from "../../../conformance/tools_list_ceilings.json" with {
   type: "json",
 };
 import contract from "../../../contract/tools.json" with { type: "json" };
+import pkg from "../package.json" with { type: "json" };
 import { inlineRefs, PROTOCOL_VERSION, Server } from "../src/protocol.ts";
 
 // Journals and pid files go to a fresh directory, never the shared default data root.
@@ -25,8 +26,12 @@ test("initialize reports the protocol version", () => {
     new Server(),
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
   );
-  assert.equal(r["result"].protocolVersion, PROTOCOL_VERSION);
   assert.equal(r["id"], 1);
+  assert.deepEqual(r["result"], {
+    protocolVersion: PROTOCOL_VERSION,
+    capabilities: { tools: {} },
+    serverInfo: { name: "register-ts", version: pkg.version },
+  });
 });
 
 test("a notification gets no reply", () => {
@@ -186,14 +191,19 @@ test("inlineRefs rejects bad refs", () => {
   assert.deepEqual(inlineRefs({ p: { $ref: "#/$defs/a" } }, defs), {
     p: { type: "string" },
   });
-  for (const bad of [
-    { $ref: "#/$defs/missing" },
-    { $ref: "#/definitions/a" },
-    { $ref: "#/$defs/a", description: "x" },
-    { $ref: "#/$defs/n/x" },
-    { $ref: "#/$defs/loop" },
-  ]) {
-    assert.throws(() => inlineRefs(bad, defs), Error, JSON.stringify(bad));
+  for (const [bad, message] of [
+    [{ $ref: "#/$defs/missing" }, "unknown $ref #/$defs/missing"],
+    [{ $ref: "#/definitions/a" }, "unsupported $ref #/definitions/a"],
+    [{ $ref: "#/$defs/a", description: "x" }, "$ref object has sibling keys"],
+    [{ $ref: "#/$defs/n/x" }, "unsupported $ref #/$defs/n/x"],
+    [{ $ref: "#/$defs/loop" }, "more than 8 $ref resolutions at #/$defs/loop"],
+  ] as const) {
+    // `name: "Error"` pins the class: a RangeError (such as a stack overflow) fails.
+    assert.throws(
+      () => inlineRefs(bad, defs),
+      { name: "Error", message },
+      JSON.stringify(bad),
+    );
   }
 });
 
