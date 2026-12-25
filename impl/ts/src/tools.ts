@@ -1,11 +1,13 @@
 // Tool handlers. The tool schemas themselves come from contract/tools.json.
 //
-// I1 and I2: the register tools and the three hook-facing tools, with a minimal journal.
+// Every tool is one entry in App.handlers (exported as TOOL_HANDLERS after the class) plus
+// the App method that serves it; IMPLEMENTED and HOOK_FACING are derived from that table.
 
 import { randomBytes } from "node:crypto";
 import { readFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 
+import contract from "../../../contract/tools.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
 import { type Classification, classify } from "./classifier.ts";
 import {
@@ -28,6 +30,7 @@ import {
 import {
   type Actor,
   type Answer,
+  type Counts,
   ID_PATTERN,
   type Item,
   isNonblank,
@@ -50,42 +53,6 @@ import {
 } from "./store.ts";
 
 export type JsonObject = Record<string, unknown>;
-
-/** Tools this build implements, in the order they are listed. */
-export const IMPLEMENTED: readonly string[] = [
-  "begin_interview",
-  "log_item",
-  "resolve",
-  "park",
-  "reopen",
-  "status",
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "end_interview",
-  "resume",
-  "discard",
-  "suspend",
-  "restore",
-  "pause",
-  "unpause",
-  "defer",
-];
-
-/** Tools in the contract that a later slice builds (none: resume and discard only refuse until I4). */
-const NOT_YET: readonly string[] = [];
-
-/** Hook-facing tools reject any call carrying `_meta` `claudecode/toolUseId` (REQ-40). */
-export const HOOK_FACING: readonly string[] = [
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "suspend",
-  "restore",
-  "pause",
-  "unpause",
-  "defer",
-];
 
 const TOOL_SCHEMA = 6;
 const JOURNAL_SCHEMA = 3;
@@ -206,6 +173,16 @@ function toolSchemaArg(args: JsonObject): number {
   return ts;
 }
 
+/** The `items` counts object of `status` and `resume`. */
+function countsJson(c: Counts): JsonObject {
+  return {
+    open: c.open,
+    resolved: c.resolved,
+    parked: c.parked,
+    stale: c.stale,
+  };
+}
+
 function itemJson(i: Item): JsonObject {
   const s = i.status;
   const answered =
@@ -246,10 +223,29 @@ const PROMPT_CAP = 2;
 const FINISH_CAP = 8;
 const UNLOGGED_CAP = 12;
 const VOLUNTEERED_CAP = 4;
+/**
+ * The flat user-answer allowance when the classifier returned `unknown` (it threw), as
+ * distinct from an empty presented list, which gives 1 (REQ-32: "the flat 4").
+ */
+const UNKNOWN_PRESENTED_ALLOWANCE = 4;
 const NOT_FIRING =
   "hooks are not firing: no user prompt has reached the server (REQ-44)";
 
 const truncate = (s: string): string => Array.from(s).slice(0, 120).join("");
+
+/** A tool name: a key of `tools` in contract/tools.json. */
+export type ToolName = keyof typeof contract.tools;
+
+/** One tool: who may call it, and what serves it. */
+export interface ToolHandler {
+  /** `hook`: a call carrying `_meta` `claudecode/toolUseId` is rejected (REQ-40). */
+  readonly audience: "hook" | "model";
+  readonly run: (app: App, args: JsonObject) => JsonObject;
+}
+
+type Run = ToolHandler["run"];
+const model = (run: Run): ToolHandler => ({ audience: "model", run });
+const hook = (run: Run): ToolHandler => ({ audience: "hook", run });
 
 export class App {
   /** The Stop-message classifier; a field only so a test can make it throw. */
@@ -302,24 +298,19 @@ export class App {
 
   /** Runs a tool. `null` means the tool name is unknown (a protocol error). */
   call(name: string, args: unknown, modelFacing: boolean): ToolResult | null {
-    // The guard runs before anything else and also covers hook-facing tools that
-    // this build does not serve yet, so a forged call is rejected, never unknown.
-    if (HOOK_FACING.includes(name) && modelFacing) {
+    // Own keys only, so `toString` and the like are unknown tools, not Object.prototype.
+    if (!Object.hasOwn(TOOL_HANDLERS, name)) return null;
+    const handler = TOOL_HANDLERS[name as ToolName];
+    if (handler.audience === "hook" && modelFacing) {
       return {
         text: `${name} is hook-facing: a call carrying _meta claudecode/toolUseId is rejected`,
         isError: true,
       };
     }
-    if (NOT_YET.includes(name)) {
-      return {
-        text: `${name} is not implemented in this build`,
-        isError: true,
-      };
-    }
-    if (!IMPLEMENTED.includes(name)) return null;
     try {
+      if (!isObject(args)) throw bad("arguments must be an object");
       return {
-        text: JSON.stringify(this.dispatch(name, args)),
+        text: JSON.stringify(handler.run(this, args)),
         isError: false,
       };
     } catch (e) {
@@ -330,48 +321,26 @@ export class App {
     }
   }
 
-  private dispatch(name: string, rawArgs: unknown): JsonObject {
-    if (!isObject(rawArgs)) throw bad("arguments must be an object");
-    const args = rawArgs;
-    switch (name) {
-      case "begin_interview":
-        return this.beginInterview(args);
-      case "log_item":
-        return this.logItem(args);
-      case "resolve":
-        return this.resolve(args);
-      case "park":
-        return this.park(args);
-      case "reopen":
-        return this.reopen(args);
-      case "status":
-        return this.status(args);
-      case "note_prompt":
-        return this.notePrompt(args);
-      case "skill_started":
-        return this.skillStarted(args);
-      case "check_stop":
-        return this.checkStopAndFlush(args);
-      case "end_interview":
-        return this.endInterview(args);
-      case "resume":
-        return this.resume(args);
-      case "discard":
-        return this.discard(args);
-      case "suspend":
-        return this.suspendCommand(args);
-      case "restore":
-        return this.restoreCommand(args);
-      case "pause":
-        return this.pauseCommand(args, true);
-      case "unpause":
-        return this.pauseCommand(args, false);
-      case "defer":
-        return this.deferCommand(args);
-      default:
-        throw new ToolError(`tool not implemented: ${name}`);
-    }
-  }
+  /** The tool table, exported as TOOL_HANDLERS: here so its entries may call private methods. */
+  static readonly handlers: Record<ToolName, ToolHandler> = {
+    begin_interview: model((app, args) => app.beginInterview(args)),
+    log_item: model((app, args) => app.logItem(args)),
+    resolve: model((app, args) => app.resolve(args)),
+    park: model((app, args) => app.park(args)),
+    reopen: model((app, args) => app.reopen(args)),
+    status: model((app, args) => app.status(args)),
+    note_prompt: hook((app, args) => app.notePrompt(args)),
+    skill_started: hook((app, args) => app.skillStarted(args)),
+    check_stop: hook((app, args) => app.checkStopAndFlush(args)),
+    end_interview: model((app, args) => app.endInterview(args)),
+    resume: model((app, args) => app.resume(args)),
+    discard: model((app, args) => app.discard(args)),
+    suspend: hook((app, args) => app.suspendCommand(args)),
+    restore: hook((app, args) => app.restoreCommand(args)),
+    pause: hook((app, args) => app.pauseCommand(args, true)),
+    unpause: hook((app, args) => app.pauseCommand(args, false)),
+    defer: hook((app, args) => app.deferCommand(args)),
+  };
 
   /** Unfinished journals with no live owner, most recently modified first. */
   private resumable(): { interview_id: string; last_event: number }[] {
@@ -392,6 +361,16 @@ export class App {
 
   private emit(kind: string, fields: Record<string, unknown>): void {
     this.journal?.append(kind, fields);
+  }
+
+  /** The `resolve` event, written by both `resolve` and an answered `log_item`. */
+  private emitResolve(id: string, answer: Answer): void {
+    this.emit("resolve", {
+      id,
+      answer: answer.text,
+      source: answer.source,
+      rationale: answer.rationale,
+    });
   }
 
   /** Starts an interview: pending for the hook route, active otherwise. */
@@ -696,7 +675,7 @@ export class App {
   private pickUnfinished(
     args: JsonObject,
     allowed: readonly string[],
-    forDiscard = false,
+    { forDiscard = false }: { forDiscard?: boolean } = {},
   ): string {
     checkKnown(args, allowed);
     const id = optIdArg(args, "id");
@@ -736,7 +715,7 @@ export class App {
 
   /** `discard`: archives an unfinished journal and starts nothing (REQ-52). */
   private discard(args: JsonObject): JsonObject {
-    const id = this.pickUnfinished(args, ["id"], true);
+    const id = this.pickUnfinished(args, ["id"], { forDiscard: true });
     try {
       archiveJournal(projectDir(), id);
     } catch (e) {
@@ -760,17 +739,11 @@ export class App {
     const id = this.pickUnfinished(args, ["id", "skill"]);
     const s = this.claimAndReplay(id);
     this.adopt(id, s, skill === null ? s.skill : skill, "resume", { skill });
-    const c = s.register.counts();
     return {
       interview_id: id,
       state: "active",
       last_event: s.lastSeq,
-      items: {
-        open: c.open,
-        resolved: c.resolved,
-        parked: c.parked,
-        stale: c.stale,
-      },
+      items: countsJson(s.register.counts()),
     };
   }
 
@@ -1090,15 +1063,15 @@ export class App {
     // pending under another skill or has no owner (an implicit start). An active interview
     // owned by another skill is left alone: the caller is a guest (REQ-15). One `engage`
     // event records the engage or claim; its `skill` is the claimant, else null.
-    const claim =
+    const claims =
       this.ownerSkill === null ||
       (this.state === "pending" && this.ownerSkill !== skill);
-    if (claim) this.ownerSkill = skill;
-    if (this.state === "pending" || claim) {
+    if (claims) this.ownerSkill = skill;
+    if (this.state === "pending" || claims) {
       if (this.state === "pending") this.state = "active";
       this.emit("engage", {
         via: "begin_interview",
-        skill: claim ? skill : null,
+        skill: claims ? skill : null,
       });
     }
     return {
@@ -1190,14 +1163,7 @@ export class App {
       parent,
       depends_on: dependsOn,
     });
-    if (answer !== null) {
-      this.emit("resolve", {
-        id: logged.id,
-        answer: answer.text,
-        source: answer.source,
-        rationale: answer.rationale,
-      });
-    }
+    if (answer !== null) this.emitResolve(logged.id, answer);
     return { id: logged.id, status: logged.status };
   }
 
@@ -1227,12 +1193,7 @@ export class App {
     this.register.resolve(id, answer);
     if (answer.source === "user") this.used += 1;
     this.engage("resolve");
-    this.emit("resolve", {
-      id,
-      answer: answer.text,
-      source: answer.source,
-      rationale: answer.rationale,
-    });
+    this.emitResolve(id, answer);
     return { id, status: "Resolved" };
   }
 
@@ -1278,7 +1239,6 @@ export class App {
 
   private status(args: JsonObject): JsonObject {
     checkKnown(args, []);
-    const c = this.register.counts();
     return {
       server_version: pkg.version,
       tool_schema: TOOL_SCHEMA,
@@ -1286,12 +1246,7 @@ export class App {
       state: this.state,
       interview_id: this.interviewId,
       owner_skill: this.ownerSkill,
-      items: {
-        open: c.open,
-        resolved: c.resolved,
-        parked: c.parked,
-        stale: c.stale,
-      },
+      items: countsJson(this.register.counts()),
       tree: this.register.ordered().map(itemJson),
       hook_health: {
         note_prompt: this.hookNotePrompt,
@@ -1341,7 +1296,7 @@ export class App {
     }
     this.anyPrompt = true;
     this.allowance = this.presentedUnknown
-      ? 4
+      ? UNKNOWN_PRESENTED_ALLOWANCE
       : Math.max(1, this.presented.size);
     this.used = 0;
     this.volunteered = 0;
@@ -1544,3 +1499,18 @@ export class App {
     return {};
   }
 }
+
+/**
+ * The tool registry: one entry per tool in contract/tools.json (the `Record<ToolName, ...>`
+ * type makes a missing or extra entry a type error). Adding a tool means one entry in
+ * App.handlers plus the App method it calls. App.call looks every call up here.
+ */
+export const TOOL_HANDLERS: Record<ToolName, ToolHandler> = App.handlers;
+
+/** Tools this build implements, in registry order. */
+export const IMPLEMENTED: readonly string[] = Object.keys(TOOL_HANDLERS);
+
+/** Hook-facing tools reject any call carrying `_meta` `claudecode/toolUseId` (REQ-40). */
+export const HOOK_FACING: readonly string[] = IMPLEMENTED.filter(
+  (n) => TOOL_HANDLERS[n as ToolName].audience === "hook",
+);

@@ -117,6 +117,9 @@ export interface NewItem {
 
 export class RegisterError extends Error {}
 
+/** A copy a caller may change without changing the register (its status is replaced, never mutated). */
+const copyItem = (i: Item): Item => ({ ...i, dependsOn: [...i.dependsOn] });
+
 export interface Counts {
   open: number;
   resolved: number;
@@ -144,9 +147,9 @@ export class Register {
     }
   }
 
-  /** Items in creation order. */
-  list(): readonly Item[] {
-    return this.items;
+  /** Copies of the items, in creation order: changing them changes nothing in the register. */
+  list(): Item[] {
+    return this.items.map(copyItem);
   }
 
   /** The number of items whose parent is `id`, whatever their kind or status. */
@@ -273,7 +276,7 @@ export class Register {
 
   /** Items in `status` order: Open, Stale, Parked, Resolved; creation order within. */
   ordered(): Item[] {
-    return [...this.items].sort(
+    return this.list().sort(
       (a, b) => RANK[a.status.kind] - RANK[b.status.kind],
     );
   }

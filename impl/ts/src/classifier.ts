@@ -23,7 +23,7 @@ this to too up us very was we were what when where which who whom why will with 
 
 const WRAP = "[*`]";
 
-/** Fenced code, then inline code (single-backtick spans), then URLs. */
+/** Fenced code, then URLs. */
 function stripFencesAndUrls(u: string): string {
   return u.replace(/```[\s\S]*?```/g, "").replace(/https?:\/\/\S+/g, "");
 }
@@ -46,6 +46,10 @@ const startLabel = (digits: string): RegExp =>
   new RegExp(
     `^[ \\t]*(?:(?:[-*+]|\\d+[.)])[ \\t]+)?${WRAP}{0,2}[Qq]${digits}(?:[:.)]${WRAP}{0,2}|${WRAP}{1,2}[:.)])`,
   );
+
+/** True when `line` starts with the label of the item whose id has `digits` (the one use of startLabel). */
+const startsWithLabel = (line: string, digits: string): boolean =>
+  startLabel(digits).test(line);
 
 const labelDigits = (id: string): string | null => {
   const m = /^Q(\d+)$/.exec(id);
@@ -96,6 +100,16 @@ const OPEN_NOUNS: ReadonlySet<string> = new Set([
   "decisions",
 ]);
 
+/**
+ * Closure-phrase windows (contract section 4(c)): how many tokens after the cue word the
+ * second word may come. "within the next four tokens" for `all`/`everything` ... `resolved`.
+ */
+const RESOLVED_WINDOW = 4;
+/** "within the next two tokens" for `nothing`/`none` ... `unresolved`. */
+const UNRESOLVED_WINDOW = 2;
+/** "within the next two tokens" for a completion verb ... `last`/`final`. */
+const LAST_WINDOW = 2;
+
 /** Closure sentence (contract section 4(c)): no guard word, and a closing phrase. */
 export function closureSentence(sentence: string): boolean {
   const t = tokensOf(sentence);
@@ -104,19 +118,19 @@ export function closureSentence(sentence: string): boolean {
     const w = t[i] as string;
     if (
       (w === "all" || w === "everything") &&
-      t.slice(i + 1, i + 5).includes("resolved")
+      t.slice(i + 1, i + 1 + RESOLVED_WINDOW).includes("resolved")
     ) {
       return true;
     }
     if (
       (w === "nothing" || w === "none") &&
-      t.slice(i + 1, i + 3).includes("unresolved")
+      t.slice(i + 1, i + 1 + UNRESOLVED_WINDOW).includes("unresolved")
     ) {
       return true;
     }
     if (w === "no" && t[i + 1] === "unresolved") return true;
     if (COMPLETION_VERBS.has(w)) {
-      const next = t.slice(i + 1, i + 3);
+      const next = t.slice(i + 1, i + 1 + LAST_WINDOW);
       if (next.includes("last") || next.includes("final")) return true;
     }
     if (
@@ -185,6 +199,12 @@ export function isReplyRequest(stripped: string): boolean {
   return first === "reply" || first === "respond";
 }
 
+/**
+ * An Open/Stale item with no label cited is presented when it shares at least this many
+ * content words with the message (contract section 4: "fewer than 3 shared content words").
+ */
+const MIN_SHARED_WORDS = 3;
+
 const unresolved = (i: ItemView): boolean =>
   i.status === "Open" || i.status === "Stale";
 
@@ -203,7 +223,7 @@ export function classify(
     const d = labelDigits(i.id);
     if (d === null) return false;
     return (
-      midLabel(d).test(u) || u.split("\n").some((l) => startLabel(d).test(l))
+      midLabel(d).test(u) || u.split("\n").some((l) => startsWithLabel(l, d))
     );
   };
 
@@ -215,7 +235,7 @@ export function classify(
   if (!asks && lines.length === 1) {
     for (const i of live) {
       const d = labelDigits(i.id);
-      if (d !== null && startLabel(d).test(lines[0] as string)) {
+      if (d !== null && startsWithLabel(lines[0] as string, d)) {
         return { kind: "question", presented: [i.id] };
       }
     }
@@ -229,7 +249,7 @@ export function classify(
       if (cited(i)) return true;
       let shared = 0;
       for (const w of contentWords(i.text)) if (words.has(w)) shared += 1;
-      return shared >= 3;
+      return shared >= MIN_SHARED_WORDS;
     })
     .map((i) => i.id);
   // Closing replay (section 4): a message that concerns no Open/Stale item and offers a

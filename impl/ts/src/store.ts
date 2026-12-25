@@ -111,6 +111,41 @@ function journalNames(dir: string): string[] {
   }
 }
 
+/** A journal the shared scan kept: its id, scan, mtime and whether a live server owns it. */
+interface Scanned {
+  id: string;
+  scan: TextScan;
+  mtimeMs: number;
+  alive: boolean;
+}
+
+/**
+ * The one scan loop of scanUnfinished and scanSuspended: every readable `<id>.jsonl` in
+ * `dir` except `ownId` whose scan `keep` accepts. An unreadable journal is skipped.
+ */
+function scanJournals(
+  dir: string,
+  ownId: string | null,
+  keep: (scan: TextScan) => boolean,
+): Scanned[] {
+  const found: Scanned[] = [];
+  for (const name of journalNames(dir)) {
+    const id = name.slice(0, -".jsonl".length);
+    if (id === ownId) continue;
+    try {
+      const file = join(dir, name);
+      const scan = scanText(readFileSync(file, "utf8"));
+      if (!keep(scan)) continue;
+      const mtimeMs = statSync(file).mtimeMs;
+      const alive = ownerAlive(readPid(pidPath(dir, id)), holdsClaim(id));
+      found.push({ id, scan, mtimeMs, alive });
+    } catch {
+      // unreadable: not offered or listed
+    }
+  }
+  return found;
+}
+
 /**
  * Every journal in `dir` (not the archive) without an `end` event that is not suspended,
  * except `ownId`, which is this server's own interview. Most recently modified first,
@@ -120,22 +155,16 @@ export function scanUnfinished(
   dir: string,
   ownId: string | null,
 ): JournalInfo[] {
-  const found: JournalInfo[] = [];
-  for (const name of journalNames(dir)) {
-    const id = name.slice(0, -".jsonl".length);
-    if (id === ownId) continue;
-    try {
-      const file = join(dir, name);
-      const { ended, lastEvent, suspended } = scanText(
-        readFileSync(file, "utf8"),
-      );
-      if (ended || suspended) continue;
-      const alive = ownerAlive(readPid(pidPath(dir, id)), holdsClaim(id));
-      found.push({ id, lastEvent, mtimeMs: statSync(file).mtimeMs, alive });
-    } catch {
-      // unreadable: not offered
-    }
-  }
+  const found: JournalInfo[] = scanJournals(
+    dir,
+    ownId,
+    (scan) => !scan.ended && !scan.suspended,
+  ).map(({ id, scan, mtimeMs, alive }) => ({
+    id,
+    lastEvent: scan.lastEvent,
+    mtimeMs,
+    alive,
+  }));
   return found.sort((a, b) =>
     a.mtimeMs !== b.mtimeMs ? b.mtimeMs - a.mtimeMs : a.id < b.id ? -1 : 1,
   );
@@ -156,28 +185,18 @@ export function scanSuspended(
   dir: string,
   ownId: string | null,
 ): SuspendedInfo[] {
-  const found: SuspendedInfo[] = [];
-  for (const name of journalNames(dir)) {
-    const id = name.slice(0, -".jsonl".length);
-    if (id === ownId) continue;
-    try {
-      const file = join(dir, name);
-      const scan = scanText(readFileSync(file, "utf8"));
-      if (scan.ended || !scan.suspended) continue;
-      const mtimeMs = statSync(file).mtimeMs;
-      const alive = ownerAlive(readPid(pidPath(dir, id)), holdsClaim(id));
-      found.push({
-        id,
-        lastEvent: scan.lastEvent,
-        mtimeMs,
-        alive,
-        by: scan.suspendedBy,
-        at: scan.suspendedAt ?? new Date(mtimeMs).toISOString(),
-      });
-    } catch {
-      // unreadable: not listed
-    }
-  }
+  const found: SuspendedInfo[] = scanJournals(
+    dir,
+    ownId,
+    (scan) => !scan.ended && scan.suspended,
+  ).map(({ id, scan, mtimeMs, alive }) => ({
+    id,
+    lastEvent: scan.lastEvent,
+    mtimeMs,
+    alive,
+    by: scan.suspendedBy,
+    at: scan.suspendedAt ?? new Date(mtimeMs).toISOString(),
+  }));
   const time = (j: SuspendedInfo): number => {
     const t = Date.parse(j.at);
     return Number.isNaN(t) ? j.mtimeMs : t;

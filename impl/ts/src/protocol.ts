@@ -68,8 +68,15 @@ function toolList(): unknown {
   return { tools };
 }
 
+/** What Server needs of an App: the real one by default, a stub in a test. */
+export type ServerApp = Pick<App, "call" | "onEof">;
+
 export class Server {
-  private readonly app = new App();
+  private readonly app: ServerApp;
+
+  constructor(app: ServerApp = new App()) {
+    this.app = app;
+  }
 
   /** Handles one input line; `null` when no reply is due (notifications). */
   handleLine(line: string): string | null {
