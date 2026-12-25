@@ -212,6 +212,11 @@ const PROMPT_CAP = 2;
 const FINISH_CAP = 8;
 const UNLOGGED_CAP = 12;
 const VOLUNTEERED_CAP = 4;
+/**
+ * The flat user-answer allowance when the classifier returned `unknown` (it threw), as
+ * distinct from an empty presented list, which gives 1 (REQ-32: "the flat 4").
+ */
+const UNKNOWN_PRESENTED_ALLOWANCE = 4;
 const NOT_FIRING =
   "hooks are not firing: no user prompt has reached the server (REQ-44)";
 
@@ -1294,7 +1299,7 @@ export class App {
     }
     this.anyPrompt = true;
     this.allowance = this.presentedUnknown
-      ? 4
+      ? UNKNOWN_PRESENTED_ALLOWANCE
       : Math.max(1, this.presented.size);
     this.used = 0;
     this.volunteered = 0;
