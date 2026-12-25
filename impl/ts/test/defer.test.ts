@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
 import { replay } from "../src/replay.ts";
@@ -551,3 +551,44 @@ for (const row of BOUNDARY) {
     }
   });
 }
+
+/** Removes the folders sandbox() made for this test when the test ends. */
+function tidy(t: TestContext): void {
+  const made = [
+    process.env["CLAUDE_PLUGIN_DATA"],
+    process.env["CLAUDE_PROJECT_DIR"],
+  ];
+  t.after(() => {
+    for (const d of made)
+      if (d !== undefined) rmSync(d, { recursive: true, force: true });
+  });
+}
+
+test("defer with another session_id first suspends the interview, then finds none active", (t) => {
+  const dir = sandbox();
+  tidy(t);
+  const app = new App();
+  prompt(app);
+  const id = call(app, "begin_interview", BEGIN)["interview_id"];
+  call(app, "log_item", item("q1"));
+  assert.deepEqual(defer(app, "q1", "b"), {});
+  assert.deepEqual(last(app), {
+    name: "defer",
+    args: "q1",
+    ok: false,
+    errors: ["interview not active"],
+  });
+  const st = call(app, "status");
+  assert.equal(st["state"], "none");
+  assert.deepEqual(
+    st["suspended"].map((s: R) => [s.interview_id, s.suspended_by]),
+    [[id, "session_change"]],
+  );
+  const evs = events(join(dir, `${id}.jsonl`));
+  assert.equal(evs.at(-1)?.["kind"], "suspend");
+  assert.equal(evs.at(-1)?.["by"], "session_change");
+  assert.equal(
+    evs.some((e) => e["kind"] === "park"),
+    false,
+  );
+});

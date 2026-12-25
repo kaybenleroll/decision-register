@@ -133,3 +133,142 @@ test("a v0.1.2 journal whose engage and resume lines lack skill replays ownerles
   const resume = ev(3, "resume", { session_id: "s2", from_seq: 2 });
   assert.equal(ok([implicit, engage, resume].join("\n") + "\n").skill, null);
 });
+
+test("an empty journal replays to an empty state", () => {
+  const s = ok("");
+  assert.equal(s.lastSeq, 0);
+  assert.equal(s.interviewId, null);
+  assert.deepEqual(s.register.list(), []);
+  assert.equal(s.ended, false);
+});
+
+test("a journal of one lone newline fails at line 1", () => {
+  assert.deepEqual(replay("\n"), { ok: false, line: 1, why: "invalid JSON" });
+});
+
+test("a journal with no start event replays its items with no interview id", () => {
+  const s = ok(`${item(1, "q1")}\n`);
+  assert.equal(s.interviewId, null);
+  assert.equal(s.lastSeq, 1);
+  assert.deepEqual(
+    s.register.list().map((i) => i.id),
+    ["q1"],
+  );
+});
+
+/** The failing line and its reason; fails the test if the text replays. */
+const failureOf = (text: string): { line: number; why: string } => {
+  const r = replay(text);
+  if (r.ok) assert.fail(`replayed: ${text}`);
+  return { line: r.line, why: r.why };
+};
+
+const itemWith = (extra: object): string =>
+  `${start}\n${ev(2, "item", { id: "q1", item_kind: "question", text: "t", parent: null, depends_on: [], ...extra })}\n`;
+const parkWith = (extra: object): string =>
+  `${start}\n${item(2, "q1")}\n${ev(3, "park", { id: "q1", reason: "later", parked_by: "user", ...extra })}\n`;
+
+test("replay failure reason: an item_kind that is not a kind", () => {
+  assert.deepEqual(failureOf(itemWith({ item_kind: "bogus" })), {
+    line: 2,
+    why: "item_kind is not a kind",
+  });
+});
+
+test("replay failure reason: blank item text", () => {
+  assert.deepEqual(failureOf(itemWith({ text: " " })), {
+    line: 2,
+    why: "text must not be blank",
+  });
+});
+
+test("replay failure reason: a line that is not an object", () => {
+  assert.deepEqual(failureOf(`${start}\n[1]\n`), {
+    line: 2,
+    why: "not an object",
+  });
+});
+
+test("replay failure reason: a field that is not a string", () => {
+  assert.deepEqual(failureOf(itemWith({ id: 7 })), {
+    line: 2,
+    why: "id must be a string",
+  });
+});
+
+test("replay failure reason: a resolve of an unknown item", () => {
+  const text = `${start}\n${ev(2, "resolve", { id: "q9", answer: "a", source: "user", rationale: "r" })}\n`;
+  assert.deepEqual(failureOf(text), { line: 2, why: "no such item: q9" });
+});
+
+test("replay failure reason: a blank park reason", () => {
+  assert.deepEqual(failureOf(parkWith({ reason: " " })), {
+    line: 3,
+    why: "reason must not be blank",
+  });
+});
+
+test("replay failure reason: a parked_by that is not user or model", () => {
+  assert.deepEqual(failureOf(parkWith({ parked_by: "robot" })), {
+    line: 3,
+    why: "parked_by must be user or model",
+  });
+});
+
+test("replay failure reason: a fractional seq", () => {
+  const text = `${start}\n${ev(1.5, "hook", { tool: "note_prompt" })}\n`;
+  assert.deepEqual(failureOf(text), { line: 2, why: "seq out of sequence" });
+});
+
+test("a park whose prompts is not a number replays with prompts 0", () => {
+  const s = ok(parkWith({ prompts: "3" }));
+  assert.deepEqual(s.register.get("q1")?.status, {
+    kind: "Parked",
+    by: "user",
+    reason: "later",
+    prompts: 0,
+  });
+});
+
+test("replay keeps a reopen's reason and stale ids, the last prompt count and a restore's skill claim", () => {
+  const text = [
+    start,
+    item(2, "q1"),
+    ev(3, "item", {
+      id: "q2",
+      item_kind: "question",
+      text: "t-q2",
+      parent: null,
+      depends_on: ["q1"],
+    }),
+    ev(4, "resolve", {
+      id: "q1",
+      answer: "a",
+      source: "model",
+      rationale: "r",
+    }),
+    ev(5, "resolve", {
+      id: "q2",
+      answer: "b",
+      source: "model",
+      rationale: "r",
+    }),
+    ev(6, "reopen", { id: "q1", reason: "new evidence" }),
+    ev(7, "prompt", { count: 4 }),
+    ev(8, "suspend", { by: "user" }),
+    ev(9, "restore", {
+      session_id: "s2",
+      from_seq: 8,
+      skill: "query-walkthrough",
+    }),
+  ];
+  const s = ok(`${text.join("\n")}\n`);
+  assert.deepEqual(s.reopens, [
+    { id: "q1", reason: "new evidence", stale: ["q2"] },
+  ]);
+  assert.equal(s.register.get("q1")?.status.kind, "Open");
+  assert.equal(s.register.get("q2")?.status.kind, "Stale");
+  assert.equal(s.promptCount, 4);
+  assert.equal(s.skill, "query-walkthrough");
+  assert.equal(s.lastSeq, 9);
+});

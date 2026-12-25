@@ -7,11 +7,12 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 import {
   ClaimError,
@@ -257,4 +258,49 @@ test("createPid removes the file it created when the write fails", () => {
   const rec = { ...ownRecord("a"), pid: 1n as unknown as number };
   assert.throws(() => createPid(p, rec)); // BigInt cannot be serialised
   assert.equal(existsSync(p), false);
+});
+
+for (const [name, content] of [
+  ["JSON null", "null"],
+  ["a JSON array", "[]"],
+  ["pid 0", '{"pid":0,"start":null,"interview_id":"a"}'],
+  ["a negative pid", '{"pid":-3,"start":null,"interview_id":"a"}'],
+  ["a fractional pid", '{"pid":1.5,"start":null,"interview_id":"a"}'],
+  ["a fractional start", '{"pid":5,"start":2.5,"interview_id":"a"}'],
+] as const) {
+  test(`parsePid returns null for ${name}`, () => {
+    assert.equal(parsePid(content), null);
+  });
+}
+
+/** A fresh directory for one test, removed when the test ends. */
+function tmpFor(t: TestContext): string {
+  const dir = tmp();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("claim with expected null while a file exists throws and leaves the file", (t) => {
+  const dir = tmpFor(t);
+  const p = pidPath(dir, "a");
+  const stale = staleRecord();
+  writeFileSync(p, stale);
+  assert.throws(
+    () => claim(dir, "a", null),
+    (e: unknown) =>
+      e instanceof ClaimError && e.message === "journal already claimed",
+  );
+  assert.equal(readFileSync(p, "utf8"), stale);
+  assert.deepEqual(readdirSync(dir), ["a.pid"]);
+});
+
+test("claim with expected content when the file has gone creates it for this process", (t) => {
+  const dir = tmpFor(t);
+  claim(dir, "a", staleRecord());
+  assert.deepEqual(parsePid(readFileSync(pidPath(dir, "a"), "utf8")), {
+    pid: process.pid,
+    start: startTime(process.pid),
+    interview_id: "a",
+  });
+  assert.deepEqual(readdirSync(dir), ["a.pid"]);
 });
