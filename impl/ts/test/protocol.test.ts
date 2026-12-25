@@ -152,3 +152,101 @@ test("inlineRefs rejects bad refs", () => {
     assert.throws(() => inlineRefs(bad, defs), Error, JSON.stringify(bad));
   }
 });
+
+const callLine = (id: number, params: unknown): string =>
+  JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params });
+
+test("-32602 replies name the defect: no name, non-object arguments, unknown tool", () => {
+  const s = new Server();
+  assert.deepEqual(rpc(s, callLine(4, {})), {
+    jsonrpc: "2.0",
+    id: 4,
+    error: { code: -32602, message: "malformed params: name is required" },
+  });
+  assert.deepEqual(rpc(s, callLine(5, { name: "status", arguments: [1] })), {
+    jsonrpc: "2.0",
+    id: 5,
+    error: {
+      code: -32602,
+      message: "malformed params: arguments must be an object",
+    },
+  });
+  assert.deepEqual(rpc(s, callLine(6, { name: "zzz" })), {
+    jsonrpc: "2.0",
+    id: 6,
+    error: { code: -32602, message: "unknown tool: zzz" },
+  });
+});
+
+test("-32600 invalid request: a line that is not an object, and an object with no method", () => {
+  const s = new Server();
+  assert.deepEqual(rpc(s, "[1]"), {
+    jsonrpc: "2.0",
+    id: null,
+    error: { code: -32600, message: "invalid request" },
+  });
+  assert.deepEqual(rpc(s, '{"jsonrpc":"2.0","id":7}'), {
+    jsonrpc: "2.0",
+    id: 7,
+    error: { code: -32600, message: "invalid request" },
+  });
+});
+
+test("a response from the client gets no reply", () => {
+  const s = new Server();
+  assert.equal(s.handleLine('{"jsonrpc":"2.0","id":8,"result":{}}'), null);
+  assert.equal(
+    s.handleLine('{"jsonrpc":"2.0","id":9,"error":{"code":-1,"message":"no"}}'),
+    null,
+  );
+});
+
+test("ping replies with an empty result", () => {
+  assert.deepEqual(
+    rpc(new Server(), '{"jsonrpc":"2.0","id":10,"method":"ping"}'),
+    { jsonrpc: "2.0", id: 10, result: {} },
+  );
+});
+
+test("a hook-facing tool is rejected with _meta claudecode/toolUseId and served without it", () => {
+  const s = new Server();
+  const args = { session_id: "s-proto", prompt: "p" };
+  assert.deepEqual(
+    rpc(
+      s,
+      callLine(11, {
+        name: "note_prompt",
+        arguments: args,
+        _meta: { "claudecode/toolUseId": "toolu_1" },
+      }),
+    )["result"],
+    {
+      content: [
+        {
+          type: "text",
+          text: "note_prompt is hook-facing: a call carrying _meta claudecode/toolUseId is rejected",
+        },
+      ],
+      isError: true,
+    },
+  );
+  assert.deepEqual(
+    rpc(s, callLine(12, { name: "note_prompt", arguments: args }))["result"],
+    { content: [{ type: "text", text: "{}" }], isError: false },
+  );
+});
+
+test("inlineRefs follows a chain of 8 $ref resolutions and refuses a chain of 9", () => {
+  const chain = (n: number): Record<string, unknown> => {
+    const defs: Record<string, unknown> = { [`d${n}`]: { type: "string" } };
+    for (let i = 1; i < n; i += 1)
+      defs[`d${i}`] = { $ref: `#/$defs/d${i + 1}` };
+    return defs;
+  };
+  assert.deepEqual(inlineRefs({ $ref: "#/$defs/d1" }, chain(8)), {
+    type: "string",
+  });
+  assert.throws(() => inlineRefs({ $ref: "#/$defs/d1" }, chain(9)), {
+    message: "more than 8 $ref resolutions at #/$defs/d9",
+  });
+});

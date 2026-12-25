@@ -423,3 +423,46 @@ test("resume and discard of an id that fails the pattern give the id-pattern err
     });
   }
 });
+
+test("discard reports 'cannot archive' when the journal cannot be moved, and leaves it", (t) => {
+  const dir = sandbox();
+  tidy(t);
+  seedUnfinished(dir, "iv-a", null);
+  writeFileSync(join(dir, "archive"), "not a folder");
+  const app = new App();
+  assert.deepEqual(app.call("discard", { id: "iv-a" }, true), {
+    text: "cannot archive iv-a: EEXIST (mkdir)",
+    isError: true,
+  });
+  assert.ok(existsSync(join(dir, "iv-a.jsonl")));
+  assert.deepEqual(
+    call(app, "status")["resumable"].map((r: R) => r.interview_id),
+    ["iv-a"],
+  );
+});
+
+test("claimAndReplay reports 'cannot read' when the journal is missing after the claim, and drops its pid file", (t) => {
+  const dir = sandbox();
+  tidy(t);
+  mkdirSync(dir, { recursive: true });
+  const app = new App() as unknown as {
+    claimAndReplay(id: string): unknown;
+  };
+  assert.throws(() => app.claimAndReplay("iv-r"), {
+    message: "cannot read iv-r: ENOENT (open)",
+  });
+  assert.equal(existsSync(join(dir, "iv-r.pid")), false);
+});
+
+test("claimAndReplay reports 'cannot claim' for a file-system failure of the claim", (t) => {
+  const dir = sandbox();
+  tidy(t);
+  // The project folder does not exist, so the pid file cannot be created.
+  assert.equal(existsSync(dir), false);
+  const app = new App() as unknown as {
+    claimAndReplay(id: string): unknown;
+  };
+  assert.throws(() => app.claimAndReplay("iv-c"), {
+    message: "cannot claim iv-c: ENOENT (open)",
+  });
+});
