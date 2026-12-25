@@ -23,7 +23,7 @@ this to too up us very was we were what when where which who whom why will with 
 
 const WRAP = "[*`]";
 
-/** Fenced code, then inline code (single-backtick spans), then URLs. */
+/** Fenced code, then URLs. */
 function stripFencesAndUrls(u: string): string {
   return u.replace(/```[\s\S]*?```/g, "").replace(/https?:\/\/\S+/g, "");
 }
