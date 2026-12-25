@@ -221,7 +221,9 @@ test("an engaged interview is not stood down by later Stop checks", () => {
   for (let i = 0; i < 3; i += 1) {
     hook(app, "check_stop", { session_id: "s4", last_assistant_message: "x" });
   }
-  assert.notEqual(call(app, "status", {})["state"], "none");
+  const st = call(app, "status", {});
+  assert.equal(st["hook_health"]["check_stop"], 4);
+  assert.equal(st["state"], "active");
 });
 
 test("a session change ends or suspends the interview and the triggering call acts as with none", () => {

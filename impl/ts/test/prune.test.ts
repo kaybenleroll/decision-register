@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -50,7 +51,15 @@ test("prune removes old archives, journals, orphans and old stale files only", (
 });
 
 test("prune on a missing directory does nothing", () => {
-  prune(join(base, "no-such-dir"), Date.now());
+  const parent = mkdtempSync(join(base, "prune-missing-"));
+  const missing = join(parent, "no-such-dir");
+  prune(missing, Date.now());
+  assert.equal(
+    existsSync(missing),
+    false,
+    "prune must not create the directory",
+  );
+  assert.deepEqual(readdirSync(parent), []);
 });
 
 test("suspendedFate classifies without deleting; prune deletes only the expired", () => {

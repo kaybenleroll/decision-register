@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmdirSync,
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,15 +43,16 @@ test("a failed flush keeps the queue and sets writeError; a later flush writes i
   const j = new Journal("iv-q2");
   const key = projectKey();
   const dir = join(data, key);
-  mkdirSync(dir, { recursive: true });
-  chmodSync(dir, 0o500);
+  // A directory where the journal file goes makes the append fail for any user.
+  const blocker = join(dir, "iv-q2.jsonl");
+  mkdirSync(blocker, { recursive: true });
   j.append("start", {});
   j.append("hook", {});
   j.flush();
-  if (process.getuid?.() !== 0) assert.ok(j.writeError !== null);
+  assert.equal(j.writeError, "EISDIR (open)");
   j.archive(); // queued events: no rename attempted
   assert.ok(!existsSync(join(dir, "archive", "iv-q2.jsonl")));
-  chmodSync(dir, 0o700);
+  rmdirSync(blocker);
   j.flush();
   assert.equal(j.writeError, null);
   assert.deepEqual(seqs(join(dir, "iv-q2.jsonl")), [1, 2]);

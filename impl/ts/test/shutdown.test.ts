@@ -105,6 +105,17 @@ test("the default drain bound is the 5 s of the retired Rust signal bound (tag r
   assert.equal(DRAIN_BOUND_MS, 5000);
 });
 
+test("a Shutdown built without a bound uses DRAIN_BOUND_MS: fires at it, not before", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { s, calls } = make();
+  s.atEof();
+  t.mock.timers.tick(DRAIN_BOUND_MS - 1);
+  assert.deepEqual(calls.drain, [true], "not before the default bound");
+  t.mock.timers.tick(1);
+  assert.deepEqual(calls.exit, [0, 0]);
+  assert.deepEqual(calls.drain, [true, false]);
+});
+
 test("a stalled EOF drain ends with exit(0, false) after the bound, once", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { s, calls } = make(false, 20);

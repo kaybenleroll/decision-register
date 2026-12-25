@@ -8,7 +8,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -109,7 +108,6 @@ test("suspend (user): event, journal kept, pid removed, log marked suspended, st
     "utf8",
   ).split("\n");
   assert.equal(log[2], "state: suspended");
-  assert.ok(log.includes("state: suspended"));
   assert.ok(log.includes("end_kind: none"));
   assert.ok(log.some((l) => l.includes("suspended by the user")));
 });
@@ -158,9 +156,18 @@ test("suspend accepts a complete interview that holds a user-Parked item; reject
   const a = new App();
   assert.equal(a.call("suspend", sid("a"), true)?.isError, true);
   assert.equal(a.call("restore", sid("a"), true)?.isError, true);
-  assert.match(raw(a, "suspend", {}).text, /invalid arguments/);
-  assert.match(raw(a, "restore", { session_id: "a", x: 1 }).text, /unknown/);
-  assert.match(raw(a, "suspend", { session_id: "a", x: 1 }).text, /unknown/);
+  assert.equal(
+    raw(a, "suspend", {}).text,
+    "invalid arguments: missing required parameter session_id",
+  );
+  assert.equal(
+    raw(a, "restore", { session_id: "a", x: 1 }).text,
+    "invalid arguments: unknown argument x",
+  );
+  assert.equal(
+    raw(a, "suspend", { session_id: "a", x: 1 }).text,
+    "invalid arguments: unknown argument x",
+  );
 });
 
 test("session change: unresolved (even user-Parked only) suspends by session_change; all Resolved ends", () => {
@@ -468,13 +475,14 @@ test("replay accepts v 1-3, the kinds suspend and restore, and rejects v above 3
       line(4, "restore", 3, { session_id: "s", from_seq: 3 }),
     ].join("\n") + "\n",
   );
-  assert.ok(r.ok);
-  if (r.ok) {
-    assert.equal(r.state.lastSeq, 4);
-    assert.equal(r.state.register.counts().open, 1);
-  }
-  const bad = replay(`${start}\n${line(2, "hook", 4)}\n`);
-  assert.ok(!bad.ok);
+  if (!r.ok) assert.fail(`replay failed: ${JSON.stringify(r)}`);
+  assert.equal(r.state.lastSeq, 4);
+  assert.equal(r.state.register.counts().open, 1);
+  assert.deepEqual(replay(`${start}\n${line(2, "hook", 4)}\n`), {
+    ok: false,
+    line: 2,
+    why: "unsupported v",
+  });
 });
 
 test("prune: user suspend never expires, session_change after 30 days by its event ts, unreadable kept, crash-unfinished by mtime", () => {
@@ -521,7 +529,6 @@ test("prune: user suspend never expires, session_change after 30 days by its eve
     "iv-torn.jsonl",
     "iv-user.jsonl",
   ]);
-  assert.ok(statSync(user).isFile());
 });
 
 test("status.last_command is null until a typed command runs and is not journalled", () => {

@@ -36,8 +36,26 @@ const dir = join(data, projectKey());
 const logOf = (id: string): string =>
   readFileSync(join(proj, "decision-logs", `decision-${id}.md`), "utf8");
 
+/** Every path under `d`, sorted, with a file's content (null for a directory); [] when `d` is missing. */
+const tree = (d: string): [string, string | null][] =>
+  existsSync(d)
+    ? readdirSync(d, { recursive: true, encoding: "utf8" })
+        .sort()
+        .map((f) => {
+          const p = join(d, f);
+          return [
+            f,
+            statSync(p).isDirectory() ? null : readFileSync(p, "utf8"),
+          ];
+        })
+    : [];
+
 test("EOF with no interview does nothing", () => {
-  new App().onEof();
+  const app = new App();
+  const before = [tree(data), tree(proj)];
+  app.onEof();
+  assert.deepEqual([tree(data), tree(proj)], before);
+  assert.equal(call(app, "status", {})["state"], "none");
 });
 
 test("EOF on an active interview keeps the journal unfinished and flags the log", () => {
@@ -64,9 +82,20 @@ test("EOF on a pending interview stands it down and archives it", () => {
     false,
   );
   const id = call(app, "status", {})["interview_id"];
+  assert.ok(existsSync(join(dir, `${id}.pid`)));
+  assert.ok(existsSync(join(dir, `${id}.jsonl`)));
   app.onEof();
-  const lines = readFileSync(join(dir, "archive", `${id}.jsonl`), "utf8");
-  assert.match(lines, /server exit while pending/);
+  assert.ok(!existsSync(join(dir, `${id}.pid`)), "pid file removed");
+  assert.ok(!existsSync(join(dir, `${id}.jsonl`)), "live journal gone");
+  const end = readFileSync(join(dir, "archive", `${id}.jsonl`), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l))
+    .at(-1);
+  assert.equal(end["kind"], "end");
+  assert.equal(end["end_kind"], "stood_down");
+  assert.equal(end["reason"], "server exit while pending");
+  assert.match(logOf(id), /^end_kind: stood_down$/m);
   assert.match(logOf(id), /^mode: not engaged$/m);
 });
 
