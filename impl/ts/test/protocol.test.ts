@@ -49,6 +49,50 @@ test("malformed input is a protocol error", () => {
   assert.equal(rpc(s, "[1]")["error"].code, -32600);
 });
 
+test("a Server given a stub App runs tools/call and EOF through it", () => {
+  const calls: [string, unknown, boolean][] = [];
+  let eofs = 0;
+  const stub = {
+    call: (name: string, args: unknown, modelFacing: boolean) => {
+      calls.push([name, args, modelFacing]);
+      return name === "nope" ? null : { text: `stub ${name}`, isError: true };
+    },
+    onEof: () => {
+      eofs += 1;
+    },
+  };
+  const s = new Server(stub);
+  const call = (params: unknown) =>
+    rpc(
+      s,
+      JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params }),
+    );
+  assert.deepEqual(
+    call({ name: "status", _meta: { "claudecode/toolUseId": "t" } }),
+    {
+      jsonrpc: "2.0",
+      id: 7,
+      result: {
+        content: [{ type: "text", text: "stub status" }],
+        isError: true,
+      },
+    },
+  );
+  call({ name: "log_item", arguments: { id: "a" } });
+  assert.deepEqual(call({ name: "nope" })["error"], {
+    code: -32602,
+    message: "unknown tool: nope",
+  });
+  assert.deepEqual(calls, [
+    ["status", {}, true],
+    ["log_item", { id: "a" }, false],
+    ["nope", {}, false],
+  ]);
+  assert.equal(eofs, 0);
+  s.onEof();
+  assert.equal(eofs, 1);
+});
+
 test("tools/list serves an object-typed inputSchema for every implemented tool", () => {
   const r = rpc(new Server(), '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
   const tools = r["result"].tools as { inputSchema: { type?: unknown } }[];
