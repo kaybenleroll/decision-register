@@ -1,11 +1,13 @@
 // Tool handlers. The tool schemas themselves come from contract/tools.json.
 //
-// I1 and I2: the register tools and the three hook-facing tools, with a minimal journal.
+// Every tool is one entry in App.handlers (exported as TOOL_HANDLERS after the class) plus
+// the App method that serves it; IMPLEMENTED and HOOK_FACING are derived from that table.
 
 import { randomBytes } from "node:crypto";
 import { readFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 
+import contract from "../../../contract/tools.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
 import { type Classification, classify } from "./classifier.ts";
 import {
@@ -50,42 +52,6 @@ import {
 } from "./store.ts";
 
 export type JsonObject = Record<string, unknown>;
-
-/** Tools this build implements, in the order they are listed. */
-export const IMPLEMENTED: readonly string[] = [
-  "begin_interview",
-  "log_item",
-  "resolve",
-  "park",
-  "reopen",
-  "status",
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "end_interview",
-  "resume",
-  "discard",
-  "suspend",
-  "restore",
-  "pause",
-  "unpause",
-  "defer",
-];
-
-/** Tools in the contract that a later slice builds (none: resume and discard only refuse until I4). */
-const NOT_YET: readonly string[] = [];
-
-/** Hook-facing tools reject any call carrying `_meta` `claudecode/toolUseId` (REQ-40). */
-export const HOOK_FACING: readonly string[] = [
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "suspend",
-  "restore",
-  "pause",
-  "unpause",
-  "defer",
-];
 
 const TOOL_SCHEMA = 6;
 const JOURNAL_SCHEMA = 3;
@@ -251,6 +217,20 @@ const NOT_FIRING =
 
 const truncate = (s: string): string => Array.from(s).slice(0, 120).join("");
 
+/** A tool name: a key of `tools` in contract/tools.json. */
+export type ToolName = keyof typeof contract.tools;
+
+/** One tool: who may call it, and what serves it. */
+export interface ToolHandler {
+  /** `hook`: a call carrying `_meta` `claudecode/toolUseId` is rejected (REQ-40). */
+  readonly audience: "hook" | "model";
+  readonly run: (app: App, args: JsonObject) => JsonObject;
+}
+
+type Run = ToolHandler["run"];
+const model = (run: Run): ToolHandler => ({ audience: "model", run });
+const hook = (run: Run): ToolHandler => ({ audience: "hook", run });
+
 export class App {
   /** The Stop-message classifier; a field only so a test can make it throw. */
   classifier: typeof classify = classify;
@@ -302,24 +282,19 @@ export class App {
 
   /** Runs a tool. `null` means the tool name is unknown (a protocol error). */
   call(name: string, args: unknown, modelFacing: boolean): ToolResult | null {
-    // The guard runs before anything else and also covers hook-facing tools that
-    // this build does not serve yet, so a forged call is rejected, never unknown.
-    if (HOOK_FACING.includes(name) && modelFacing) {
+    // Own keys only, so `toString` and the like are unknown tools, not Object.prototype.
+    if (!Object.hasOwn(TOOL_HANDLERS, name)) return null;
+    const handler = TOOL_HANDLERS[name as ToolName];
+    if (handler.audience === "hook" && modelFacing) {
       return {
         text: `${name} is hook-facing: a call carrying _meta claudecode/toolUseId is rejected`,
         isError: true,
       };
     }
-    if (NOT_YET.includes(name)) {
-      return {
-        text: `${name} is not implemented in this build`,
-        isError: true,
-      };
-    }
-    if (!IMPLEMENTED.includes(name)) return null;
     try {
+      if (!isObject(args)) throw bad("arguments must be an object");
       return {
-        text: JSON.stringify(this.dispatch(name, args)),
+        text: JSON.stringify(handler.run(this, args)),
         isError: false,
       };
     } catch (e) {
@@ -330,48 +305,26 @@ export class App {
     }
   }
 
-  private dispatch(name: string, rawArgs: unknown): JsonObject {
-    if (!isObject(rawArgs)) throw bad("arguments must be an object");
-    const args = rawArgs;
-    switch (name) {
-      case "begin_interview":
-        return this.beginInterview(args);
-      case "log_item":
-        return this.logItem(args);
-      case "resolve":
-        return this.resolve(args);
-      case "park":
-        return this.park(args);
-      case "reopen":
-        return this.reopen(args);
-      case "status":
-        return this.status(args);
-      case "note_prompt":
-        return this.notePrompt(args);
-      case "skill_started":
-        return this.skillStarted(args);
-      case "check_stop":
-        return this.checkStopAndFlush(args);
-      case "end_interview":
-        return this.endInterview(args);
-      case "resume":
-        return this.resume(args);
-      case "discard":
-        return this.discard(args);
-      case "suspend":
-        return this.suspendCommand(args);
-      case "restore":
-        return this.restoreCommand(args);
-      case "pause":
-        return this.pauseCommand(args, true);
-      case "unpause":
-        return this.pauseCommand(args, false);
-      case "defer":
-        return this.deferCommand(args);
-      default:
-        throw new ToolError(`tool not implemented: ${name}`);
-    }
-  }
+  /** The tool table, exported as TOOL_HANDLERS: here so its entries may call private methods. */
+  static readonly handlers: Record<ToolName, ToolHandler> = {
+    begin_interview: model((app, args) => app.beginInterview(args)),
+    log_item: model((app, args) => app.logItem(args)),
+    resolve: model((app, args) => app.resolve(args)),
+    park: model((app, args) => app.park(args)),
+    reopen: model((app, args) => app.reopen(args)),
+    status: model((app, args) => app.status(args)),
+    note_prompt: hook((app, args) => app.notePrompt(args)),
+    skill_started: hook((app, args) => app.skillStarted(args)),
+    check_stop: hook((app, args) => app.checkStopAndFlush(args)),
+    end_interview: model((app, args) => app.endInterview(args)),
+    resume: model((app, args) => app.resume(args)),
+    discard: model((app, args) => app.discard(args)),
+    suspend: hook((app, args) => app.suspendCommand(args)),
+    restore: hook((app, args) => app.restoreCommand(args)),
+    pause: hook((app, args) => app.pauseCommand(args, true)),
+    unpause: hook((app, args) => app.pauseCommand(args, false)),
+    defer: hook((app, args) => app.deferCommand(args)),
+  };
 
   /** Unfinished journals with no live owner, most recently modified first. */
   private resumable(): { interview_id: string; last_event: number }[] {
@@ -1544,3 +1497,18 @@ export class App {
     return {};
   }
 }
+
+/**
+ * The tool registry: one entry per tool in contract/tools.json (the `Record<ToolName, ...>`
+ * type makes a missing or extra entry a type error). Adding a tool means one entry in
+ * App.handlers plus the App method it calls. App.call looks every call up here.
+ */
+export const TOOL_HANDLERS: Record<ToolName, ToolHandler> = App.handlers;
+
+/** Tools this build implements, in registry order. */
+export const IMPLEMENTED: readonly string[] = Object.keys(TOOL_HANDLERS);
+
+/** Hook-facing tools reject any call carrying `_meta` `claudecode/toolUseId` (REQ-40). */
+export const HOOK_FACING: readonly string[] = IMPLEMENTED.filter(
+  (n) => TOOL_HANDLERS[n as ToolName].audience === "hook",
+);

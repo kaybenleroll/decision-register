@@ -49,25 +49,6 @@ export type ReplayResult =
   | { ok: true; state: Replayed }
   | { ok: false; line: number; why: string };
 
-const KINDS: readonly string[] = [
-  "start",
-  "engage",
-  "prompt",
-  "hook",
-  "item",
-  "resolve",
-  "park",
-  "reopen",
-  "stop",
-  "complete",
-  "mismatch",
-  "resume",
-  "suspend",
-  "restore",
-  "pause",
-  "unpause",
-  "end",
-];
 /** The only kinds a v1 (spike 3) line may have. */
 const V1_KINDS: readonly string[] = ["item", "resolve", "park", "reopen"];
 
@@ -107,112 +88,130 @@ function wakes(s: Replayed): void {
   }
 }
 
-function apply(s: Replayed, kind: string, e: Record<string, unknown>): void {
-  switch (kind) {
-    case "complete":
-      s.completed = true;
-      break;
-    case "start": {
-      s.interviewId = strOrNull(e, "interview_id");
-      s.route = strOrNull(e, "route");
-      s.skill = strOrNull(e, "skill");
-      s.sessionId = strOrNull(e, "session_id");
-      s.implicit = e["implicit"] === true;
-      s.hookNotePrompt =
-        typeof e["prompt_count"] === "number" ? e["prompt_count"] : 0;
-      s.promptCount = s.hookNotePrompt;
-      s.hookSkillStarted = s.route === "hook" ? 1 : 0;
-      break;
-    }
-    case "engage":
-    case "resume":
-    case "restore": {
-      if (kind === "restore") s.paused = false;
-      // A claim: the call that wrote the event took the interview for this skill.
-      const claimed = strOrNull(e, "skill");
-      if (claimed !== null) s.skill = claimed;
-      break;
-    }
-    case "hook": {
-      const tool = e["tool"];
-      if (tool === "note_prompt") s.hookNotePrompt += 1;
-      else if (tool === "skill_started") s.hookSkillStarted += 1;
-      else if (tool === "check_stop") s.hookCheckStop += 1;
-      break;
-    }
-    case "item": {
-      wakes(s);
-      const kindName = parseKind(str(e, "item_kind"));
-      if (kindName === undefined) throw new Defect("item_kind is not a kind");
-      const text = str(e, "text");
-      if (!isNonblank(text)) throw new Defect("text must not be blank");
-      const deps = e["depends_on"];
-      s.register.log({
-        id: str(e, "id"),
-        kind: kindName,
-        text,
-        parent: strOrNull(e, "parent"),
-        dependsOn: Array.isArray(deps)
-          ? deps.filter((d): d is string => typeof d === "string")
-          : [],
-        answer: null,
-      });
-      break;
-    }
-    case "resolve":
-      wakes(s);
-      resolveEvent(s.register, e);
-      break;
-    case "park": {
-      wakes(s);
-      const reason = str(e, "reason");
-      if (!isNonblank(reason)) throw new Defect("reason must not be blank");
-      const prompts = typeof e["prompts"] === "number" ? e["prompts"] : 0;
-      s.register.park(str(e, "id"), actor(e, "parked_by"), reason, prompts);
-      break;
-    }
-    case "reopen": {
-      wakes(s);
-      const id = str(e, "id");
-      const stale = s.register.reopen(id);
-      s.reopens.push({ id, reason: strOrNull(e, "reason") ?? "", stale });
-      break;
-    }
-    case "stop": {
-      const b = e["blocks"];
-      if (typeof b === "object" && b !== null) {
-        const o = b as Record<string, unknown>;
-        const n = (k: string): number => (typeof o[k] === "number" ? o[k] : 0);
-        s.blocks = {
-          prompt: n("prompt"),
-          finish: n("finish"),
-          unlogged: n("unlogged"),
-        };
-      }
-      break;
-    }
-    case "prompt":
-      if (typeof e["count"] === "number") s.promptCount = e["count"];
-      break;
-    case "pause":
-      s.paused = true;
-      break;
-    case "unpause":
-      s.paused = false;
-      break;
-    case "suspend":
-    case "end":
-      s.paused = false;
-      if (kind === "end") s.ended = true;
-      break;
-    default:
-      break; // complete, mismatch: no register data
+type Event = Record<string, unknown>;
+
+/** Applies one event of a known kind; throws a Defect (or RegisterError) for a bad event. */
+export type EventHandler = (s: Replayed, e: Event) => void;
+
+/** engage, resume, restore: the call that wrote the event took the interview for this skill. */
+function claimSkill(s: Replayed, e: Event): void {
+  const claimed = strOrNull(e, "skill");
+  if (claimed !== null) s.skill = claimed;
+}
+
+function startEvent(s: Replayed, e: Event): void {
+  s.interviewId = strOrNull(e, "interview_id");
+  s.route = strOrNull(e, "route");
+  s.skill = strOrNull(e, "skill");
+  s.sessionId = strOrNull(e, "session_id");
+  s.implicit = e["implicit"] === true;
+  s.hookNotePrompt =
+    typeof e["prompt_count"] === "number" ? e["prompt_count"] : 0;
+  s.promptCount = s.hookNotePrompt;
+  s.hookSkillStarted = s.route === "hook" ? 1 : 0;
+}
+
+function hookEvent(s: Replayed, e: Event): void {
+  const tool = e["tool"];
+  if (tool === "note_prompt") s.hookNotePrompt += 1;
+  else if (tool === "skill_started") s.hookSkillStarted += 1;
+  else if (tool === "check_stop") s.hookCheckStop += 1;
+}
+
+function itemEvent(s: Replayed, e: Event): void {
+  wakes(s);
+  const kindName = parseKind(str(e, "item_kind"));
+  if (kindName === undefined) throw new Defect("item_kind is not a kind");
+  const text = str(e, "text");
+  if (!isNonblank(text)) throw new Defect("text must not be blank");
+  const deps = e["depends_on"];
+  s.register.log({
+    id: str(e, "id"),
+    kind: kindName,
+    text,
+    parent: strOrNull(e, "parent"),
+    dependsOn: Array.isArray(deps)
+      ? deps.filter((d): d is string => typeof d === "string")
+      : [],
+    answer: null,
+  });
+}
+
+function parkEvent(s: Replayed, e: Event): void {
+  wakes(s);
+  const reason = str(e, "reason");
+  if (!isNonblank(reason)) throw new Defect("reason must not be blank");
+  const prompts = typeof e["prompts"] === "number" ? e["prompts"] : 0;
+  s.register.park(str(e, "id"), actor(e, "parked_by"), reason, prompts);
+}
+
+function reopenEvent(s: Replayed, e: Event): void {
+  wakes(s);
+  const id = str(e, "id");
+  const stale = s.register.reopen(id);
+  s.reopens.push({ id, reason: strOrNull(e, "reason") ?? "", stale });
+}
+
+function stopEvent(s: Replayed, e: Event): void {
+  const b = e["blocks"];
+  if (typeof b === "object" && b !== null) {
+    const o = b as Record<string, unknown>;
+    const n = (k: string): number => (typeof o[k] === "number" ? o[k] : 0);
+    s.blocks = {
+      prompt: n("prompt"),
+      finish: n("finish"),
+      unlogged: n("unlogged"),
+    };
   }
 }
 
-/** Replays the whole text of a journal file. */
-export function replay(text: string): ReplayResult {
-  const s: Replayed = {
+/**
+ * One handler per journal event kind (contract/journal.md): the kinds replay accepts are
+ * exactly this table's own keys. Adding a kind means one entry here.
+ */
+export const EVENT_HANDLERS: Record<string, EventHandler> = {
+  start: startEvent,
+  engage: claimSkill,
+  prompt: (s, e) => {
+    if (typeof e["count"] === "number") s.promptCount = e["count"];
+  },
+  hook: hookEvent,
+  item: itemEvent,
+  resolve: (s, e) => {
+    wakes(s);
+    resolveEvent(s.register, e);
+  },
+  park: parkEvent,
+  reopen: reopenEvent,
+  stop: stopEvent,
+  complete: (s) => {
+    s.completed = true;
+  },
+  mismatch: () => {
+    // no register data
+  },
+  resume: claimSkill,
+  suspend: (s) => {
+    s.paused = false;
+  },
+  restore: (s, e) => {
+    s.paused = false;
+    claimSkill(s, e);
+  },
+  pause: (s) => {
+    s.paused = true;
+  },
+  unpause: (s) => {
+    s.paused = false;
+  },
+  end: (s) => {
+    s.paused = false;
+    s.ended = true;
+  },
+};
+
+function freshState(): Replayed {
+  return {
     register: new Register(),
     reopens: [],
     interviewId: null,
@@ -230,51 +229,78 @@ export function replay(text: string): ReplayResult {
     paused: false,
     completed: false,
   };
+}
+
+const INVALID_JSON = "invalid JSON";
+
+/** Parses one line: the event object, or the reason it is not one. */
+function parseEvent(raw: string): Event | string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return INVALID_JSON;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return "not an object";
+  }
+  return parsed as Event;
+}
+
+/** The version, kind and seq checks: the event's handler and seq, or the reason it fails. */
+function checkEvent(
+  e: Event,
+  lineNo: number,
+  prev: number,
+): { handler: EventHandler; seq: number } | string {
+  const v = e["v"] === undefined ? 1 : e["v"];
+  if (v !== 1 && v !== 2 && v !== 3) return "unsupported v";
+  const kind = e["kind"];
+  // Own keys only, so `toString` and the like are unknown kinds.
+  if (typeof kind !== "string" || !Object.hasOwn(EVENT_HANDLERS, kind)) {
+    return "unknown kind";
+  }
+  if (v === 1 && !V1_KINDS.includes(kind)) return "kind not valid in v1";
+  const seq = v === 1 && e["seq"] === undefined ? lineNo : e["seq"];
+  if (typeof seq !== "number" || !Number.isInteger(seq) || seq !== prev + 1) {
+    return "seq out of sequence";
+  }
+  return { handler: EVENT_HANDLERS[kind] as EventHandler, seq };
+}
+
+/** Runs a handler: null, or the reason the event is a defect. */
+function applyEvent(
+  s: Replayed,
+  handler: EventHandler,
+  e: Event,
+): string | null {
+  try {
+    handler(s, e);
+    return null;
+  } catch (err) {
+    if (err instanceof Defect || err instanceof RegisterError) {
+      return err.message;
+    }
+    throw err;
+  }
+}
+
+/** Replays the whole text of a journal file. */
+export function replay(text: string): ReplayResult {
+  const s = freshState();
   const lines = text.split("\n");
   const torn = !text.endsWith("\n");
   if (!torn) lines.pop(); // the empty piece after the final newline
-  let prev = 0;
   for (const [i, raw] of lines.entries()) {
-    const lineNo = i + 1;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      if (torn && i === lines.length - 1) break; // a torn final line is ignored
-      return { ok: false, line: lineNo, why: "invalid JSON" };
-    }
-    if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      Array.isArray(parsed)
-    ) {
-      return { ok: false, line: lineNo, why: "not an object" };
-    }
-    const e = parsed as Record<string, unknown>;
-    const v = e["v"] === undefined ? 1 : e["v"];
-    if (v !== 1 && v !== 2 && v !== 3)
-      return { ok: false, line: lineNo, why: "unsupported v" };
-    const kind = e["kind"];
-    if (typeof kind !== "string" || !KINDS.includes(kind)) {
-      return { ok: false, line: lineNo, why: "unknown kind" };
-    }
-    if (v === 1 && !V1_KINDS.includes(kind)) {
-      return { ok: false, line: lineNo, why: "kind not valid in v1" };
-    }
-    const seq = v === 1 && e["seq"] === undefined ? lineNo : e["seq"];
-    if (typeof seq !== "number" || !Number.isInteger(seq) || seq !== prev + 1) {
-      return { ok: false, line: lineNo, why: "seq out of sequence" };
-    }
-    try {
-      apply(s, kind, e);
-    } catch (err) {
-      if (err instanceof Defect || err instanceof RegisterError) {
-        return { ok: false, line: lineNo, why: err.message };
-      }
-      throw err;
-    }
-    prev = seq;
-    s.lastSeq = seq;
+    const line = i + 1;
+    const e = parseEvent(raw);
+    if (e === INVALID_JSON && torn && i === lines.length - 1) break; // a torn final line is ignored
+    if (typeof e === "string") return { ok: false, line, why: e };
+    const checked = checkEvent(e, line, s.lastSeq);
+    if (typeof checked === "string") return { ok: false, line, why: checked };
+    const why = applyEvent(s, checked.handler, e);
+    if (why !== null) return { ok: false, line, why };
+    s.lastSeq = checked.seq;
   }
   return { ok: true, state: s };
 }
