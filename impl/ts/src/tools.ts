@@ -30,6 +30,7 @@ import {
 import {
   type Actor,
   type Answer,
+  type Counts,
   ID_PATTERN,
   type Item,
   isNonblank,
@@ -170,6 +171,16 @@ function toolSchemaArg(args: JsonObject): number {
     throw bad("tool_schema must be an integer >= 1");
   }
   return ts;
+}
+
+/** The `items` counts object of `status` and `resume`. */
+function countsJson(c: Counts): JsonObject {
+  return {
+    open: c.open,
+    resolved: c.resolved,
+    parked: c.parked,
+    stale: c.stale,
+  };
 }
 
 function itemJson(i: Item): JsonObject {
@@ -350,6 +361,16 @@ export class App {
 
   private emit(kind: string, fields: Record<string, unknown>): void {
     this.journal?.append(kind, fields);
+  }
+
+  /** The `resolve` event, written by both `resolve` and an answered `log_item`. */
+  private emitResolve(id: string, answer: Answer): void {
+    this.emit("resolve", {
+      id,
+      answer: answer.text,
+      source: answer.source,
+      rationale: answer.rationale,
+    });
   }
 
   /** Starts an interview: pending for the hook route, active otherwise. */
@@ -718,17 +739,11 @@ export class App {
     const id = this.pickUnfinished(args, ["id", "skill"]);
     const s = this.claimAndReplay(id);
     this.adopt(id, s, skill === null ? s.skill : skill, "resume", { skill });
-    const c = s.register.counts();
     return {
       interview_id: id,
       state: "active",
       last_event: s.lastSeq,
-      items: {
-        open: c.open,
-        resolved: c.resolved,
-        parked: c.parked,
-        stale: c.stale,
-      },
+      items: countsJson(s.register.counts()),
     };
   }
 
@@ -1148,14 +1163,7 @@ export class App {
       parent,
       depends_on: dependsOn,
     });
-    if (answer !== null) {
-      this.emit("resolve", {
-        id: logged.id,
-        answer: answer.text,
-        source: answer.source,
-        rationale: answer.rationale,
-      });
-    }
+    if (answer !== null) this.emitResolve(logged.id, answer);
     return { id: logged.id, status: logged.status };
   }
 
@@ -1185,12 +1193,7 @@ export class App {
     this.register.resolve(id, answer);
     if (answer.source === "user") this.used += 1;
     this.engage("resolve");
-    this.emit("resolve", {
-      id,
-      answer: answer.text,
-      source: answer.source,
-      rationale: answer.rationale,
-    });
+    this.emitResolve(id, answer);
     return { id, status: "Resolved" };
   }
 
@@ -1236,7 +1239,6 @@ export class App {
 
   private status(args: JsonObject): JsonObject {
     checkKnown(args, []);
-    const c = this.register.counts();
     return {
       server_version: pkg.version,
       tool_schema: TOOL_SCHEMA,
@@ -1244,12 +1246,7 @@ export class App {
       state: this.state,
       interview_id: this.interviewId,
       owner_skill: this.ownerSkill,
-      items: {
-        open: c.open,
-        resolved: c.resolved,
-        parked: c.parked,
-        stale: c.stale,
-      },
+      items: countsJson(this.register.counts()),
       tree: this.register.ordered().map(itemJson),
       hook_health: {
         note_prompt: this.hookNotePrompt,
