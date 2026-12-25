@@ -654,7 +654,7 @@ export class App {
   private pickUnfinished(
     args: JsonObject,
     allowed: readonly string[],
-    forDiscard = false,
+    { forDiscard = false }: { forDiscard?: boolean } = {},
   ): string {
     checkKnown(args, allowed);
     const id = optIdArg(args, "id");
@@ -694,7 +694,7 @@ export class App {
 
   /** `discard`: archives an unfinished journal and starts nothing (REQ-52). */
   private discard(args: JsonObject): JsonObject {
-    const id = this.pickUnfinished(args, ["id"], true);
+    const id = this.pickUnfinished(args, ["id"], { forDiscard: true });
     try {
       archiveJournal(projectDir(), id);
     } catch (e) {
@@ -1048,15 +1048,15 @@ export class App {
     // pending under another skill or has no owner (an implicit start). An active interview
     // owned by another skill is left alone: the caller is a guest (REQ-15). One `engage`
     // event records the engage or claim; its `skill` is the claimant, else null.
-    const claim =
+    const claims =
       this.ownerSkill === null ||
       (this.state === "pending" && this.ownerSkill !== skill);
-    if (claim) this.ownerSkill = skill;
-    if (this.state === "pending" || claim) {
+    if (claims) this.ownerSkill = skill;
+    if (this.state === "pending" || claims) {
       if (this.state === "pending") this.state = "active";
       this.emit("engage", {
         via: "begin_interview",
-        skill: claim ? skill : null,
+        skill: claims ? skill : null,
       });
     }
     return {
