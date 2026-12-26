@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 
 import ceilings from "../../../conformance/tools_list_ceilings.json" with {
@@ -10,10 +7,11 @@ import ceilings from "../../../conformance/tools_list_ceilings.json" with {
 import contract from "../../../contract/tools.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
 import { inlineRefs, PROTOCOL_VERSION, Server } from "../src/protocol.ts";
+import { sandboxEach } from "./support.ts";
 
-// Journals and pid files go to a fresh directory, never the shared default data root.
-process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "reg-data-"));
-process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "reg-proj-"));
+// Journals and pid files go to fresh directories for every test, never the shared default
+// data root.
+sandboxEach("proto");
 
 function rpc(s: Server, line: string): Record<string, any> {
   const r = s.handleLine(line);

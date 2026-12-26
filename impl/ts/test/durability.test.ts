@@ -3,30 +3,23 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
 import { parsePid, startTime } from "../src/pidfile.ts";
 import { App } from "../src/tools.ts";
+import { sandboxEach } from "./support.ts";
 
 type R = Record<string, any>;
 
-/** A fresh data and project directory per test; returns the project folder. */
-function sandbox(): string {
-  process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "dur-data-"));
-  process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "dur-proj-"));
-  delete process.env["CLAUDE_CODE_SESSION_ID"];
-  return projectDir();
-}
+// Every test gets fresh data and project directories, removed when it ends.
+sandboxEach("dur");
 
 function call(app: App, name: string, args: unknown = {}): R {
   const r = app.call(name, args, true);
@@ -45,7 +38,7 @@ function ownStartTime(): number {
 }
 
 test("a new interview owns a pid file with its pid and start time, mode 0600", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = call(app, "begin_interview", begin)["interview_id"];
   const path = join(dir, `${id}.pid`);
@@ -59,7 +52,7 @@ test("a new interview owns a pid file with its pid and start time, mode 0600", (
 });
 
 test("ending the interview removes the pid file and archives the journal", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = call(app, "begin_interview", begin)["interview_id"];
   call(app, "end_interview", {});
@@ -104,7 +97,7 @@ function seedUnfinished(dir: string, id: string, pidLine: string | null): void {
 }
 
 test("status lists unfinished journals with dead owners, and the item tools refuse", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   seedUnfinished(
     dir,
     "iv-a",
@@ -143,7 +136,7 @@ const dead = (id: string): string =>
   `${JSON.stringify({ pid: 2 ** 30, start: null, interview_id: id })}\n`;
 
 test("discard errors: nothing, unknown, live-owned, several, wrong state", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const err = (name: string, args: R = {}): string => {
     const r = app.call(name, args, true);
@@ -179,7 +172,7 @@ test("discard errors: nothing, unknown, live-owned, several, wrong state", () =>
 });
 
 test("discard in pending leaves the pending interview alone", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   seedUnfinished(dir, "iv-a", null);
   const app = new App();
   app.call(
@@ -204,7 +197,7 @@ test("discard in pending leaves the pending interview alone", () => {
 });
 
 test("resume claims the pid file, replays, appends a resume event and returns active", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   const app = new App();
   app.call("note_prompt", { session_id: "sess-2", prompt: "hi" }, false);
@@ -236,7 +229,7 @@ test("resume claims the pid file, replays, appends a resume event and returns ac
 });
 
 test("resume restores status.owner_skill from the start event (REQ-15)", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   const app = new App();
   app.call("note_prompt", { session_id: "sess-2", prompt: "hi" }, false);
@@ -246,7 +239,7 @@ test("resume restores status.owner_skill from the start event (REQ-15)", () => {
 });
 
 test("resume takes an optional skill that becomes the owner and replays; blank is refused (REQ-15)", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   const app = new App();
   app.call("note_prompt", { session_id: "sess-2", prompt: "hi" }, false);
@@ -270,7 +263,7 @@ test("resume takes an optional skill that becomes the owner and replays; blank i
 });
 
 test("an implicit journal resumes ownerless, or claimed when skill is given; a claim event replays (REQ-15)", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   mkdirSync(dir, { recursive: true });
   const start = {
     v: 2,
@@ -313,7 +306,7 @@ test("an implicit journal resumes ownerless, or claimed when skill is given; a c
 });
 
 test("resume replay failure names the line, removes the new pid file and keeps the journal", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   appendFileSync(
     join(dir, "iv-a.jsonl"),
@@ -329,7 +322,7 @@ test("resume replay failure names the line, removes the new pid file and keeps t
 });
 
 test("resume cuts a torn final line before appending", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   seedUnfinished(dir, "iv-a", null);
   appendFileSync(join(dir, "iv-a.jsonl"), '{"v":2,"ts"');
   const app = new App();
@@ -350,7 +343,7 @@ test("resume cuts a torn final line before appending", () => {
 });
 
 test("resume while pending stands the pending interview down after success", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   const app = new App();
   app.call(
@@ -369,18 +362,6 @@ test("resume while pending stands the pending interview down after success", () 
   assert.equal(existsSync(join(dir, `${pendingId}.pid`)), false);
 });
 
-/** Removes the folders sandbox() made for this test when the test ends. */
-function tidy(t: TestContext): void {
-  const made = [
-    process.env["CLAUDE_PLUGIN_DATA"],
-    process.env["CLAUDE_PROJECT_DIR"],
-  ];
-  t.after(() => {
-    for (const d of made)
-      if (d !== undefined) rmSync(d, { recursive: true, force: true });
-  });
-}
-
 /** Journal texts with no complete event: nothing at all, and one torn line. */
 const NO_EVENTS = [
   ["an empty journal", ""],
@@ -388,9 +369,8 @@ const NO_EVENTS = [
 ] as const;
 
 for (const [name, text] of NO_EVENTS) {
-  test(`${name} is listed with last_event 0 and resumes to active, followed by the resume event alone`, (t) => {
-    const dir = sandbox();
-    tidy(t);
+  test(`${name} is listed with last_event 0 and resumes to active, followed by the resume event alone`, () => {
+    const dir = projectDir();
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "iv-e.jsonl"), text);
     const app = new App();
@@ -418,9 +398,8 @@ for (const [name, text] of NO_EVENTS) {
     );
   });
 
-  test(`${name} is discarded into archive/ unchanged`, (t) => {
-    const dir = sandbox();
-    tidy(t);
+  test(`${name} is discarded into archive/ unchanged`, () => {
+    const dir = projectDir();
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "iv-e.jsonl"), text);
     const app = new App();
@@ -436,9 +415,7 @@ for (const [name, text] of NO_EVENTS) {
   });
 }
 
-test("resume and discard of an id that fails the pattern give the id-pattern error", (t) => {
-  sandbox();
-  tidy(t);
+test("resume and discard of an id that fails the pattern give the id-pattern error", () => {
   const app = new App();
   for (const name of ["resume", "discard"]) {
     assert.deepEqual(app.call(name, { id: "bad id" }, true), {
@@ -448,9 +425,8 @@ test("resume and discard of an id that fails the pattern give the id-pattern err
   }
 });
 
-test("discard reports 'cannot archive' when the journal cannot be moved, and leaves it", (t) => {
-  const dir = sandbox();
-  tidy(t);
+test("discard reports 'cannot archive' when the journal cannot be moved, and leaves it", () => {
+  const dir = projectDir();
   seedUnfinished(dir, "iv-a", null);
   writeFileSync(join(dir, "archive"), "not a folder");
   const app = new App();
@@ -465,9 +441,8 @@ test("discard reports 'cannot archive' when the journal cannot be moved, and lea
   );
 });
 
-test("claimAndReplay reports 'cannot read' when the journal is missing after the claim, and drops its pid file", (t) => {
-  const dir = sandbox();
-  tidy(t);
+test("claimAndReplay reports 'cannot read' when the journal is missing after the claim, and drops its pid file", () => {
+  const dir = projectDir();
   mkdirSync(dir, { recursive: true });
   const app = new App() as unknown as {
     claimAndReplay(id: string): unknown;
@@ -478,9 +453,8 @@ test("claimAndReplay reports 'cannot read' when the journal is missing after the
   assert.equal(existsSync(join(dir, "iv-r.pid")), false);
 });
 
-test("claimAndReplay reports 'cannot claim' for a file-system failure of the claim", (t) => {
-  const dir = sandbox();
-  tidy(t);
+test("claimAndReplay reports 'cannot claim' for a file-system failure of the claim", () => {
+  const dir = projectDir();
   // The project folder does not exist, so the pid file cannot be created.
   assert.equal(existsSync(dir), false);
   const app = new App() as unknown as {

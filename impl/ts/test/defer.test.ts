@@ -1,40 +1,26 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
 import { replay } from "../src/replay.ts";
-import { App } from "../src/tools.ts";
+import { App, HOOK_FACING } from "../src/tools.ts";
+import { sandboxEach } from "./support.ts";
 
 type R = Record<string, any>;
-const HOOK = [
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "suspend",
-  "restore",
-  "pause",
-  "unpause",
-  "defer",
-];
 
-function sandbox(): string {
-  process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "def-data-"));
-  process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "def-proj-"));
-  delete process.env["CLAUDE_CODE_SESSION_ID"];
-  return projectDir();
-}
+// Every test gets fresh data and project directories, removed when it ends.
+sandboxEach("def");
 
 function call(app: App, name: string, args: unknown = {}): R {
-  const r = app.call(name, args, !HOOK.includes(name));
+  const r = app.call(name, args, !HOOK_FACING.includes(name));
   assert.ok(r !== null);
   if (r.isError) throw new Error(r.text);
   return JSON.parse(r.text);
 }
 function fail(app: App, name: string, args: unknown): string {
-  const r = app.call(name, args, !HOOK.includes(name));
+  const r = app.call(name, args, !HOOK_FACING.includes(name));
   assert.ok(r?.isError);
   return r?.text ?? "";
 }
@@ -103,7 +89,7 @@ function open(app: App, ids: string[] = ["q1", "q2", "q3"]): string {
 }
 
 test("defer: ids, commas and mixed separators park as user with prompts stamped; result {}", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app, ["q1", "q2", "q3", "q4"]);
   assert.deepEqual(defer(app, "q1 q2"), {});
@@ -127,7 +113,6 @@ test("defer: ids, commas and mixed separators park as user with prompts stamped;
 });
 
 test("defer all: Open, Stale and model-Parked items only; nothing left is an error", () => {
-  sandbox();
   const app = new App();
   open(app, ["q1", "q2", "q3", "q4"]);
   call(app, "park", { id: "q1", reason: "r", parked_by: "model" });
@@ -144,7 +129,6 @@ test("defer all: Open, Stale and model-Parked items only; nothing left is an err
 });
 
 test("defer: unknown, Resolved and already user-Parked ids are listed; the valid ones are still parked", () => {
-  sandbox();
   const app = new App();
   open(app);
   call(app, "resolve", { id: "q2", ...mark });
@@ -170,7 +154,6 @@ test("defer: unknown, Resolved and already user-Parked ids are listed; the valid
 });
 
 test("defer: wrong state is reported through last_command; complete says nothing to defer", () => {
-  sandbox();
   const app = new App();
   defer(app, "q1");
   assert.deepEqual(last(app).errors, ["interview not active"]);
@@ -187,7 +170,7 @@ test("defer: wrong state is reported through last_command; complete says nothing
 });
 
 test("defer spends no allowance: a user answer after a defer in the same prompt still works", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   const file = join(dir, `${id}.jsonl`);
@@ -207,7 +190,7 @@ test("defer spends no allowance: a user answer after a defer in the same prompt 
 });
 
 test("a model park with parked_by user stays under the budget", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   const file = join(dir, `${id}.jsonl`);
@@ -221,7 +204,6 @@ test("a model park with parked_by user stays under the budget", () => {
 });
 
 test("reopen and model-source resolve of a user-Parked item need a user prompt after the park", () => {
-  sandbox();
   const app = new App();
   open(app, ["q1", "q2"]);
   defer(app, "q1 q2");
@@ -257,7 +239,6 @@ test("reopen and model-source resolve of a user-Parked item need a user prompt a
 });
 
 test("a decision item still takes no model-source resolve once the stamp passes", () => {
-  sandbox();
   const app = new App();
   prompt(app);
   call(app, "begin_interview", BEGIN);
@@ -282,7 +263,6 @@ test("a decision item still takes no model-source resolve once the stamp passes"
 });
 
 test("reopen of a user-Parked item makes Resolved dependants Stale; parent defer leaves children alone", () => {
-  sandbox();
   const app = new App();
   open(app, []);
   call(app, "log_item", item("p"));
@@ -312,7 +292,7 @@ test("reopen of a user-Parked item makes Resolved dependants Stale; parent defer
 });
 
 test("the prompt count and stamps survive suspend and restore; a restored user park still needs a new prompt", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app, ["q1", "q2"]);
   prompt(app);
@@ -336,7 +316,7 @@ test("the prompt count and stamps survive suspend and restore; a restored user p
 });
 
 test("a v2 user park has no stamp and reads as 0: reopenable once a prompt has counted", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app, ["q1", "q2"]);
   call(app, "park", { id: "q1", reason: "r", parked_by: "user" });
@@ -360,7 +340,7 @@ test("a v2 user park has no stamp and reads as 0: reopenable once a prompt has c
 });
 
 test("a command prompt grants no allowance and counts no prompt; it still records the session", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   const file = join(dir, `${id}.jsonl`);
@@ -398,7 +378,6 @@ test("a command prompt grants no allowance and counts no prompt; it still record
 });
 
 test("defer rejects a _meta call and bad arguments, each with its own message", () => {
-  sandbox();
   const app = new App();
   const open1 = open(app, ["q1"]);
   assert.ok(open1);
@@ -429,7 +408,6 @@ test("defer rejects a _meta call and bad arguments, each with its own message", 
 });
 
 test("defer with empty args (a bare command) records 'no item ids given' and parks nothing", () => {
-  sandbox();
   const app = new App();
   prompt(app);
   call(app, "begin_interview", BEGIN);
@@ -446,7 +424,6 @@ test("defer with empty args (a bare command) records 'no item ids given' and par
 });
 
 test("boundary: defer all parks a Stale item and a model-Parked item, with the user park reason", () => {
-  sandbox();
   const app = new App();
   open(app, ["p", "m", "o"]);
   call(app, "log_item", item("d", { depends_on: ["p"] }));
@@ -532,7 +509,6 @@ const BOUNDARY: {
 
 for (const row of BOUNDARY) {
   test(`boundary: defer ${row.name}`, () => {
-    sandbox();
     const app = new App();
     open(app, ["q1", "q2", "q3", "x".repeat(64)]);
     defer(app, row.args);
@@ -552,21 +528,8 @@ for (const row of BOUNDARY) {
   });
 }
 
-/** Removes the folders sandbox() made for this test when the test ends. */
-function tidy(t: TestContext): void {
-  const made = [
-    process.env["CLAUDE_PLUGIN_DATA"],
-    process.env["CLAUDE_PROJECT_DIR"],
-  ];
-  t.after(() => {
-    for (const d of made)
-      if (d !== undefined) rmSync(d, { recursive: true, force: true });
-  });
-}
-
-test("defer with another session_id first suspends the interview, then finds none active", (t) => {
-  const dir = sandbox();
-  tidy(t);
+test("defer with another session_id first suspends the interview, then finds none active", () => {
+  const dir = projectDir();
   const app = new App();
   prompt(app);
   const id = call(app, "begin_interview", BEGIN)["interview_id"];

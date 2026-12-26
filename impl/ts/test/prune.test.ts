@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   statSync,
   utimesSync,
@@ -17,9 +16,8 @@ import {
   STALE_AGE_MS,
   suspendedFate,
 } from "../src/store.ts";
+import { tempDir, writeJournal } from "./support.ts";
 
-const base = join(process.cwd(), ".scratch");
-mkdirSync(base, { recursive: true });
 const DAY = 24 * 3600;
 
 function seed(file: string, ageS: number): string {
@@ -29,8 +27,8 @@ function seed(file: string, ageS: number): string {
   return file;
 }
 
-test("prune removes old archives, journals, orphans and old stale files only", () => {
-  const dir = mkdtempSync(join(base, "prune-"));
+test("prune removes old archives, journals, orphans and old stale files only", (t) => {
+  const dir = tempDir(t, "prune-");
   mkdirSync(join(dir, "archive"));
   const oldArc = seed(join(dir, "archive", "a.jsonl"), 31 * DAY);
   const newArc = seed(join(dir, "archive", "b.jsonl"), 29 * DAY);
@@ -50,8 +48,8 @@ test("prune removes old archives, journals, orphans and old stale files only", (
   }
 });
 
-test("prune on a missing directory does nothing", () => {
-  const parent = mkdtempSync(join(base, "prune-missing-"));
+test("prune on a missing directory does nothing", (t) => {
+  const parent = tempDir(t, "prune-missing-");
   const missing = join(parent, "no-such-dir");
   prune(missing, Date.now());
   assert.equal(
@@ -62,15 +60,14 @@ test("prune on a missing directory does nothing", () => {
   assert.deepEqual(readdirSync(parent), []);
 });
 
-test("suspendedFate classifies without deleting; prune deletes only the expired", () => {
-  const dir = mkdtempSync(join(base, "fate-"));
+test("suspendedFate classifies without deleting; prune deletes only the expired", (t) => {
+  const dir = tempDir(t, "fate-");
   const at = Date.parse("2026-11-01T00:00:00.000Z");
-  const ts = new Date(at).toISOString();
-  const f = join(dir, "a.jsonl");
-  writeFileSync(
-    f,
-    `${JSON.stringify({ v: 3, ts, seq: 1, kind: "start" })}\n${JSON.stringify({ v: 3, ts, seq: 2, kind: "suspend", by: "session_change" })}\n`,
-  );
+  const f = writeJournal(dir, "a", {
+    by: "session_change",
+    now: at,
+    eventAgeMs: 0,
+  });
   assert.equal(suspendedFate(f, at + PRUNE_AGE_MS), "keep");
   assert.equal(suspendedFate(f, at + PRUNE_AGE_MS + 1), "expired");
   assert.ok(existsSync(f), "the classifier never deletes");
@@ -82,78 +79,52 @@ test("suspendedFate classifies without deleting; prune deletes only the expired"
   assert.equal(suspendedFate(g, Date.now()), "byMtime");
 });
 
-// A real journal: a start line, then (unless `by` is null) a suspend line. The suspend
-// event age and the file mtime are separate arguments, so they can disagree (REQ-99).
-function journal(
-  dir: string,
-  name: string,
-  by: "user" | "session_change" | null,
-  eventAgeMs: number,
-  mtimeAgeMs: number,
-  torn = false,
-): string {
-  const now = Date.now();
-  const ts = new Date(now - eventAgeMs).toISOString();
-  const start = JSON.stringify({ v: 3, ts, seq: 1, kind: "start" });
-  let text: string;
-  if (torn) {
-    text = `${start}\n{"v":3,"ts":"${ts}","seq":2,"kind":"suspend","by":"sess`;
-  } else if (by === null) {
-    text = `${start}\n`;
-  } else {
-    text = `${start}\n${JSON.stringify({ v: 3, ts, seq: 2, kind: "suspend", by })}\n`;
-  }
-  const f = join(dir, `${name}.jsonl`);
-  writeFileSync(f, text);
-  const t = (now - mtimeAgeMs) / 1000;
-  utimesSync(f, t, t);
-  return f;
-}
-
 const DAY_MS = DAY * 1000;
 
-test("prune: suspended journals expire by their event, not their mtime (they disagree)", () => {
-  const dir = mkdtempSync(join(base, "prune-susp-"));
-  const userOldMtime = journal(dir, "u", "user", 100 * DAY_MS, 400 * DAY_MS);
-  const scOldMtimeRecentEvent = journal(
-    dir,
-    "a",
-    "session_change",
-    5 * DAY_MS,
-    400 * DAY_MS,
-  );
-  const scRecentMtimeOldEvent = journal(
-    dir,
-    "b",
-    "session_change",
-    40 * DAY_MS,
-    1 * DAY_MS,
-  );
-  const scOldBoth = journal(
-    dir,
-    "c",
-    "session_change",
-    40 * DAY_MS,
-    400 * DAY_MS,
-  );
-  const tornOldMtime = journal(
-    dir,
-    "t",
-    null,
-    100 * DAY_MS,
-    400 * DAY_MS,
-    true,
-  );
-  const ended = join(dir, "e.jsonl");
-  const ts = new Date(Date.now() - 5 * DAY_MS).toISOString();
-  writeFileSync(
-    ended,
-    `${JSON.stringify({ v: 3, ts, seq: 1, kind: "start" })}\n${JSON.stringify({ v: 3, ts, seq: 2, kind: "suspend", by: "user" })}\n${JSON.stringify({ v: 3, ts, seq: 3, kind: "end" })}\n`,
-  );
-  const old = (Date.now() - 400 * DAY_MS) / 1000;
-  utimesSync(ended, old, old);
-  const unfinishedOld = journal(dir, "o", null, 0, 31 * DAY_MS);
-  const unfinishedRecent = journal(dir, "r", null, 100 * DAY_MS, 5 * DAY_MS);
+test("prune: suspended journals expire by their event, not their mtime (they disagree)", (t) => {
+  const dir = tempDir(t, "prune-susp-");
+  const userOldMtime = writeJournal(dir, "u", {
+    by: "user",
+    eventAgeMs: 100 * DAY_MS,
+    mtimeAgeMs: 400 * DAY_MS,
+  });
+  const scOldMtimeRecentEvent = writeJournal(dir, "a", {
+    by: "session_change",
+    eventAgeMs: 5 * DAY_MS,
+    mtimeAgeMs: 400 * DAY_MS,
+  });
+  const scRecentMtimeOldEvent = writeJournal(dir, "b", {
+    by: "session_change",
+    eventAgeMs: 40 * DAY_MS,
+    mtimeAgeMs: 1 * DAY_MS,
+  });
+  const scOldBoth = writeJournal(dir, "c", {
+    by: "session_change",
+    eventAgeMs: 40 * DAY_MS,
+    mtimeAgeMs: 400 * DAY_MS,
+  });
+  const tornOldMtime = writeJournal(dir, "t", {
+    by: null,
+    eventAgeMs: 100 * DAY_MS,
+    mtimeAgeMs: 400 * DAY_MS,
+    torn: true,
+  });
+  const ended = writeJournal(dir, "e", {
+    by: "user",
+    eventAgeMs: 5 * DAY_MS,
+    mtimeAgeMs: 400 * DAY_MS,
+    end: true,
+  });
+  const unfinishedOld = writeJournal(dir, "o", {
+    by: null,
+    eventAgeMs: 0,
+    mtimeAgeMs: 31 * DAY_MS,
+  });
+  const unfinishedRecent = writeJournal(dir, "r", {
+    by: null,
+    eventAgeMs: 100 * DAY_MS,
+    mtimeAgeMs: 5 * DAY_MS,
+  });
   prune(dir, Date.now());
   for (const f of [
     userOldMtime,
@@ -168,22 +139,12 @@ test("prune: suspended journals expire by their event, not their mtime (they dis
   }
 });
 
-test("prune: suspend-event comparison is exact (kept at 30 days, removed one ms later; user never)", () => {
-  const dir = mkdtempSync(join(base, "prune-evt-"));
+test("prune: suspend-event comparison is exact (kept at 30 days, removed one ms later; user never)", (t) => {
+  const dir = tempDir(t, "prune-evt-");
   const at = Date.parse("2026-11-01T00:00:00.000Z");
-  const ts = new Date(at).toISOString();
-  const mk = (name: string, by: string) => {
-    const f = join(dir, `${name}.jsonl`);
-    writeFileSync(
-      f,
-      `${JSON.stringify({ v: 3, ts, seq: 1, kind: "start" })}\n${JSON.stringify({ v: 3, ts, seq: 2, kind: "suspend", by })}\n`,
-    );
-    const old = (at - 400 * DAY_MS) / 1000;
-    utimesSync(f, old, old);
-    return f;
-  };
-  const sc = mk("sc", "session_change");
-  const user = mk("user", "user");
+  const old = { now: at, eventAgeMs: 0, mtimeAgeMs: 400 * DAY_MS };
+  const sc = writeJournal(dir, "sc", { by: "session_change", ...old });
+  const user = writeJournal(dir, "user", { by: "user", ...old });
   prune(dir, at + PRUNE_AGE_MS - 1);
   assert.ok(existsSync(sc));
   prune(dir, at + PRUNE_AGE_MS);
@@ -194,13 +155,13 @@ test("prune: suspend-event comparison is exact (kept at 30 days, removed one ms 
   assert.ok(existsSync(user));
 });
 
-test("prune: mtime comparison for unfinished journals and archives is exact", () => {
+test("prune: mtime comparison for unfinished journals and archives is exact", (t) => {
   for (const kind of ["journal", "archive"]) {
-    const dir = mkdtempSync(join(base, "prune-mt-"));
+    const dir = tempDir(t, "prune-mt-");
     mkdirSync(join(dir, "archive"));
     const f =
       kind === "journal"
-        ? journal(dir, "j", null, 0, 0)
+        ? writeJournal(dir, "j", { by: null, eventAgeMs: 0, mtimeAgeMs: 0 })
         : seed(join(dir, "archive", "a.jsonl"), 0);
     const m = statSync(f).mtimeMs;
     prune(dir, m + PRUNE_AGE_MS - 1);
@@ -212,9 +173,9 @@ test("prune: mtime comparison for unfinished journals and archives is exact", ()
   }
 });
 
-test("prune: stale pid comparison is exact, and a stale pid next to a live journal is removed", () => {
-  const dir = mkdtempSync(join(base, "prune-stale-"));
-  journal(dir, "f", null, 0, 0);
+test("prune: stale pid comparison is exact, and a stale pid next to a live journal is removed", (t) => {
+  const dir = tempDir(t, "prune-stale-");
+  writeJournal(dir, "f", { by: null, eventAgeMs: 0, mtimeAgeMs: 0 });
   const stale = seed(join(dir, "f.pid.stale-1-aa"), 0);
   const pid = seed(join(dir, "f.pid"), 0);
   const m = statSync(stale).mtimeMs;

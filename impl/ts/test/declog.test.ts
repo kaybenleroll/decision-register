@@ -2,31 +2,28 @@ import assert from "node:assert/strict";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 
 import { DecisionLog, type LogSnapshot, render } from "../src/declog.ts";
-import { Journal, projectKey } from "../src/journal.ts";
+import { dataRoot, Journal, projectKey, projectPath } from "../src/journal.ts";
 import {
   type Actor,
   type Answer,
   type Item,
   makeAnswer,
 } from "../src/register.ts";
+import { sandboxEach, tempDir } from "./support.ts";
 
-function scratch(): string {
-  const base = join(process.cwd(), ".scratch");
-  mkdirSync(base, { recursive: true });
-  return mkdtempSync(join(base, "declog-"));
-}
+// Every test gets fresh data and project directories under the OS temp directory, and
+// process.env back, when it ends.
+sandboxEach("declog");
 
 const snap = (over: Partial<LogSnapshot> = {}): LogSnapshot => ({
   interviewId: "iv-1",
@@ -43,8 +40,7 @@ const snap = (over: Partial<LogSnapshot> = {}): LogSnapshot => ({
 });
 
 test("log goes to decision-logs/ with an ignore file when .scratch/ is absent", () => {
-  const proj = scratch();
-  process.env["CLAUDE_PROJECT_DIR"] = proj;
+  const proj = projectPath();
   const log = new DecisionLog("iv-1");
   log.write(snap());
   const path = log.path as string;
@@ -67,16 +63,15 @@ test("log goes to decision-logs/ with an ignore file when .scratch/ is absent", 
 });
 
 test("log goes to .scratch/ when it exists", () => {
-  const proj = scratch();
+  const proj = projectPath();
   mkdirSync(join(proj, ".scratch"));
-  process.env["CLAUDE_PROJECT_DIR"] = proj;
   const log = new DecisionLog("iv-2");
   log.write(snap({ interviewId: "iv-2" }));
   assert.equal(log.path, join(proj, ".scratch", "decision-iv-2.md"));
 });
 
-test("an unwritable log directory fails open", () => {
-  const file = join(scratch(), "a-file");
+test("an unwritable log directory fails open", (t) => {
+  const file = join(tempDir(t, "declog-"), "a-file");
   writeFileSync(file, "x");
   process.env["CLAUDE_PROJECT_DIR"] = file;
   const log = new DecisionLog("iv-3");
@@ -95,8 +90,7 @@ test("an unwritable log directory fails open", () => {
 });
 
 test("a failed rename leaves no temp file behind", () => {
-  const proj = scratch();
-  process.env["CLAUDE_PROJECT_DIR"] = proj;
+  const proj = projectPath();
   // The log's own path is a directory, so renaming the temp file onto it fails.
   const target = join(proj, "decision-logs", "decision-iv-5.md");
   mkdirSync(target, { recursive: true });
@@ -110,9 +104,7 @@ test("a failed rename leaves no temp file behind", () => {
 });
 
 test("archive moves the journal into archive/", () => {
-  const data = scratch();
-  process.env["CLAUDE_PLUGIN_DATA"] = data;
-  process.env["CLAUDE_PROJECT_DIR"] = scratch();
+  const data = dataRoot();
   const j = new Journal("iv-4");
   j.append("start", {});
   j.archive();
@@ -143,22 +135,6 @@ test("the body lists the reopen history with reasons and stale ids", () => {
   );
   assert.equal(section(render(snap())), "## Reopen history\n\n(none)\n\n");
 });
-
-/**
- * A fresh project directory under the OS temp directory for one test: CLAUDE_PROJECT_DIR
- * points at it until the test ends, then the old value comes back and the folder goes.
- */
-function tempProject(t: TestContext): string {
-  const before = process.env["CLAUDE_PROJECT_DIR"];
-  const proj = mkdtempSync(join(tmpdir(), "declog-proj-"));
-  process.env["CLAUDE_PROJECT_DIR"] = proj;
-  t.after(() => {
-    if (before === undefined) delete process.env["CLAUDE_PROJECT_DIR"];
-    else process.env["CLAUDE_PROJECT_DIR"] = before;
-    rmSync(proj, { recursive: true, force: true });
-  });
-  return proj;
-}
 
 function answer(text: string, source: Actor, rationale: string): Answer {
   const r = makeAnswer(text, source, rationale);
@@ -238,8 +214,8 @@ test("render() with no note and no items writes no Note line and (none)", () => 
   ]);
 });
 
-test("a second write replaces the log and leaves a single file", (t) => {
-  const proj = tempProject(t);
+test("a second write replaces the log and leaves a single file", () => {
+  const proj = projectPath();
   const log = new DecisionLog("iv-5");
   log.write(snap({ interviewId: "iv-5", journalPosition: 1 }));
   log.write(snap({ interviewId: "iv-5", journalPosition: 2 }));
@@ -250,8 +226,8 @@ test("a second write replaces the log and leaves a single file", (t) => {
   assert.equal(lines[1], "journal_position: 2");
 });
 
-test("the first chosen directory is kept when the scratch directory appears after the first write", (t) => {
-  const proj = tempProject(t);
+test("the first chosen directory is kept when the scratch directory appears after the first write", () => {
+  const proj = projectPath();
   const log = new DecisionLog("iv-6");
   log.write(snap({ interviewId: "iv-6", journalPosition: 1 }));
   const scratchDir = join(proj, ".scratch"); // scratch-ok

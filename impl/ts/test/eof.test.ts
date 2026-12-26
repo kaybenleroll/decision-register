@@ -2,28 +2,22 @@ import assert from "node:assert/strict";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 
-import { projectDir, projectKey } from "../src/journal.ts";
+import { dataRoot, projectDir, projectPath } from "../src/journal.ts";
 import { App } from "../src/tools.ts";
+import { sandboxEach } from "./support.ts";
 
-delete process.env["CLAUDE_CODE_SESSION_ID"];
-
-const base = join(process.cwd(), ".scratch");
-mkdirSync(base, { recursive: true });
-const data = mkdtempSync(join(base, "eof-data-"));
-const proj = mkdtempSync(join(base, "eof-proj-"));
-process.env["CLAUDE_PLUGIN_DATA"] = data;
-process.env["CLAUDE_PROJECT_DIR"] = proj;
+// Every test gets fresh data and project directories, removed when it ends (the sandbox
+// also unsets CLAUDE_CODE_SESSION_ID), so no test depends on another having run first.
+sandboxEach("eof");
 
 function call(app: App, name: string, args: unknown, model = true) {
   const r = app.call(name, args, model);
@@ -32,9 +26,11 @@ function call(app: App, name: string, args: unknown, model = true) {
 }
 
 const BEGIN = { tool_schema: 6, skill: "grill-me", mode: "register" };
-const dir = join(data, projectKey());
 const logOf = (id: string): string =>
-  readFileSync(join(proj, "decision-logs", `decision-${id}.md`), "utf8");
+  readFileSync(
+    join(projectPath(), "decision-logs", `decision-${id}.md`),
+    "utf8",
+  );
 
 /** Every path under `d`, sorted, with a file's content (null for a directory); [] when `d` is missing. */
 const tree = (d: string): [string, string | null][] =>
@@ -51,6 +47,8 @@ const tree = (d: string): [string, string | null][] =>
     : [];
 
 test("EOF with no interview does nothing", () => {
+  const data = dataRoot();
+  const proj = projectPath();
   const app = new App();
   const before = [tree(data), tree(proj)];
   app.onEof();
@@ -59,6 +57,7 @@ test("EOF with no interview does nothing", () => {
 });
 
 test("EOF on an active interview keeps the journal unfinished and flags the log", () => {
+  const dir = projectDir();
   const app = new App();
   const id = call(app, "begin_interview", BEGIN)["interview_id"];
   call(app, "log_item", { kind: "question", text: "open" });
@@ -74,6 +73,7 @@ test("EOF on an active interview keeps the journal unfinished and flags the log"
 });
 
 test("EOF on a pending interview stands it down and archives it", () => {
+  const dir = projectDir();
   const app = new App();
   call(
     app,
@@ -100,7 +100,7 @@ test("EOF on a pending interview stands it down and archives it", () => {
 });
 
 test("EOF on a complete interview with a user-parked item suspends it", () => {
-  rmSync(dir, { recursive: true, force: true });
+  const dir = projectDir();
   const app = new App();
   call(
     app,
@@ -140,7 +140,7 @@ test("EOF on a complete interview with a user-parked item suspends it", () => {
 });
 
 test("EOF on a complete interview with every item Resolved ends it after completion", () => {
-  rmSync(dir, { recursive: true, force: true });
+  const dir = projectDir();
   const app = new App();
   call(
     app,
@@ -168,30 +168,6 @@ test("EOF on a complete interview with every item Resolved ends it after complet
   assert.match(logOf(id), /^end_kind: ended_after_completion$/m);
 });
 
-/**
- * Fresh data and project directories under the OS temp directory for one test (the tests
- * above share the module's); the environment comes back and the folders go after it.
- * Returns the project folder of journals and pid files, and the project directory.
- */
-function isolate(t: TestContext): { dir: string; proj: string } {
-  const keys = ["CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"] as const;
-  const before = keys.map((k) => process.env[k]);
-  const made = keys.map((k) => {
-    const d = mkdtempSync(join(tmpdir(), "eof-iso-"));
-    process.env[k] = d;
-    return d;
-  });
-  t.after(() => {
-    keys.forEach((k, i) => {
-      const v = before[i];
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    });
-    for (const d of made) rmSync(d, { recursive: true, force: true });
-  });
-  return { dir: projectDir(), proj: made[1] as string };
-}
-
 /** Every path under `root` with its content (null for a folder), sorted. */
 function filesUnder(root: string): [string, string | null][] {
   if (!existsSync(root)) return [];
@@ -213,9 +189,9 @@ const kindsIn = (file: string): string[] =>
     .split("\n")
     .map((l) => JSON.parse(l)["kind"]);
 
-test("a second onEof() after a pending interview was stood down changes no file", (t) => {
-  const { proj } = isolate(t);
-  const data = process.env["CLAUDE_PLUGIN_DATA"] as string;
+test("a second onEof() after a pending interview was stood down changes no file", () => {
+  const proj = projectPath();
+  const data = dataRoot();
   const app = new App();
   call(
     app,
@@ -230,8 +206,9 @@ test("a second onEof() after a pending interview was stood down changes no file"
   assert.deepEqual([filesUnder(data), filesUnder(proj)], before);
 });
 
-test("onEof() on a resumed interview keeps its journal unfinished", (t) => {
-  const { dir, proj } = isolate(t);
+test("onEof() on a resumed interview keeps its journal unfinished", () => {
+  const dir = projectDir();
+  const proj = projectPath();
   const first = new App();
   const id = call(first, "begin_interview", BEGIN)["interview_id"];
   call(first, "log_item", { id: "q1", kind: "question", text: "open" });
@@ -249,8 +226,8 @@ test("onEof() on a resumed interview keeps its journal unfinished", (t) => {
   );
 });
 
-test("onEof() on a restored interview keeps its journal unfinished", (t) => {
-  const { dir } = isolate(t);
+test("onEof() on a restored interview keeps its journal unfinished", () => {
+  const dir = projectDir();
   const first = new App();
   call(first, "note_prompt", { session_id: "s-eof-s", prompt: "p" }, false);
   const id = call(first, "begin_interview", BEGIN)["interview_id"];
@@ -267,8 +244,8 @@ test("onEof() on a restored interview keeps its journal unfinished", (t) => {
   assert.equal(kindsIn(join(dir, `${id}.jsonl`)).at(-1), "restore");
 });
 
-test("a journal write failure while EOF suspends a complete interview leaves it complete, with its pid file and no suspend event", (t) => {
-  const { dir } = isolate(t);
+test("a journal write failure while EOF suspends a complete interview leaves it complete, with its pid file and no suspend event", () => {
+  const dir = projectDir();
   const app = new App();
   call(
     app,

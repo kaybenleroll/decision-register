@@ -1,36 +1,24 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { projectKey } from "../src/journal.ts";
-import { App } from "../src/tools.ts";
+import { projectDir } from "../src/journal.ts";
+import { App, HOOK_FACING } from "../src/tools.ts";
+import { sandboxEach } from "./support.ts";
 
-const HOOK = [
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "suspend",
-  "restore",
-];
-
-// The start-up fallback session id must not leak in from the environment running the tests.
-delete process.env["CLAUDE_CODE_SESSION_ID"];
+// Every test gets fresh data and project directories, removed when it ends; the sandbox
+// also unsets CLAUDE_CODE_SESSION_ID, so the start-up fallback session id cannot leak in
+// from the environment running the tests.
+sandboxEach("life");
 
 type R = Record<string, any>;
-
-const base = join(process.cwd(), ".scratch");
-mkdirSync(base, { recursive: true });
-const data = mkdtempSync(join(base, "life-data-"));
-const proj = mkdtempSync(join(base, "life-proj-"));
-process.env["CLAUDE_PLUGIN_DATA"] = data;
-process.env["CLAUDE_PROJECT_DIR"] = proj;
 
 function call(
   app: App,
   name: string,
   args: unknown,
-  modelFacing = !HOOK.includes(name),
+  modelFacing = !HOOK_FACING.includes(name),
 ): R {
   const r = app.call(name, args, modelFacing);
   assert.ok(r !== null, `unknown tool ${name}`);
@@ -46,7 +34,7 @@ const hook = (app: App, name: string, args: Record<string, unknown>): R =>
   call(app, name, args, false);
 
 function archived(id: string): string[] {
-  const f = join(data, projectKey(), "archive", `${id}.jsonl`);
+  const f = join(projectDir(), "archive", `${id}.jsonl`);
   assert.ok(existsSync(f), `archived journal missing: ${f}`);
   return readFileSync(f, "utf8").trim().split("\n");
 }
@@ -249,14 +237,14 @@ test("a session change ends or suspends the interview and the triggering call ac
   hook(app, "check_stop", { session_id: "c", last_assistant_message: "x" });
   assert.equal(call(app, "status", {})["state"], "none");
   // Open items at a session change suspend the interview: the journal is kept, no `end`.
-  const kept = readFileSync(join(data, projectKey(), `${act}.jsonl`), "utf8")
+  const kept = readFileSync(join(projectDir(), `${act}.jsonl`), "utf8")
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l));
   assert.equal(kept.at(-1)["kind"], "suspend");
   assert.equal(kept.at(-1)["by"], "session_change");
   assert.ok(!kept.some((e) => e["kind"] === "end"));
-  assert.ok(!existsSync(join(data, projectKey(), "archive", `${act}.jsonl`)));
+  assert.ok(!existsSync(join(projectDir(), "archive", `${act}.jsonl`)));
 });
 
 test("owner_skill is cleared by a session-change end, the second-Stop stand-down and EOF (REQ-15)", () => {

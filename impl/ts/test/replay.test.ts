@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { replay } from "../src/replay.ts";
+import { ev } from "./support.ts";
 
-const ev = (seq: number, kind: string, extra: object = {}): string =>
-  JSON.stringify({ v: 2, ts: "2026-11-16T09:30:15Z", seq, kind, ...extra });
+// The lines here are journal_schema 2 (v 2) unless a test says otherwise.
+const v2 = (seq: number, kind: string, extra: object = {}): string =>
+  ev(seq, kind, { v: 2, ts: "2026-11-16T09:30:15Z", ...extra });
 
-const start = ev(1, "start", {
+const start = v2(1, "start", {
   interview_id: "iv-1",
   route: "hook",
   skill: "grill-me",
@@ -15,7 +17,7 @@ const start = ev(1, "start", {
   prompt_count: 1,
 });
 const item = (seq: number, id: string): string =>
-  ev(seq, "item", {
+  v2(seq, "item", {
     id,
     item_kind: "question",
     text: `t-${id}`,
@@ -39,16 +41,16 @@ test("rebuilds the register, counts and caps", () => {
   const s = ok(
     [
       start,
-      ev(2, "hook", { tool: "check_stop", session_id: "s" }),
-      ev(3, "hook", { tool: "note_prompt", session_id: "s" }),
+      v2(2, "hook", { tool: "check_stop", session_id: "s" }),
+      v2(3, "hook", { tool: "note_prompt", session_id: "s" }),
       item(4, "q1"),
-      ev(5, "resolve", {
+      v2(5, "resolve", {
         id: "q1",
         answer: "a",
         source: "user",
         rationale: "r",
       }),
-      ev(6, "stop", {
+      v2(6, "stop", {
         decision: "block",
         classification: "finish",
         presented: [],
@@ -70,7 +72,7 @@ test("an end event marks the journal ended", () => {
   const s = ok(
     [
       start,
-      ev(2, "end", { end_kind: "normal", mode: "register", reason: "x" }),
+      v2(2, "end", { end_kind: "normal", mode: "register", reason: "x" }),
     ].join("\n") + "\n",
   );
   assert.equal(s.ended, true);
@@ -94,7 +96,7 @@ test("seq gaps, repeats, unknown kinds and v above 3 fail naming the line", () =
     line: 2,
     why: "seq out of sequence",
   });
-  assert.deepEqual(failLine(`${start}\n${ev(2, "bogus")}\n`), {
+  assert.deepEqual(failLine(`${start}\n${v2(2, "bogus")}\n`), {
     line: 2,
     why: "unknown kind",
   });
@@ -106,7 +108,7 @@ test("seq gaps, repeats, unknown kinds and v above 3 fail naming the line", () =
 
 test("REQ-31 checks apply to resolve and park lines", () => {
   const bad = (extra: object) =>
-    `${start}\n${item(2, "q1")}\n${ev(3, "resolve", { id: "q1", source: "user", ...extra })}\n`;
+    `${start}\n${item(2, "q1")}\n${v2(3, "resolve", { id: "q1", source: "user", ...extra })}\n`;
   assert.deepEqual(failLine(bad({ answer: " ", rationale: "r" })), {
     line: 3,
     why: "answer must not be blank",
@@ -117,7 +119,7 @@ test("REQ-31 checks apply to resolve and park lines", () => {
   });
   assert.deepEqual(
     failLine(
-      `${start}\n${item(2, "q1")}\n${ev(3, "park", { id: "q1", reason: " ", parked_by: "user" })}\n`,
+      `${start}\n${item(2, "q1")}\n${v2(3, "park", { id: "q1", reason: " ", parked_by: "user" })}\n`,
     ),
     { line: 3, why: "reason must not be blank" },
   );
@@ -133,7 +135,7 @@ test("v1 lines take the line number as seq and only four kinds", () => {
     depends_on: [],
   });
   const s = ok(
-    `${v1}\n${ev(2, "item", { id: "q2", item_kind: "question", text: "t", parent: null, depends_on: [] })}\n`,
+    `${v1}\n${v2(2, "item", { id: "q2", item_kind: "question", text: "t", parent: null, depends_on: [] })}\n`,
   );
   assert.equal(s.lastSeq, 2);
   assert.deepEqual(failLine(`${JSON.stringify({ kind: "start" })}\n`), {
@@ -143,7 +145,7 @@ test("v1 lines take the line number as seq and only four kinds", () => {
 });
 
 test("a v0.1.2 journal whose engage and resume lines lack skill replays ownerless", () => {
-  const implicit = ev(1, "start", {
+  const implicit = v2(1, "start", {
     interview_id: "iv-1",
     route: "implicit",
     skill: null,
@@ -151,8 +153,8 @@ test("a v0.1.2 journal whose engage and resume lines lack skill replays ownerles
     implicit: true,
     prompt_count: 0,
   });
-  const engage = ev(2, "engage", { via: "begin_interview" });
-  const resume = ev(3, "resume", { session_id: "s2", from_seq: 2 });
+  const engage = v2(2, "engage", { via: "begin_interview" });
+  const resume = v2(3, "resume", { session_id: "s2", from_seq: 2 });
   assert.equal(ok([implicit, engage, resume].join("\n") + "\n").skill, null);
 });
 
@@ -186,9 +188,9 @@ const failureOf = (text: string): { line: number; why: string } => {
 };
 
 const itemWith = (extra: object): string =>
-  `${start}\n${ev(2, "item", { id: "q1", item_kind: "question", text: "t", parent: null, depends_on: [], ...extra })}\n`;
+  `${start}\n${v2(2, "item", { id: "q1", item_kind: "question", text: "t", parent: null, depends_on: [], ...extra })}\n`;
 const parkWith = (extra: object): string =>
-  `${start}\n${item(2, "q1")}\n${ev(3, "park", { id: "q1", reason: "later", parked_by: "user", ...extra })}\n`;
+  `${start}\n${item(2, "q1")}\n${v2(3, "park", { id: "q1", reason: "later", parked_by: "user", ...extra })}\n`;
 
 test("replay failure reason: an item_kind that is not a kind", () => {
   assert.deepEqual(failureOf(itemWith({ item_kind: "bogus" })), {
@@ -219,7 +221,7 @@ test("replay failure reason: a field that is not a string", () => {
 });
 
 test("replay failure reason: a resolve of an unknown item", () => {
-  const text = `${start}\n${ev(2, "resolve", { id: "q9", answer: "a", source: "user", rationale: "r" })}\n`;
+  const text = `${start}\n${v2(2, "resolve", { id: "q9", answer: "a", source: "user", rationale: "r" })}\n`;
   assert.deepEqual(failureOf(text), { line: 2, why: "no such item: q9" });
 });
 
@@ -238,7 +240,7 @@ test("replay failure reason: a parked_by that is not user or model", () => {
 });
 
 test("replay failure reason: a fractional seq", () => {
-  const text = `${start}\n${ev(1.5, "hook", { tool: "note_prompt" })}\n`;
+  const text = `${start}\n${v2(1.5, "hook", { tool: "note_prompt" })}\n`;
   assert.deepEqual(failureOf(text), { line: 2, why: "seq out of sequence" });
 });
 
@@ -256,29 +258,29 @@ test("replay keeps a reopen's reason and stale ids, the last prompt count and a 
   const text = [
     start,
     item(2, "q1"),
-    ev(3, "item", {
+    v2(3, "item", {
       id: "q2",
       item_kind: "question",
       text: "t-q2",
       parent: null,
       depends_on: ["q1"],
     }),
-    ev(4, "resolve", {
+    v2(4, "resolve", {
       id: "q1",
       answer: "a",
       source: "model",
       rationale: "r",
     }),
-    ev(5, "resolve", {
+    v2(5, "resolve", {
       id: "q2",
       answer: "b",
       source: "model",
       rationale: "r",
     }),
-    ev(6, "reopen", { id: "q1", reason: "new evidence" }),
-    ev(7, "prompt", { count: 4 }),
-    ev(8, "suspend", { by: "user" }),
-    ev(9, "restore", {
+    v2(6, "reopen", { id: "q1", reason: "new evidence" }),
+    v2(7, "prompt", { count: 4 }),
+    v2(8, "suspend", { by: "user" }),
+    v2(9, "restore", {
       session_id: "s2",
       from_seq: 8,
       skill: "query-walkthrough",

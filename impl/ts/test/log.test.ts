@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 
 import { describeError, log } from "../src/log.ts";
 import { safePrune } from "../src/store.ts";
 import { App } from "../src/tools.ts";
+import { sandboxEach } from "./support.ts";
 
-process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "log-data-"));
-process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "log-proj-"));
-delete process.env["CLAUDE_CODE_SESSION_ID"];
+// Every test gets fresh data and project directories, removed when it ends.
+sandboxEach("log");
 
 /** Runs `fn` with stdout and stderr captured; restores the real writers afterwards. */
 function capture(fn: () => void): { out: string; err: string } {

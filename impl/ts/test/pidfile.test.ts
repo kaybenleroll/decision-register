@@ -3,32 +3,30 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 
 import {
   ClaimError,
   ClaimFsError,
   claim,
+  clearClaims,
   createPid,
   encode,
+  holdsClaim,
+  noteClaim,
   ownerAlive,
   ownRecord,
   parsePid,
   pidPath,
   startTime,
 } from "../src/pidfile.ts";
-
-const tmp = (): string => mkdtempSync(join(tmpdir(), "pidtest-"));
+import { keepEnv, tempDir } from "./support.ts";
 
 /** Field 22 (starttime) of /proc/self/stat, read here independently of startTime(). */
 function ownStartTime(): number {
@@ -98,8 +96,8 @@ test("liveness: own pid needs the current claim, a dead pid or other start is de
   );
 });
 
-test("createPid is exclusive and mode 0600", () => {
-  const dir = tmp();
+test("createPid is exclusive and mode 0600", (t) => {
+  const dir = tempDir(t, "pidtest-");
   const p = pidPath(dir, "a");
   createPid(p, ownRecord("a"));
   assert.equal(statSync(p).mode & 0o777, 0o600);
@@ -110,8 +108,8 @@ test("createPid is exclusive and mode 0600", () => {
   );
 });
 
-test("claim replaces a stale file and removes the aside", () => {
-  const dir = tmp();
+test("claim replaces a stale file and removes the aside", (t) => {
+  const dir = tempDir(t, "pidtest-");
   const p = pidPath(dir, "a");
   const stale = staleRecord();
   writeFileSync(p, stale);
@@ -120,8 +118,8 @@ test("claim replaces a stale file and removes the aside", () => {
   assert.deepEqual(readdirSync(dir), ["a.pid"]);
 });
 
-test("claim with no file creates exclusively", () => {
-  const dir = tmp();
+test("claim with no file creates exclusively", (t) => {
+  const dir = tempDir(t, "pidtest-");
   claim(dir, "a", null);
   assert.deepEqual(parsePid(readFileSync(pidPath(dir, "a"), "utf8")), {
     pid: process.pid,
@@ -131,8 +129,8 @@ test("claim with no file creates exclusively", () => {
   assert.deepEqual(readdirSync(dir), ["a.pid"]);
 });
 
-test("claim fails when the file changed between read and rename (another claimer's live file)", () => {
-  const dir = tmp();
+test("claim fails when the file changed between read and rename (another claimer's live file)", (t) => {
+  const dir = tempDir(t, "pidtest-");
   const p = pidPath(dir, "a");
   writeFileSync(p, '{"pid":7,"start":null,"interview_id":"a"}\n');
   assert.throws(() => claim(dir, "a", "stale content"), ClaimError);
@@ -143,8 +141,8 @@ test("claim fails when the file changed between read and rename (another claimer
   );
 });
 
-test("claim loses the race to a third process in the window after the rename", () => {
-  const dir = tmp();
+test("claim loses the race to a third process in the window after the rename", (t) => {
+  const dir = tempDir(t, "pidtest-");
   const p = pidPath(dir, "a");
   const stale = staleRecord();
   writeFileSync(p, stale);
@@ -160,8 +158,8 @@ const notRoot = process.getuid?.() !== 0;
 
 test("claim: an unwritable directory is a file-system error, not 'already claimed'", {
   skip: !notRoot,
-}, () => {
-  const dir = tmp();
+}, (t) => {
+  const dir = tempDir(t, "pidtest-");
   chmodSync(dir, 0o500);
   try {
     assert.throws(
@@ -178,8 +176,8 @@ test("claim: an unwritable directory is a file-system error, not 'already claime
   }
 });
 
-test("claim: a failed aside rename is a file-system error", () => {
-  const dir = tmp();
+test("claim: a failed aside rename is a file-system error", (t) => {
+  const dir = tempDir(t, "pidtest-");
   const p = pidPath(dir, "a");
   const stale = staleRecord();
   writeFileSync(p, stale);
@@ -198,8 +196,8 @@ test("claim: a failed aside rename is a file-system error", () => {
 
 test("claim: a create failure after the aside does not restore it and leaves no partial pid file", {
   skip: !notRoot,
-}, () => {
-  const dir = tmp();
+}, (t) => {
+  const dir = tempDir(t, "pidtest-");
   const p = pidPath(dir, "a");
   const stale = staleRecord();
   writeFileSync(p, stale);
@@ -212,8 +210,8 @@ test("claim: a create failure after the aside does not restore it and leaves no 
   assert.equal(readdirSync(dir).filter((n) => n.includes(".stale-")).length, 1);
 });
 
-test("claim: a restore failure on the verify path stays a ClaimError with the contract prefix", () => {
-  const dir = tmp();
+test("claim: a restore failure on the verify path stays a ClaimError with the contract prefix", (t) => {
+  const dir = tempDir(t, "pidtest-");
   const p = pidPath(dir, "a");
   const stale = staleRecord();
   writeFileSync(p, stale);
@@ -241,8 +239,10 @@ test("claim: a restore failure on the verify path stays a ClaimError with the co
   assert.equal(calls, 2);
 });
 
-test("claim: a restore failure is logged when REGISTER_LOG is set", () => {
-  const dir = tmp();
+test("claim: a restore failure is logged when REGISTER_LOG is set", (t) => {
+  // REGISTER_LOG comes back as it was when the test ends
+  keepEnv(t);
+  const dir = tempDir(t, "pidtest-");
   writeFileSync(pidPath(dir, "a"), "x");
   let err = "";
   const real = process.stderr.write;
@@ -268,8 +268,8 @@ test("claim: a restore failure is logged when REGISTER_LOG is set", () => {
   assert.match(err, /restoring the pid file failed: raw /);
 });
 
-test("createPid removes the file it created when the write fails", () => {
-  const dir = tmp();
+test("createPid removes the file it created when the write fails", (t) => {
+  const dir = tempDir(t, "pidtest-");
   const p = pidPath(dir, "a");
   const rec = { ...ownRecord("a"), pid: 1n as unknown as number };
   assert.throws(() => createPid(p, rec)); // BigInt cannot be serialised
@@ -289,15 +289,8 @@ for (const [name, content] of [
   });
 }
 
-/** A fresh directory for one test, removed when the test ends. */
-function tmpFor(t: TestContext): string {
-  const dir = tmp();
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-}
-
 test("claim with expected null while a file exists throws and leaves the file", (t) => {
-  const dir = tmpFor(t);
+  const dir = tempDir(t, "pidtest-");
   const p = pidPath(dir, "a");
   const stale = staleRecord();
   writeFileSync(p, stale);
@@ -311,7 +304,7 @@ test("claim with expected null while a file exists throws and leaves the file", 
 });
 
 test("claim with expected content when the file has gone creates it for this process", (t) => {
-  const dir = tmpFor(t);
+  const dir = tempDir(t, "pidtest-");
   claim(dir, "a", staleRecord());
   assert.deepEqual(parsePid(readFileSync(pidPath(dir, "a"), "utf8")), {
     pid: process.pid,
@@ -319,4 +312,13 @@ test("claim with expected content when the file has gone creates it for this pro
     interview_id: "a",
   });
   assert.deepEqual(readdirSync(dir), ["a.pid"]);
+});
+
+test("clearClaims forgets every claim this process holds", () => {
+  noteClaim("iv-c1");
+  noteClaim("iv-c2");
+  assert.equal(holdsClaim("iv-c1"), true);
+  clearClaims();
+  assert.equal(holdsClaim("iv-c1"), false);
+  assert.equal(holdsClaim("iv-c2"), false);
 });
