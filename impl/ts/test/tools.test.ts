@@ -6,19 +6,11 @@ import { test } from "node:test";
 
 import pkg from "../package.json" with { type: "json" };
 import { projectKey } from "../src/journal.ts";
-import { App } from "../src/tools.ts";
+import { App, HOOK_FACING } from "../src/tools.ts";
 
 // Journals and pid files go to a fresh directory, never the shared default data root.
 process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "reg-data-"));
 process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "reg-proj-"));
-
-const HOOK = [
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "suspend",
-  "restore",
-];
 
 // The start-up fallback session id must not leak in from the environment running the tests.
 delete process.env["CLAUDE_CODE_SESSION_ID"];
@@ -44,7 +36,7 @@ function call(
   app: App,
   name: string,
   args: unknown,
-  modelFacing = !HOOK.includes(name),
+  modelFacing = !HOOK_FACING.includes(name),
 ): R {
   userPrompt(app, name, args);
   const r = app.call(name, args, modelFacing);

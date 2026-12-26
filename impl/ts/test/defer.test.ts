@@ -6,20 +6,9 @@ import { type TestContext, test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
 import { replay } from "../src/replay.ts";
-import { App } from "../src/tools.ts";
+import { App, HOOK_FACING } from "../src/tools.ts";
 
 type R = Record<string, any>;
-const HOOK = [
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "suspend",
-  "restore",
-  "pause",
-  "unpause",
-  "defer",
-];
-
 function sandbox(): string {
   process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "def-data-"));
   process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "def-proj-"));
@@ -28,13 +17,13 @@ function sandbox(): string {
 }
 
 function call(app: App, name: string, args: unknown = {}): R {
-  const r = app.call(name, args, !HOOK.includes(name));
+  const r = app.call(name, args, !HOOK_FACING.includes(name));
   assert.ok(r !== null);
   if (r.isError) throw new Error(r.text);
   return JSON.parse(r.text);
 }
 function fail(app: App, name: string, args: unknown): string {
-  const r = app.call(name, args, !HOOK.includes(name));
+  const r = app.call(name, args, !HOOK_FACING.includes(name));
   assert.ok(r?.isError);
   return r?.text ?? "";
 }

@@ -4,15 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { projectKey } from "../src/journal.ts";
-import { App } from "../src/tools.ts";
-
-const HOOK = [
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "suspend",
-  "restore",
-];
+import { App, HOOK_FACING } from "../src/tools.ts";
 
 // The start-up fallback session id must not leak in from the environment running the tests.
 delete process.env["CLAUDE_CODE_SESSION_ID"];
@@ -30,7 +22,7 @@ function call(
   app: App,
   name: string,
   args: unknown,
-  modelFacing = !HOOK.includes(name),
+  modelFacing = !HOOK_FACING.includes(name),
 ): R {
   const r = app.call(name, args, modelFacing);
   assert.ok(r !== null, `unknown tool ${name}`);

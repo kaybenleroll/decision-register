@@ -8,7 +8,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,19 +23,10 @@ import {
   scanText,
   scanUnfinished,
 } from "../src/store.ts";
-import { App } from "../src/tools.ts";
+import { App, HOOK_FACING } from "../src/tools.ts";
+import { ev, writeJournal } from "./support.ts";
 
 type R = Record<string, any>;
-const HOOK = [
-  "note_prompt",
-  "skill_started",
-  "check_stop",
-  "suspend",
-  "restore",
-  "pause",
-  "unpause",
-];
-
 function sandbox(): string {
   process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "sus-data-"));
   process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "sus-proj-"));
@@ -45,7 +35,7 @@ function sandbox(): string {
 }
 
 function raw(app: App, name: string, args: unknown = {}) {
-  const r = app.call(name, args, !HOOK.includes(name));
+  const r = app.call(name, args, !HOOK_FACING.includes(name));
   assert.ok(r !== null);
   return r;
 }
@@ -307,14 +297,14 @@ test("restore refusals go to last_command and change nothing", () => {
   // an unfinished (not suspended) journal is not restorable
   writeFileSync(
     join(dir, "iv-crash.jsonl"),
-    `${JSON.stringify({ v: 3, ts: "2026-11-16T09:30:15Z", seq: 1, kind: "start", interview_id: "iv-crash", route: "begin_interview", skill: null, session_id: null, implicit: false, prompt_count: 0 })}\n`,
+    `${ev(1, "start", { ts: "2026-11-16T09:30:15Z", interview_id: "iv-crash", route: "begin_interview", skill: null, session_id: null, implicit: false, prompt_count: 0 })}\n`,
   );
   assert.equal(refused("iv-crash"), "unknown suspended id: iv-crash");
   assert.equal(call(app, "status")["state"], "none");
   // replay failure: state unchanged, pid file removed, still suspended
   appendFileSync(
     join(dir, `${id1}.jsonl`),
-    `${JSON.stringify({ v: 4, seq: 99, kind: "hook" })}\n`,
+    `${ev(99, "hook", { v: 4, ts: undefined })}\n`,
   );
   assert.match(refused(id1), /^replay failed at line \d+/);
   assert.ok(!existsSync(join(dir, `${id1}.pid`)));
@@ -387,30 +377,25 @@ test("resume refuses a suspended id naming restore; discard archives it, never w
 });
 
 test("classification: suspend-restore-crash is unfinished; suspend-restore-suspend is suspended", () => {
-  const ev = (seq: number, kind: string, extra: object = {}) =>
-    JSON.stringify({
-      v: 3,
-      ts: `2026-12-0${seq}T00:00:00.000Z`,
-      seq,
-      kind,
-      ...extra,
-    });
+  // each event a day after the one before: day `seq` of December
+  const day = (seq: number, kind: string, extra: object = {}) =>
+    ev(seq, kind, { ts: `2026-12-0${seq}T00:00:00.000Z`, ...extra });
   const a =
-    [ev(1, "start"), ev(2, "suspend", { by: "user" })].join("\n") + "\n";
+    [day(1, "start"), day(2, "suspend", { by: "user" })].join("\n") + "\n";
   assert.equal(scanText(a).suspended, true);
-  const b = `${a}${ev(3, "restore", { session_id: "s", from_seq: 2 })}\n`;
+  const b = `${a}${day(3, "restore", { session_id: "s", from_seq: 2 })}\n`;
   assert.equal(scanText(b).suspended, false);
   assert.equal(scanText(b).ended, false);
-  const c = `${b}${ev(4, "suspend", { by: "session_change" })}\n`;
+  const c = `${b}${day(4, "suspend", { by: "session_change" })}\n`;
   const sc = scanText(c);
   assert.equal(sc.suspended, true);
   assert.equal(sc.suspendedBy, "session_change");
   assert.equal(sc.suspendedAt, "2026-12-04T00:00:00.000Z");
   assert.equal(sc.lastEvent, 4);
   // item events after a suspend do not change the lifecycle classification
-  assert.equal(scanText(`${a}${ev(3, "item")}\n`).suspended, true);
+  assert.equal(scanText(`${a}${day(3, "item")}\n`).suspended, true);
   // an unreadable suspend line counts as a suspend by the user
-  const torn = `${ev(1, "start")}\n{"v":3,"ts":"2026-12-02","seq":2,"kind":"suspend","by":"sess`;
+  const torn = `${day(1, "start")}\n{"v":3,"ts":"2026-12-02","seq":2,"kind":"suspend","by":"sess`;
   const t = scanText(torn);
   assert.equal(t.suspended, true);
   assert.equal(t.suspendedBy, "user");
@@ -420,14 +405,6 @@ test("classification: suspend-restore-crash is unfinished; suspend-restore-suspe
 test("scanUnfinished and scanSuspended on disk: suspend-restore-crash is unfinished", () => {
   const dir = sandbox();
   mkdirSync(dir, { recursive: true });
-  const ev = (seq: number, kind: string, extra: object = {}) =>
-    JSON.stringify({
-      v: 3,
-      ts: "2026-12-01T00:00:00.000Z",
-      seq,
-      kind,
-      ...extra,
-    });
   writeFileSync(
     join(dir, "iv-s.jsonl"),
     `${ev(1, "start")}\n${ev(2, "suspend", { by: "user" })}\n`,
@@ -452,7 +429,7 @@ test("replay accepts v 1-3, the kinds suspend and restore, and rejects v above 3
     kind: string,
     v: number | undefined,
     extra: object = {},
-  ) => JSON.stringify({ v, ts: "2026-12-01T00:00:00Z", seq, kind, ...extra });
+  ) => ev(seq, kind, { v, ...extra });
   const start = line(1, "start", 2, {
     interview_id: "iv",
     route: "begin_interview",
@@ -490,32 +467,22 @@ test("prune: user suspend never expires, session_change after 30 days by its eve
   mkdirSync(dir, { recursive: true });
   const DAY = 24 * 3600 * 1000;
   const now = Date.now();
-  const mk = (
-    name: string,
-    by: string | null,
-    ageDays: number,
-    torn = false,
-    mtimeDays: number | null = null,
-  ) => {
-    const ts = new Date(now - ageDays * DAY).toISOString();
-    const text = torn
-      ? `{"v":3,"seq":1,"kind":"start"}\n{"v":3,"ts":"${ts}","seq":2,"kind":"suspend","by":"sess`
-      : `${JSON.stringify({ v: 3, ts, seq: 1, kind: "start" })}\n${by === null ? "" : `${JSON.stringify({ v: 3, ts, seq: 2, kind: "suspend", by })}\n`}`;
-    const f = join(dir, `${name}.jsonl`);
-    writeFileSync(f, text);
-    // suspended journals are old by mtime by default: expiry must not use it for them;
-    // an unfinished (not suspended) journal takes its mtime from its age
-    const days = mtimeDays ?? (by === null && !torn ? ageDays : 400);
-    const t = (now - days * DAY) / 1000;
-    utimesSync(f, t, t);
-    return f;
-  };
-  const user = mk("iv-user", "user", 100);
-  const scOld = mk("iv-sc-old", "session_change", 31);
-  const scNew = mk("iv-sc-new", "session_change", 29);
-  const torn = mk("iv-torn", null, 100, true);
-  const crash = mk("iv-crash", null, 31);
-  const recent = mk("iv-recent", null, 5);
+  // suspended (and torn) journals are old by mtime: expiry must not use it for them;
+  // an unfinished (not suspended) journal takes its mtime from its age
+  const aged = (name: string, by: string | null, days: number, torn = false) =>
+    writeJournal(dir, name, {
+      by,
+      now,
+      eventAgeMs: days * DAY,
+      mtimeAgeMs: (by === null && !torn ? days : 400) * DAY,
+      torn,
+    });
+  const user = aged("iv-user", "user", 100);
+  const scOld = aged("iv-sc-old", "session_change", 31);
+  const scNew = aged("iv-sc-new", "session_change", 29);
+  const torn = aged("iv-torn", null, 100, true);
+  const crash = aged("iv-crash", null, 31);
+  const recent = aged("iv-recent", null, 5);
   prune(dir, now);
   assert.ok(existsSync(recent));
   assert.ok(existsSync(user));
@@ -708,17 +675,16 @@ test("prune: a session_change suspend exactly 30 days old is kept and one millis
   mkdirSync(dir, { recursive: true });
   const DAY = 24 * 3600 * 1000;
   const at = Date.parse("2026-11-01T00:00:00.000Z");
-  const mk = (name: string, by: string) => {
-    const ts = new Date(at).toISOString();
-    const f = join(dir, `${name}.jsonl`);
-    writeFileSync(
-      f,
-      `${JSON.stringify({ v: 3, ts, seq: 1, kind: "start" })}\n${JSON.stringify({ v: 3, ts, seq: 2, kind: "suspend", by })}\n`,
-    );
-    return f;
-  };
-  const sc = mk("iv-sc", "session_change");
-  const user = mk("iv-user", "user");
+  const sc = writeJournal(dir, "iv-sc", {
+    by: "session_change",
+    now: at,
+    eventAgeMs: 0,
+  });
+  const user = writeJournal(dir, "iv-user", {
+    by: "user",
+    now: at,
+    eventAgeMs: 0,
+  });
   prune(dir, at + 30 * DAY);
   assert.ok(existsSync(sc));
   prune(dir, at + 30 * DAY + 1);
