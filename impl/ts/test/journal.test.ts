@@ -1,20 +1,14 @@
 import assert from "node:assert/strict";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { Journal, projectDir } from "../src/journal.ts";
 import { holdsClaim, pidPath } from "../src/pidfile.ts";
+import { sandboxEach } from "./support.ts";
 
-process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "jr-data-"));
-process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "jr-proj-"));
+// Every test gets fresh data and project directories, removed when it ends.
+sandboxEach("jr");
 
 test("createPidFile returns created, taken or failed, with no side effects", () => {
   const j = new Journal("iv-j1");

@@ -34,6 +34,8 @@ const heldClaims = new Set<string>();
 export const holdsClaim = (id: string): boolean => heldClaims.has(id);
 export const noteClaim = (id: string): void => void heldClaims.add(id);
 export const dropClaim = (id: string): void => void heldClaims.delete(id);
+/** Forgets every claim (test teardown: a test's App may end without releasing its claim). */
+export const clearClaims = (): void => heldClaims.clear();
 
 /**
  * Raised when another claimer wins (message starts `journal already claimed`; the

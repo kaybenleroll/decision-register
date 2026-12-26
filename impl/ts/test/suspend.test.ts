@@ -4,13 +4,11 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -24,15 +22,12 @@ import {
   scanUnfinished,
 } from "../src/store.ts";
 import { App, HOOK_FACING } from "../src/tools.ts";
-import { ev, writeJournal } from "./support.ts";
+import { ev, sandboxEach, writeJournal } from "./support.ts";
 
 type R = Record<string, any>;
-function sandbox(): string {
-  process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "sus-data-"));
-  process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "sus-proj-"));
-  delete process.env["CLAUDE_CODE_SESSION_ID"];
-  return projectDir();
-}
+
+// Every test gets fresh data and project directories, removed when it ends.
+sandboxEach("sus");
 
 function raw(app: App, name: string, args: unknown = {}) {
   const r = app.call(name, args, !HOOK_FACING.includes(name));
@@ -63,7 +58,7 @@ function open(app: App, ids: string[] = ["q1"]): string {
 }
 
 test("suspend (user): event, journal kept, pid removed, log marked suspended, state none", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   assert.deepEqual(call(app, "suspend", sid("a")), {});
@@ -103,7 +98,6 @@ test("suspend (user): event, journal kept, pid removed, log marked suspended, st
 });
 
 test("suspend refuses with nothing to suspend: none, pending, all Resolved; result stays {}", () => {
-  sandbox();
   const app = new App();
   assert.deepEqual(call(app, "suspend", sid("a")), {});
   assert.deepEqual(lastCommand(app).errors, ["nothing to suspend"]);
@@ -130,7 +124,6 @@ test("suspend refuses with nothing to suspend: none, pending, all Resolved; resu
 });
 
 test("suspend accepts a complete interview that holds a user-Parked item; rejects _meta and bad arguments as errors", () => {
-  sandbox();
   const app = new App();
   open(app);
   call(app, "note_prompt", { session_id: "a", prompt: "go" });
@@ -161,7 +154,7 @@ test("suspend accepts a complete interview that holds a user-Parked item; reject
 });
 
 test("session change: unresolved (even user-Parked only) suspends by session_change; all Resolved ends", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "note_prompt", { session_id: "a", prompt: "go" });
@@ -192,7 +185,6 @@ test("session change: unresolved (even user-Parked only) suspends by session_cha
 });
 
 test("a stale item also suspends on session change (Stale counts as unresolved)", () => {
-  sandbox();
   const app = new App();
   open(app, ["q1", "q2"]);
   call(app, "log_item", {
@@ -232,7 +224,7 @@ test("a stale item also suspends on session change (Stale counts as unresolved)"
 });
 
 test("restore: replays the suspended journal, binds to the call's session, writes restore, resume rules", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app, ["q1", "q2"]);
   call(app, "check_stop", {
@@ -270,7 +262,7 @@ test("restore: replays the suspended journal, binds to the call's session, write
 });
 
 test("restore refusals go to last_command and change nothing", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const refused = (id?: string): string => {
     const r = raw(
@@ -312,7 +304,7 @@ test("restore refusals go to last_command and change nothing", () => {
 });
 
 test("restore from pending replaces the pending interview (stood_down, replaced by restore)", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "suspend", sid("a"));
@@ -332,7 +324,6 @@ test("restore from pending replaces the pending interview (stood_down, replaced 
 });
 
 test("restore as the first command after a session change works", () => {
-  sandbox();
   const app = new App();
   const id = open(app);
   // session b: the session-change check suspends the old interview first
@@ -342,7 +333,7 @@ test("restore as the first command after a session change works", () => {
 });
 
 test("a suspended journal is not unfinished: no refusal, not resumable, a new interview starts", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "suspend", sid("a"));
@@ -355,7 +346,7 @@ test("a suspended journal is not unfinished: no refusal, not resumable, a new in
 });
 
 test("resume refuses a suspended id naming restore; discard archives it, never without an id", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "suspend", sid("a"));
@@ -403,7 +394,7 @@ test("classification: suspend-restore-crash is unfinished; suspend-restore-suspe
 });
 
 test("scanUnfinished and scanSuspended on disk: suspend-restore-crash is unfinished", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "iv-s.jsonl"),
@@ -463,7 +454,7 @@ test("replay accepts v 1-3, the kinds suspend and restore, and rejects v above 3
 });
 
 test("prune: user suspend never expires, session_change after 30 days by its event ts, unreadable kept, crash-unfinished by mtime", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   mkdirSync(dir, { recursive: true });
   const DAY = 24 * 3600 * 1000;
   const now = Date.now();
@@ -499,7 +490,7 @@ test("prune: user suspend never expires, session_change after 30 days by its eve
 });
 
 test("status.last_command is null until a typed command runs and is not journalled", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   assert.equal(call(app, "status")["last_command"], null);
   const id = open(app);
@@ -519,7 +510,6 @@ test("status.last_command is null until a typed command runs and is not journall
 });
 
 test("restore treats an empty or blank id as absent (what a bare hook command sends); other tools stay strict", () => {
-  sandbox();
   const app = new App();
   const id1 = open(app);
   call(app, "suspend", sid("a"));
@@ -572,7 +562,7 @@ function livePid(dir: string, id: string, child: ChildProcess): string {
 }
 
 test("restore claims against a live pid file that appeared after the scan: journal already claimed, file kept", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "suspend", sid("a"));
@@ -597,7 +587,7 @@ test("restore claims against a live pid file that appeared after the scan: journ
 });
 
 test("restore without an id: a journal live-owned by another server is not a choice", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id1 = open(app);
   call(app, "suspend", sid("a"));
@@ -622,7 +612,7 @@ test("restore without an id: a journal live-owned by another server is not a cho
 });
 
 test("a malformed restore id still runs the session-change check and is recorded as a refusal", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   const r = raw(app, "restore", { session_id: "b", id: "bad id!" });
@@ -639,7 +629,7 @@ test("a malformed restore id still runs the session-change check and is recorded
 });
 
 test("a journal write failure while suspending is a refusal and the interview stays live", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   const file = join(dir, `${id}.jsonl`);
@@ -671,7 +661,7 @@ test("a journal write failure while suspending is a refusal and the interview st
 });
 
 test("prune: a session_change suspend exactly 30 days old is kept and one millisecond older is removed; user never", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   mkdirSync(dir, { recursive: true });
   const DAY = 24 * 3600 * 1000;
   const at = Date.parse("2026-11-01T00:00:00.000Z");

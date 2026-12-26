@@ -1,21 +1,17 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
 import { replay } from "../src/replay.ts";
 import { App, HOOK_FACING } from "../src/tools.ts";
-import { ev } from "./support.ts";
+import { ev, sandboxEach } from "./support.ts";
 
 type R = Record<string, any>;
-function sandbox(): string {
-  process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "pau-data-"));
-  process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "pau-proj-"));
-  delete process.env["CLAUDE_CODE_SESSION_ID"];
-  return projectDir();
-}
+
+// Every test gets fresh data and project directories, removed when it ends.
+sandboxEach("pau");
 
 function call(app: App, name: string, args: unknown = {}): R {
   const r = app.call(name, args, !HOOK_FACING.includes(name));
@@ -47,7 +43,7 @@ function open(app: App, ids: string[] = ["q1"]): string {
 }
 
 test("pause: event, status.paused, no block on a finish attempt with an item open", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   assert.equal(call(app, "status")["paused"], false);
@@ -75,7 +71,7 @@ test("pause: event, status.paused, no block on a finish attempt with an item ope
 });
 
 test("pause: an unlogged question is not blocked and a logged one is still classified", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app, ["Q1"]);
   const file = join(dir, `${id}.jsonl`);
@@ -104,7 +100,7 @@ test("pause: an unlogged question is not blocked and a logged one is still class
 });
 
 test("pause: refusals go to last_command; only active takes it", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   assert.deepEqual(call(app, "pause", sid("a")), {});
   assert.deepEqual(last(app).errors, ["interview not active"]);
@@ -128,7 +124,6 @@ test("pause: refusals go to last_command; only active takes it", () => {
 });
 
 test("pause: _meta calls and bad arguments are errors, each with its own message", () => {
-  sandbox();
   const app = new App();
   const err = (name: string, args: unknown, modelFacing: boolean): string => {
     const r = app.call(name, args, modelFacing);
@@ -153,7 +148,7 @@ test("pause: _meta calls and bad arguments are errors, each with its own message
 });
 
 test("pause: complete transition and decision log still happen; unpause is refused in complete", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "pause", sid("a"));
@@ -189,7 +184,7 @@ test("pause: complete transition and decision log still happen; unpause is refus
 
 for (const paused of [true, false]) {
   test(`pause: three source user answers in one prompt are accepted and a fourth refused (paused ${paused})`, () => {
-    const dir = sandbox();
+    const dir = projectDir();
     const app = new App();
     const id = open(app, ["Q1", "Q2", "Q3", "Q4"]);
     if (paused) call(app, "pause", sid("a"));
@@ -221,7 +216,7 @@ for (const paused of [true, false]) {
 }
 
 test("pause survives a restart: resume of the crash-unfinished journal keeps it", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "pause", sid("a"));
@@ -238,7 +233,7 @@ test("pause survives a restart: resume of the crash-unfinished journal keeps it"
 });
 
 test("session change while paused suspends; restore clears the pause", () => {
-  const dir = sandbox();
+  const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "pause", sid("a"));
@@ -255,7 +250,6 @@ test("session change while paused suspends; restore clears the pause", () => {
 });
 
 test("the flag is cleared by a user suspend, an end and a new interview", () => {
-  sandbox();
   const app = new App();
   open(app);
   call(app, "pause", sid("a"));
@@ -323,21 +317,8 @@ test("replay clears paused when a mutation wakes a completed interview", () => {
   );
 });
 
-/** Removes the folders sandbox() made for this test when the test ends. */
-function tidy(t: TestContext): void {
-  const made = [
-    process.env["CLAUDE_PLUGIN_DATA"],
-    process.env["CLAUDE_PROJECT_DIR"],
-  ];
-  t.after(() => {
-    for (const d of made)
-      if (d !== undefined) rmSync(d, { recursive: true, force: true });
-  });
-}
-
-test("pause and unpause while pending record 'interview not active' and leave it pending", (t) => {
-  const dir = sandbox();
-  tidy(t);
+test("pause and unpause while pending record 'interview not active' and leave it pending", () => {
+  const dir = projectDir();
   const app = new App();
   call(app, "skill_started", {
     tool_schema: 6,

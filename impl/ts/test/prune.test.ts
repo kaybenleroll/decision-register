@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   statSync,
   utimesSync,
@@ -17,10 +16,8 @@ import {
   STALE_AGE_MS,
   suspendedFate,
 } from "../src/store.ts";
-import { writeJournal } from "./support.ts";
+import { tempDir, writeJournal } from "./support.ts";
 
-const base = join(process.cwd(), ".scratch");
-mkdirSync(base, { recursive: true });
 const DAY = 24 * 3600;
 
 function seed(file: string, ageS: number): string {
@@ -30,8 +27,8 @@ function seed(file: string, ageS: number): string {
   return file;
 }
 
-test("prune removes old archives, journals, orphans and old stale files only", () => {
-  const dir = mkdtempSync(join(base, "prune-"));
+test("prune removes old archives, journals, orphans and old stale files only", (t) => {
+  const dir = tempDir(t, "prune-");
   mkdirSync(join(dir, "archive"));
   const oldArc = seed(join(dir, "archive", "a.jsonl"), 31 * DAY);
   const newArc = seed(join(dir, "archive", "b.jsonl"), 29 * DAY);
@@ -51,8 +48,8 @@ test("prune removes old archives, journals, orphans and old stale files only", (
   }
 });
 
-test("prune on a missing directory does nothing", () => {
-  const parent = mkdtempSync(join(base, "prune-missing-"));
+test("prune on a missing directory does nothing", (t) => {
+  const parent = tempDir(t, "prune-missing-");
   const missing = join(parent, "no-such-dir");
   prune(missing, Date.now());
   assert.equal(
@@ -63,8 +60,8 @@ test("prune on a missing directory does nothing", () => {
   assert.deepEqual(readdirSync(parent), []);
 });
 
-test("suspendedFate classifies without deleting; prune deletes only the expired", () => {
-  const dir = mkdtempSync(join(base, "fate-"));
+test("suspendedFate classifies without deleting; prune deletes only the expired", (t) => {
+  const dir = tempDir(t, "fate-");
   const at = Date.parse("2026-11-01T00:00:00.000Z");
   const f = writeJournal(dir, "a", {
     by: "session_change",
@@ -84,8 +81,8 @@ test("suspendedFate classifies without deleting; prune deletes only the expired"
 
 const DAY_MS = DAY * 1000;
 
-test("prune: suspended journals expire by their event, not their mtime (they disagree)", () => {
-  const dir = mkdtempSync(join(base, "prune-susp-"));
+test("prune: suspended journals expire by their event, not their mtime (they disagree)", (t) => {
+  const dir = tempDir(t, "prune-susp-");
   const userOldMtime = writeJournal(dir, "u", {
     by: "user",
     eventAgeMs: 100 * DAY_MS,
@@ -142,8 +139,8 @@ test("prune: suspended journals expire by their event, not their mtime (they dis
   }
 });
 
-test("prune: suspend-event comparison is exact (kept at 30 days, removed one ms later; user never)", () => {
-  const dir = mkdtempSync(join(base, "prune-evt-"));
+test("prune: suspend-event comparison is exact (kept at 30 days, removed one ms later; user never)", (t) => {
+  const dir = tempDir(t, "prune-evt-");
   const at = Date.parse("2026-11-01T00:00:00.000Z");
   const old = { now: at, eventAgeMs: 0, mtimeAgeMs: 400 * DAY_MS };
   const sc = writeJournal(dir, "sc", { by: "session_change", ...old });
@@ -158,9 +155,9 @@ test("prune: suspend-event comparison is exact (kept at 30 days, removed one ms 
   assert.ok(existsSync(user));
 });
 
-test("prune: mtime comparison for unfinished journals and archives is exact", () => {
+test("prune: mtime comparison for unfinished journals and archives is exact", (t) => {
   for (const kind of ["journal", "archive"]) {
-    const dir = mkdtempSync(join(base, "prune-mt-"));
+    const dir = tempDir(t, "prune-mt-");
     mkdirSync(join(dir, "archive"));
     const f =
       kind === "journal"
@@ -176,8 +173,8 @@ test("prune: mtime comparison for unfinished journals and archives is exact", ()
   }
 });
 
-test("prune: stale pid comparison is exact, and a stale pid next to a live journal is removed", () => {
-  const dir = mkdtempSync(join(base, "prune-stale-"));
+test("prune: stale pid comparison is exact, and a stale pid next to a live journal is removed", (t) => {
+  const dir = tempDir(t, "prune-stale-");
   writeJournal(dir, "f", { by: null, eventAgeMs: 0, mtimeAgeMs: 0 });
   const stale = seed(join(dir, "f.pid.stale-1-aa"), 0);
   const pid = seed(join(dir, "f.pid"), 0);

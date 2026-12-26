@@ -1,19 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import pkg from "../package.json" with { type: "json" };
 import { projectKey } from "../src/journal.ts";
 import { App, HOOK_FACING } from "../src/tools.ts";
+import { sandboxEach } from "./support.ts";
 
-// Journals and pid files go to a fresh directory, never the shared default data root.
-process.env["CLAUDE_PLUGIN_DATA"] = mkdtempSync(join(tmpdir(), "reg-data-"));
-process.env["CLAUDE_PROJECT_DIR"] = mkdtempSync(join(tmpdir(), "reg-proj-"));
-
-// The start-up fallback session id must not leak in from the environment running the tests.
-delete process.env["CLAUDE_CODE_SESSION_ID"];
+// Journals and pid files go to fresh directories for every test, never the shared default
+// data root; the sandbox also unsets CLAUDE_CODE_SESSION_ID, so the start-up fallback
+// session id cannot leak in from the environment running the tests.
+sandboxEach("reg");
 
 type R = Record<string, any>;
 

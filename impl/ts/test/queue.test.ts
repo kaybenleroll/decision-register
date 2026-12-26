@@ -1,23 +1,13 @@
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmdirSync,
-  rmSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 
-import { Journal, projectDir, projectKey } from "../src/journal.ts";
+import { Journal, projectDir } from "../src/journal.ts";
+import { sandboxEach } from "./support.ts";
 
-const base = join(process.cwd(), ".scratch");
-mkdirSync(base, { recursive: true });
-const data = mkdtempSync(join(base, "queue-data-"));
-process.env["CLAUDE_PLUGIN_DATA"] = data;
-process.env["CLAUDE_PROJECT_DIR"] = join(base, "queue-proj");
+// Every test gets fresh data and project directories, removed when it ends.
+sandboxEach("queue");
 
 const seqs = (file: string): number[] =>
   readFileSync(file, "utf8")
@@ -29,7 +19,7 @@ test("events are queued until flush, in order, with seq counting queued events",
   const j = new Journal("iv-q1");
   j.append("start", {});
   j.append("hook", {});
-  const file = join(data, projectKey(), "iv-q1.jsonl");
+  const file = join(projectDir(), "iv-q1.jsonl");
   assert.ok(!existsSync(file));
   assert.equal(j.seq, 2);
   j.flush();
@@ -41,8 +31,7 @@ test("events are queued until flush, in order, with seq counting queued events",
 
 test("a failed flush keeps the queue and sets writeError; a later flush writes in order", () => {
   const j = new Journal("iv-q2");
-  const key = projectKey();
-  const dir = join(data, key);
+  const dir = projectDir();
   // A directory where the journal file goes makes the append fail for any user.
   const blocker = join(dir, "iv-q2.jsonl");
   mkdirSync(blocker, { recursive: true });
@@ -60,36 +49,13 @@ test("a failed flush keeps the queue and sets writeError; a later flush writes i
   assert.ok(existsSync(join(dir, "archive", "iv-q2.jsonl")));
 });
 
-/**
- * Fresh data and project directories under the OS temp directory for one test; the
- * environment comes back and the folders go when the test ends.
- */
-function isolate(t: TestContext): void {
-  const keys = ["CLAUDE_PLUGIN_DATA", "CLAUDE_PROJECT_DIR"] as const;
-  const before = keys.map((k) => process.env[k]);
-  const made = keys.map((k) => {
-    const d = mkdtempSync(join(tmpdir(), "queue-iso-"));
-    process.env[k] = d;
-    return d;
-  });
-  t.after(() => {
-    keys.forEach((k, i) => {
-      const v = before[i];
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    });
-    for (const d of made) rmSync(d, { recursive: true, force: true });
-  });
-}
-
 const eventsIn = (file: string): Record<string, unknown>[] =>
   readFileSync(file, "utf8")
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l));
 
-test("flush of an empty queue creates no file", (t) => {
-  isolate(t);
+test("flush of an empty queue creates no file", () => {
   const j = new Journal("iv-q3");
   j.flush();
   assert.equal(existsSync(projectDir()), false);
@@ -97,8 +63,7 @@ test("flush of an empty queue creates no file", (t) => {
   assert.equal(j.seq, 0);
 });
 
-test("a Journal built with a seq continues numbering from it", (t) => {
-  isolate(t);
+test("a Journal built with a seq continues numbering from it", () => {
   const j = new Journal("iv-q4", 5);
   assert.equal(j.seq, 5);
   j.append("resume", {});
@@ -107,8 +72,7 @@ test("a Journal built with a seq continues numbering from it", (t) => {
   assert.deepEqual(seqs(join(projectDir(), "iv-q4.jsonl")), [6]);
 });
 
-test("extra fields are merged into the written event after v, ts, seq and kind", (t) => {
-  isolate(t);
+test("extra fields are merged into the written event after v, ts, seq and kind", () => {
   const j = new Journal("iv-q5");
   j.append("item", { id: "q1", text: "t" });
   j.flush();
@@ -135,8 +99,7 @@ test("extra fields are merged into the written event after v, ts, seq and kind",
   );
 });
 
-test("retractLast on an empty queue keeps seq", (t) => {
-  isolate(t);
+test("retractLast on an empty queue keeps seq", () => {
   const j = new Journal("iv-q6", 3);
   j.retractLast();
   assert.equal(j.seq, 3);
@@ -144,8 +107,7 @@ test("retractLast on an empty queue keeps seq", (t) => {
   assert.equal(existsSync(join(projectDir(), "iv-q6.jsonl")), false);
 });
 
-test("retractLast drops the last queued event and its seq; the event is never written", (t) => {
-  isolate(t);
+test("retractLast drops the last queued event and its seq; the event is never written", () => {
   const j = new Journal("iv-q7");
   j.append("start", {});
   j.append("suspend", { by: "user" });
