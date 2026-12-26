@@ -37,6 +37,13 @@ function call(app: App, name: string, args: unknown = {}): R {
 
 const begin = { tool_schema: 6, skill: "grill-me", mode: "register" };
 
+/** Field 22 (starttime) of /proc/self/stat, read here independently of src/pidfile.ts. */
+function ownStartTime(): number {
+  const stat = readFileSync("/proc/self/stat", "utf8");
+  // Fields 3 onwards follow the ")" that closes the command name (field 2).
+  return Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[22 - 3]);
+}
+
 test("a new interview owns a pid file with its pid and start time, mode 0600", () => {
   const dir = sandbox();
   const app = new App();
@@ -48,7 +55,7 @@ test("a new interview owns a pid file with its pid and start time, mode 0600", (
   const rec = JSON.parse(text);
   assert.equal(rec.pid, process.pid);
   assert.equal(rec.interview_id, id);
-  assert.equal(typeof rec.start, "number");
+  assert.equal(rec.start, ownStartTime());
 });
 
 test("ending the interview removes the pid file and archives the journal", () => {
@@ -180,11 +187,20 @@ test("discard in pending leaves the pending interview alone", () => {
     { tool_schema: 6, session_id: "s", skill: "grill-me" },
     false,
   );
-  assert.equal(call(app, "status")["state"], "pending");
-  call(app, "discard");
+  const pending = call(app, "status");
+  assert.equal(pending["state"], "pending");
+  const pid = join(dir, `${pending["interview_id"]}.pid`);
+  const journal = join(dir, `${pending["interview_id"]}.jsonl`);
+  const pidText = readFileSync(pid, "utf8");
+  const journalText = readFileSync(journal, "utf8");
+  assert.equal(call(app, "discard")["interview_id"], "iv-a");
   const st = call(app, "status");
   assert.equal(st["state"], "pending");
+  assert.equal(st["interview_id"], pending["interview_id"]);
   assert.deepEqual(st["resumable"], []);
+  // The pending interview's own files are untouched.
+  assert.equal(readFileSync(pid, "utf8"), pidText);
+  assert.equal(readFileSync(journal, "utf8"), journalText);
 });
 
 test("resume claims the pid file, replays, appends a resume event and returns active", () => {
@@ -318,11 +334,19 @@ test("resume cuts a torn final line before appending", () => {
   appendFileSync(join(dir, "iv-a.jsonl"), '{"v":2,"ts"');
   const app = new App();
   assert.equal(call(app, "resume")["last_event"], 2);
-  for (const l of readFileSync(join(dir, "iv-a.jsonl"), "utf8")
-    .trim()
-    .split("\n")) {
-    JSON.parse(l);
-  }
+  const text = readFileSync(join(dir, "iv-a.jsonl"), "utf8");
+  // Every event, in order: none lost, the torn fragment cut, the resume appended.
+  assert.deepEqual(
+    text
+      .trim()
+      .split("\n")
+      .map((l) => [JSON.parse(l).seq, JSON.parse(l).kind]),
+    [
+      [1, "start"],
+      [2, "item"],
+      [3, "resume"],
+    ],
+  );
 });
 
 test("resume while pending stands the pending interview down after success", () => {

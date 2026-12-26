@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import pkg from "../package.json" with { type: "json" };
 import { projectKey } from "../src/journal.ts";
 import { App } from "../src/tools.ts";
 
@@ -52,13 +53,18 @@ function call(
   return JSON.parse(r.text);
 }
 
+/** A string is the exact error text; a RegExp only where the wording does not matter. */
 const fails = (
   app: App,
   name: string,
   args: unknown,
-  re: RegExp,
+  want: RegExp | string,
   modelFacing?: boolean,
-): void => assert.throws(() => call(app, name, args, modelFacing), re);
+): void =>
+  assert.throws(
+    () => call(app, name, args, modelFacing),
+    typeof want === "string" ? { message: want } : want,
+  );
 
 const BEGIN = { tool_schema: 6, skill: "grill-me", mode: "register" };
 
@@ -81,7 +87,12 @@ test("begin is idempotent and checks the schema version", () => {
   assert.equal(b["existing"], true);
   assert.equal(a["interview_id"], b["interview_id"]);
   assert.match(a["interview_id"], /^iv-\d{8}T\d{6}Z-[0-9a-f]{8}$/);
-  fails(app, "begin_interview", { ...BEGIN, tool_schema: 3 }, /3.*6/);
+  fails(
+    app,
+    "begin_interview",
+    { ...BEGIN, tool_schema: 3 },
+    "tool_schema mismatch: plugin 3, server 6",
+  );
   assert.equal(
     call(app, "status", {})["version_mismatch"].plugin_tool_schema,
     3,
@@ -136,13 +147,13 @@ test("argument validation names the parameter", () => {
     app,
     "log_item",
     { kind: "question", text: "t", depends_on: [1] },
-    /depends_on/,
+    "invalid arguments: depends_on must be an array of ids",
   );
   fails(
     app,
     "log_item",
     { kind: "question", text: "t", ...ANS, rationale: "a\nb" },
-    /rationale/,
+    "invalid arguments: rationale must be a single non-blank line",
   );
   fails(app, "resolve", { id: "q1" }, /missing answer, source, rationale/);
   fails(
@@ -158,7 +169,7 @@ test("argument validation names the parameter", () => {
     /parked_by must be one of/,
   );
   fails(app, "reopen", { id: "q1" }, /missing required parameter reason/);
-  fails(app, "status", { x: 1 }, /unknown argument x/);
+  fails(app, "status", { x: 1 }, "invalid arguments: unknown argument x");
   fails(app, "status", "nope", /arguments must be an object/);
   assert.equal(call(app, "status", {})["items"].open, 0);
 });
@@ -215,32 +226,45 @@ test("rejections name the id and status", () => {
     { id: "b", reason: "r", parked_by: "model" },
     /cannot park b: item is Parked/,
   );
-  call(app, "resolve", { id: "b", ...ANS, source: "user" });
+  // A user-Parked item can still be resolved (REQ-31 transition table).
+  assert.deepEqual(call(app, "resolve", { id: "b", ...ANS, source: "user" }), {
+    id: "b",
+    status: "Resolved",
+  });
+  assert.deepEqual(
+    call(app, "status", {})["tree"].map((i: R) => [i["id"], i["status"]]),
+    [
+      ["a", "Resolved"],
+      ["b", "Resolved"],
+    ],
+  );
 });
 
 test("status carries every contract field and a consistent tree", () => {
-  const app = started();
+  const app = new App();
+  const id = call(app, "begin_interview", BEGIN)["interview_id"];
   q(app, "a");
   q(app, "b");
   call(app, "park", { id: "b", reason: "later", parked_by: "user" });
   call(app, "resolve", { id: "a", ...ANS });
   const s = call(app, "status", {});
-  for (const k of [
-    "server_version",
-    "tool_schema",
-    "journal_schema",
-    "state",
-    "interview_id",
-    "items",
-    "tree",
-    "hook_health",
-    "last_event",
-    "resumable",
-    "version_mismatch",
-    "decision_log",
-    "write_error",
-  ])
-    assert.ok(k in s, k);
+  assert.equal(s["server_version"], pkg.version);
+  assert.equal(s["tool_schema"], 6);
+  assert.equal(s["journal_schema"], 3);
+  assert.equal(s["state"], "active");
+  assert.equal(s["interview_id"], id);
+  assert.equal(s["last_event"], 7);
+  assert.deepEqual(s["hook_health"], {
+    note_prompt: 1,
+    skill_started: 0,
+    check_stop: 0,
+    prompt_seen: false,
+  });
+  assert.deepEqual(s["resumable"], []);
+  assert.equal(s["version_mismatch"], null);
+  // No Stop check or end yet, so the decision log is not written.
+  assert.equal(s["decision_log"], null);
+  assert.equal(s["write_error"], null);
   assert.deepEqual(
     s["tree"].map((i: R) => i["status"]),
     ["Parked", "Resolved"],
@@ -377,10 +401,30 @@ test("note_prompt: task-notification prefix is a complete no-op, other forms cou
 
 test("note_prompt validates its arguments", () => {
   const app = new App();
-  fails(app, "note_prompt", { prompt: "p" }, /session_id/);
-  fails(app, "note_prompt", { session_id: "", prompt: "p" }, /session_id/);
-  fails(app, "note_prompt", { session_id: "s" }, /prompt/);
-  fails(app, "note_prompt", { session_id: "s", prompt: "p", x: 1 }, /unknown/);
+  fails(
+    app,
+    "note_prompt",
+    { prompt: "p" },
+    "invalid arguments: missing required parameter session_id",
+  );
+  fails(
+    app,
+    "note_prompt",
+    { session_id: "", prompt: "p" },
+    "invalid arguments: session_id must not be blank",
+  );
+  fails(
+    app,
+    "note_prompt",
+    { session_id: "s" },
+    "invalid arguments: missing required parameter prompt",
+  );
+  fails(
+    app,
+    "note_prompt",
+    { session_id: "s", prompt: "p", x: 1 },
+    "invalid arguments: unknown argument x",
+  );
 });
 
 test("skill_started: returns {}, counts while an interview exists, flags mismatch", () => {
@@ -406,15 +450,30 @@ test("skill_started: returns {}, counts while an interview exists, flags mismatc
 
 test("skill_started validates its arguments", () => {
   const app = new App();
-  fails(app, "skill_started", { session_id: "s", skill: "g" }, /tool_schema/);
+  fails(
+    app,
+    "skill_started",
+    { session_id: "s", skill: "g" },
+    "invalid arguments: missing required parameter tool_schema",
+  );
   fails(
     app,
     "skill_started",
     { tool_schema: 0, session_id: "s", skill: "g" },
-    /tool_schema/,
+    "invalid arguments: tool_schema must be an integer >= 1",
   );
-  fails(app, "skill_started", { tool_schema: 6, skill: "g" }, /session_id/);
-  fails(app, "skill_started", { tool_schema: 6, session_id: "s" }, /skill/);
+  fails(
+    app,
+    "skill_started",
+    { tool_schema: 6, skill: "g" },
+    "invalid arguments: missing required parameter session_id",
+  );
+  fails(
+    app,
+    "skill_started",
+    { tool_schema: 6, session_id: "s" },
+    "invalid arguments: missing required parameter skill",
+  );
 });
 
 test("hook calls record the last seen session id; an agent-message does not", () => {
@@ -720,9 +779,16 @@ test("guard: begin_interview rejects a bad mode", () => {
     const args: R = { tool_schema: 6, skill: "grill-me" };
     if (mode !== undefined) args["mode"] = mode;
     const t = text(app, "begin_interview", args);
-    if (mode === undefined) assert.match(t, /mode/, "missing");
-    else if (typeof mode === "number") assert.match(t, /mode/, "number");
-    else assert.match(t, /mode must be register/, String(mode));
+    if (mode === undefined)
+      assert.equal(
+        t,
+        "invalid arguments: missing required parameter mode",
+        "missing",
+      );
+    else if (typeof mode === "number")
+      assert.equal(t, "invalid arguments: mode must be a string", "number");
+    else
+      assert.equal(t, "invalid arguments: mode must be register", String(mode));
     assert.equal(call(app, "status", {})["state"], "none");
   }
 });
@@ -734,7 +800,13 @@ test("guard: begin_interview rejects a blank or missing skill", () => {
     if (skill !== undefined) args["skill"] = skill;
     const r = app.call("begin_interview", args, true);
     assert.equal(r?.isError, true, String(skill));
-    assert.match(String(r?.text), /skill/);
+    assert.equal(
+      r?.text,
+      skill === undefined
+        ? "invalid arguments: missing required parameter skill"
+        : "invalid arguments: skill must not be blank",
+      String(skill),
+    );
     assert.equal(call(app, "status", {})["state"], "none");
   }
 });
@@ -744,8 +816,11 @@ test("guard: begin_interview rejects a non-integer or non-positive tool_schema",
     const app = new App();
     const r = app.call("begin_interview", { ...BEGIN, tool_schema: ts }, true);
     assert.equal(r?.isError, true, String(ts));
-    assert.match(String(r?.text), /tool_schema/);
-    assert.doesNotMatch(String(r?.text), /mismatch/, String(ts));
+    assert.equal(
+      r?.text,
+      "invalid arguments: tool_schema must be an integer >= 1",
+      String(ts),
+    );
     assert.equal(call(app, "status", {})["state"], "none");
   }
 });

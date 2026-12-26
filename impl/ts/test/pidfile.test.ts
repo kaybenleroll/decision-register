@@ -8,6 +8,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,6 +30,13 @@ import {
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), "pidtest-"));
 
+/** Field 22 (starttime) of /proc/self/stat, read here independently of startTime(). */
+function ownStartTime(): number {
+  const stat = readFileSync("/proc/self/stat", "utf8");
+  // Fields 3 onwards follow the ")" that closes the command name (field 2).
+  return Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[22 - 3]);
+}
+
 /** The pid of a child this test started, which has exited and been reaped (spawnSync waits for it). */
 function deadPid(): number {
   const r = spawnSync(process.execPath, ["-e", ""], { stdio: "ignore" });
@@ -42,7 +50,9 @@ const staleRecord = (): string =>
   encode({ pid: deadPid(), start: null, interview_id: "a" });
 
 test("start time of this process is an integer", () => {
-  assert.ok(startTime(process.pid) !== null);
+  const own = startTime(process.pid);
+  assert.ok(Number.isInteger(own), String(own));
+  assert.equal(own, ownStartTime());
   assert.equal(startTime(deadPid()), null);
 });
 
@@ -92,6 +102,7 @@ test("createPid is exclusive and mode 0600", () => {
   const dir = tmp();
   const p = pidPath(dir, "a");
   createPid(p, ownRecord("a"));
+  assert.equal(statSync(p).mode & 0o777, 0o600);
   assert.throws(() => createPid(p, ownRecord("a")), { code: "EEXIST" });
   assert.match(
     readFileSync(p, "utf8"),
@@ -112,7 +123,12 @@ test("claim replaces a stale file and removes the aside", () => {
 test("claim with no file creates exclusively", () => {
   const dir = tmp();
   claim(dir, "a", null);
-  assert.ok(existsSync(pidPath(dir, "a")));
+  assert.deepEqual(parsePid(readFileSync(pidPath(dir, "a"), "utf8")), {
+    pid: process.pid,
+    start: ownStartTime(),
+    interview_id: "a",
+  });
+  assert.deepEqual(readdirSync(dir), ["a.pid"]);
 });
 
 test("claim fails when the file changed between read and rename (another claimer's live file)", () => {

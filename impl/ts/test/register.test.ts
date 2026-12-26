@@ -154,7 +154,14 @@ test("reopen marks transitive resolved dependants stale", () => {
   assert.equal(kindOf(r, "e"), "Open");
   const b = r.get("b")?.status;
   assert.ok(b?.kind === "Stale" && b.answer.text === "a");
-  r.resolve("b", ans()); // a Stale item can be resolved again
+  // A Stale item can be resolved again, and takes the new answer.
+  const fresh = makeAnswer("b2", "user", "new evidence");
+  assert.ok(fresh.ok);
+  r.resolve("b", fresh.answer);
+  assert.deepEqual(r.get("b")?.status, {
+    kind: "Resolved",
+    answer: { text: "b2", source: "user", rationale: "new evidence" },
+  });
 });
 
 test("transitive Stale passes through a Parked intermediate; parents never propagate", () => {
@@ -195,6 +202,31 @@ test("ordering and counts", () => {
     ["a", "b", "c", "d"],
   );
   assert.deepEqual(r.counts(), { open: 1, resolved: 1, parked: 1, stale: 1 });
+});
+
+test("ordered() sorts Open, Stale, Parked, Resolved whatever the creation order", () => {
+  // Created Resolved, Parked, Open, Stale: an unsorted list, or a swap of
+  // Open/Stale or of Parked/Resolved in the ranking, gives another order.
+  const r = reg([
+    ["res", []],
+    ["park", []],
+    ["open", []],
+    ["stale", ["open"]],
+  ]);
+  r.resolve("res", ans());
+  r.park("park", "model", "later");
+  r.resolve("open", ans());
+  r.resolve("stale", ans());
+  r.reopen("open");
+  assert.deepEqual(
+    r.ordered().map((i) => [i.id, i.status.kind]),
+    [
+      ["open", "Open"],
+      ["stale", "Stale"],
+      ["park", "Parked"],
+      ["res", "Resolved"],
+    ],
+  );
 });
 
 // Boundary matrix (#286, part of #260): park stamp, id length, line separators.

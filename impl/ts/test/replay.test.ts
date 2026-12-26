@@ -28,10 +28,11 @@ const ok = (text: string) => {
   assert.ok(r.ok, JSON.stringify(r));
   return r.state;
 };
-const failLine = (text: string): number => {
+/** The failing line and the reason replay gives for it. */
+const failLine = (text: string): { line: number; why: string } => {
   const r = replay(text);
-  assert.ok(!r.ok);
-  return r.ok ? -1 : r.line;
+  if (r.ok) assert.fail(`replay succeeded: ${JSON.stringify(r.state)}`);
+  return { line: r.line, why: r.why };
 };
 
 test("rebuilds the register, counts and caps", () => {
@@ -78,29 +79,47 @@ test("an end event marks the journal ended", () => {
 test("a torn final line is ignored, a bad middle line fails", () => {
   const good = `${start}\n${item(2, "q1")}\n`;
   assert.equal(ok(`${good}{"v":2,"ts"`).lastSeq, 2);
-  assert.equal(failLine(`${start}\n{"v":2,"ts"\n${item(3, "q1")}\n`), 2);
+  assert.deepEqual(failLine(`${start}\n{"v":2,"ts"\n${item(3, "q1")}\n`), {
+    line: 2,
+    why: "invalid JSON",
+  });
 });
 
 test("seq gaps, repeats, unknown kinds and v above 3 fail naming the line", () => {
-  assert.equal(failLine(`${start}\n${item(3, "q1")}\n`), 2);
-  assert.equal(failLine(`${start}\n${item(1, "q1")}\n`), 2);
-  assert.equal(failLine(`${start}\n${ev(2, "bogus")}\n`), 2);
-  assert.equal(
+  assert.deepEqual(failLine(`${start}\n${item(3, "q1")}\n`), {
+    line: 2,
+    why: "seq out of sequence",
+  });
+  assert.deepEqual(failLine(`${start}\n${item(1, "q1")}\n`), {
+    line: 2,
+    why: "seq out of sequence",
+  });
+  assert.deepEqual(failLine(`${start}\n${ev(2, "bogus")}\n`), {
+    line: 2,
+    why: "unknown kind",
+  });
+  assert.deepEqual(
     failLine(`${start}\n${JSON.stringify({ v: 4, seq: 2, kind: "hook" })}\n`),
-    2,
+    { line: 2, why: "unsupported v" },
   );
 });
 
 test("REQ-31 checks apply to resolve and park lines", () => {
   const bad = (extra: object) =>
     `${start}\n${item(2, "q1")}\n${ev(3, "resolve", { id: "q1", source: "user", ...extra })}\n`;
-  assert.equal(failLine(bad({ answer: " ", rationale: "r" })), 3);
-  assert.equal(failLine(bad({ answer: "a", rationale: "two\nlines" })), 3);
-  assert.equal(
+  assert.deepEqual(failLine(bad({ answer: " ", rationale: "r" })), {
+    line: 3,
+    why: "answer must not be blank",
+  });
+  assert.deepEqual(failLine(bad({ answer: "a", rationale: "two\nlines" })), {
+    line: 3,
+    why: "rationale must be a single non-blank line",
+  });
+  assert.deepEqual(
     failLine(
       `${start}\n${item(2, "q1")}\n${ev(3, "park", { id: "q1", reason: " ", parked_by: "user" })}\n`,
     ),
-    3,
+    { line: 3, why: "reason must not be blank" },
   );
 });
 
@@ -117,7 +136,10 @@ test("v1 lines take the line number as seq and only four kinds", () => {
     `${v1}\n${ev(2, "item", { id: "q2", item_kind: "question", text: "t", parent: null, depends_on: [] })}\n`,
   );
   assert.equal(s.lastSeq, 2);
-  assert.equal(failLine(`${JSON.stringify({ kind: "start" })}\n`), 1);
+  assert.deepEqual(failLine(`${JSON.stringify({ kind: "start" })}\n`), {
+    line: 1,
+    why: "kind not valid in v1",
+  });
 });
 
 test("a v0.1.2 journal whose engage and resume lines lack skill replays ownerless", () => {
