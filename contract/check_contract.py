@@ -125,7 +125,8 @@ ENUMS = {"kind": ["question", "subquestion", "decision"], "source": ["user", "mo
          "status": ["Open", "Resolved", "Parked", "Stale"], "state": ["none", "pending", "active", "complete"]}
 ITEM_STATUS_CONSTS = ["Open", "Stale", "Parked", "Resolved"]
 STATUS_REQUIRED = {"server_version", "tool_schema", "journal_schema", "state", "interview_id", "owner_skill", "items", "tree", "hook_health",
-                   "last_event", "resumable", "version_mismatch", "decision_log", "write_error", "suspended", "last_command", "paused"}
+                   "last_event", "resumable", "version_mismatch", "decision_log", "write_error", "suspended", "last_command", "paused",
+                   "classifier_error", "claim_error"}
 EXAMPLE_FLOORS = {  # input_good, input_bad, result_good, result_bad
     "begin_interview": [1, 4, 3, 5], "log_item": [3, 11, 2, 3], "resolve": [1, 5, 1, 2], "park": [1, 3, 1, 2],
     "reopen": [1, 2, 1, 1], "status": [1, 1, 8, 19], "resume": [2, 2, 1, 2], "discard": [2, 3, 1, 1],

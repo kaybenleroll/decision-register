@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import pkg from "../package.json" with { type: "json" };
-import { projectKey } from "../src/journal.ts";
+import { projectDir, projectKey } from "../src/journal.ts";
 import { App, HOOK_FACING } from "../src/tools.ts";
 import { sandboxEach } from "./support.ts";
 
@@ -971,4 +971,60 @@ test("boundary: depends_on empty, duplicated, missing or malformed", () => {
     /depends_on must be an array of ids/,
   );
   assert.equal(call(app, "status", {})["items"].open, 3);
+});
+
+test("status.classifier_error names a thrown classifier, without its message, until a classification succeeds", () => {
+  const app = started();
+  q(app, "q1");
+  const good = app.classifier;
+  app.classifier = () => {
+    throw new TypeError("secret text");
+  };
+  const stop = { session_id: "s", last_assistant_message: "done" };
+  call(app, "check_stop", stop);
+  assert.equal(
+    call(app, "status", {})["classifier_error"],
+    "classifier failed (TypeError)",
+  );
+  app.classifier = good;
+  call(app, "check_stop", stop);
+  assert.equal(call(app, "status", {})["classifier_error"], null);
+});
+
+test("status.claim_error reports a failed pid-file claim, without a path, until a claim succeeds", {
+  skip: process.getuid?.() === 0,
+}, () => {
+  const app = new App();
+  const dir = projectDir();
+  mkdirSync(dir, { recursive: true });
+  chmodSync(dir, 0o500);
+  try {
+    call(app, "begin_interview", BEGIN);
+    assert.equal(call(app, "status", {})["claim_error"], "EACCES (open)");
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+  call(app, "end_interview", {});
+  assert.equal(call(app, "status", {})["claim_error"], "EACCES (open)");
+  call(app, "begin_interview", BEGIN);
+  assert.equal(call(app, "status", {})["claim_error"], null);
+});
+
+test("status.claim_error is set when resume cannot claim an unfinished journal", {
+  skip: process.getuid?.() === 0,
+}, () => {
+  const first = started();
+  q(first, "q1");
+  first.onEof();
+  const app = new App();
+  const dir = projectDir();
+  chmodSync(dir, 0o500);
+  try {
+    fails(app, "resume", {}, /cannot claim .*EACCES/);
+    assert.match(call(app, "status", {})["claim_error"], /^EACCES \(\w+\)$/);
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+  call(app, "resume", {});
+  assert.equal(call(app, "status", {})["claim_error"], null);
 });

@@ -1,0 +1,148 @@
+{
+ "id": "S-45d",
+ "title": "status carries classifier_error and claim_error, both null while nothing has failed; a pid file that cannot be created sets claim_error to the errno code and syscall with no path, and the next successful claim clears it",
+ "req": [
+  "REQ-45"
+ ],
+ "steps": [
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "classifier_error",
+     "eq": null
+    },
+    {
+     "path": "claim_error",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-45d",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "text-Q1"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-45d",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "classifier_error",
+     "eq": null
+    },
+    {
+     "path": "claim_error",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "call": "end_interview",
+   "args": {
+    "abandon": true,
+    "reason": "set aside"
+   }
+  },
+  {
+   "op": "seed",
+   "path": "$key",
+   "mkdir": true,
+   "mode": "500"
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    },
+    {
+     "path": "claim_error",
+     "eq": "EACCES (open)"
+    },
+    {
+     "path": "classifier_error",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "op": "seed",
+   "path": "$key",
+   "mkdir": true,
+   "mode": "700"
+  },
+  {
+   "call": "end_interview",
+   "args": {}
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "claim_error",
+     "eq": null
+    }
+   ]
+  }
+ ]
+}

@@ -289,6 +289,9 @@ export class App {
   /** Recorded from every hook call that carries a session id (REQ-27 rule 1). */
   private lastSeenSessionId: string | null = null;
   private versionMismatch: { plugin: number; server: number } | null = null;
+  // status diagnostics (REQ-45): server state, kept across interviews.
+  private classifierError: string | null = null;
+  private claimError: string | null = null;
   // User-answer rule (REQ-32 to 34, 44). Survives an interview start.
   private anyPrompt = false;
   private allowance = 0;
@@ -406,9 +409,11 @@ export class App {
       const made = journal.createPidFile();
       if (made === "created") {
         journal.adoptPidFile();
+        this.claimError = null;
       } else if (made !== "taken") {
         // Fail open: the interview runs without a pid file (so it looks unowned).
         log("creating the pid file failed", made.failed);
+        this.claimError = describeError(made.failed);
       } else {
         id = newInterviewId();
         journal = new Journal(id);
@@ -806,10 +811,12 @@ export class App {
         throw new ClaimError("journal already claimed");
       }
       claim(dir, id, seen);
+      this.claimError = null;
     } catch (e) {
       if (e instanceof ClaimError) throw new ToolError(e.message);
       // A ClaimFsError names the fs failure (code and syscall), not "already claimed".
       log("claim failed", e);
+      this.claimError = describeError(e);
       throw new ToolError(`cannot claim ${id}: ${describeError(e)}`);
     }
     const file = join(dir, `${id}.jsonl`);
@@ -1329,6 +1336,8 @@ export class App {
       })),
       last_command: this.lastCommand,
       paused: this.paused,
+      classifier_error: this.classifierError,
+      claim_error: this.claimError,
     };
   }
 
@@ -1492,10 +1501,13 @@ export class App {
           status: i.status.kind,
         })),
       );
+      this.classifierError = null;
     } catch (e) {
       // Fail open (REQ-50): an unclassifiable message is allowed through as "unknown".
       // The log line is the visible signal that the gate degraded.
       log("classifier failed", e);
+      const name = e instanceof Error ? e.name : typeof e;
+      this.classifierError = `classifier failed (${name})`;
       cls = { kind: "unknown" };
     }
     if (cls.kind === "empty") {

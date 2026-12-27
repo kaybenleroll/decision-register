@@ -8,7 +8,7 @@
   "ids": "Item ids match ^[A-Za-z0-9_.-]{1,64}$. Statuses are capitalised (Open, Resolved, Parked, Stale); the items counts in status use lower-case keys.",
   "unknown_arguments": "Input schemas set additionalProperties false: an unknown argument is an error, so a model-facing tool cannot be handed a session id.",
   "errors": "Every domain failure (invalid arguments, refused transition, unknown id, rule violation, wrong state, unfinished journal, mismatch, _meta rejection) is a tools/call result with isError true and a single text content item holding a plain-text message that contains the substrings named in the errors table; it is never a JSON-RPC error. JSON-RPC errors are only for a malformed protocol request (unparseable JSON, unknown method, unknown tool name, malformed params envelope). A failing call changes no state and writes no journal event. Exception: the typed-command tools suspend, restore, pause, unpause and defer (hook-facing, REQ-97, REQ-98) report a refusal through status.last_command.errors with the message text of the errors table and return {}, because a hook-facing tool returns only {} or empty text (REQ-41); their _meta rejection and invalid-arguments errors stay tools/call errors (a malformed restore id is a refusal, not an invalid-arguments error).",
-  "no_effect_on_error": "A call that returns an error changes nothing: it does not start an interview, engage a pending one, return a complete one to active, change a counter or cap, or write a journal event. The one exception is the in-memory status.version_mismatch flag: a begin_interview that fails on a tool_schema mismatch still sets it (a matching call clears it), and it writes no journal event even when an interview is pending. Hook-facing calls that are rejected (row 2 or 3) do not record last_seen_session_id or count as hook calls. A typed-command tool (suspend, restore, pause, unpause, defer) records status.last_command on every call, refused or not; it is in-memory server state, not journalled, and a refused call still runs the session-change check (REQ-26) first.",
+  "no_effect_on_error": "A call that returns an error changes nothing: it does not start an interview, engage a pending one, return a complete one to active, change a counter or cap, or write a journal event. The one exception is the in-memory status.version_mismatch flag: a begin_interview that fails on a tool_schema mismatch still sets it (a matching call clears it), and it writes no journal event even when an interview is pending. Likewise status.classifier_error and status.claim_error are in-memory diagnostics, which a failing call may set (a failed pid-file claim sets claim_error). Hook-facing calls that are rejected (row 2 or 3) do not record last_seen_session_id or count as hook calls. A typed-command tool (suspend, restore, pause, unpause, defer) records status.last_command on every call, refused or not; it is in-memory server state, not journalled, and a refused call still runs the session-change check (REQ-26) first.",
   "budget_point": "A budget point is one unit of the per-prompt allowance of REQ-32: a user prompt sets the allowance to max(1, p), p being the number of distinct items the classifier named as presented since the previous user prompt (flat 4 when the classifier returned unknown), and each accepted source user answer (resolve, or log_item with an answer) or parked_by user park spends one. The per-prompt budget alone governs: there is no ordering rule between a prompt and model actions or Stop calls, so a model action between the prompt and the answer does not invalidate it. The rejection text is `user-answer budget spent:` followed by the used and allowed counts. After a `resume`, the items the journal records as presented since the last user prompt and not used by an earlier resume or restore, if still Open or Stale, count as presented (REQ-32): p raises the current user prompt's allowance (never lowered), or, when no user prompt has arrived or the latest prompt was a typed command, counts towards the next one.",
   "hook_rules": [
    "Confirmed readings (REQ-23, REQ-26, REQ-52, REQ-62): a session change suspends (`by: session_change`, REQ-95) an active or complete interview that has at least one item not Resolved (Open, Stale, or Parked by anyone, so a user-parked item counts), ends a pending one as stood_down, and ends a complete or active interview whose items are all Resolved as ended_after_completion or normal; it is checked alike on note_prompt, check_stop, skill_started, suspend, restore, pause, unpause and defer, the triggering call then behaving as with no interview; the decision-log directory (.scratch/ or decision-logs/) is chosen at the interview's first log and kept; resume restores hook_health counts and finish-gate caps and sets prompt_seen false; a v1 journal line of a kind outside item, resolve, park and reopen fails replay at its line; resume and discard refuse in active and complete with wrong state: <state>; a suspended journal is neither unfinished nor refusing: it is never offered to resume and never triggers the unfinished-journal refusal (REQ-52); begin_interview and log_item in active ignore an unfinished journal; a crash while complete resumes as active; unfinished journals are listed most recently modified first; a log written by an allowed finish attempt has journal_position equal to status.last_event right after it.",
@@ -984,7 +984,7 @@
    "mutating": false,
    "rejects_meta": false,
    "engages_pending": false,
-   "description": "Probe and recovery. Reports server_version, tool_schema, lifecycle state (none, pending, active or complete; after an interview ends the state is none, never ended), owner_skill (the owning skill, else null; the starting skill unless a begin_interview claim or resume skill changed it; REQ-15), the full tree (open items first), counts, hook-health counts, last event number, resumable (an array of {interview_id, last_event}, one per unfinished journal with no live owner, most recently modified first, ties by interview id ascending; empty when none), any recorded version mismatch, suspended (an array of {interview_id, last_event, suspended_by, suspended_at}, one per suspended journal: last lifecycle event `suspend`, no live owner, never in resumable; empty when none; REQ-95) and last_command ({name, args, ok, errors} of the latest typed command, null before any; refusals of the typed commands show here, REQ-98) and paused (REQ-94). Never engages a pending interview and never starts one. The items counts must equal the counts derived from tree by status (Open, Resolved, Parked, Stale). version_mismatch reflects the most recent tool_schema comparison: set by a mismatching skill_started or begin_interview, cleared by a later matching one, null if none was made. decision_log is the absolute path of the current interview's decision log once written (first allowed finish attempt, end, or exit), else null. write_error is null, or the last journal or decision-log write failure message.",
+   "description": "Probe and recovery. Reports server_version, tool_schema, lifecycle state (none, pending, active or complete; after an interview ends the state is none, never ended), owner_skill (the owning skill, else null; the starting skill unless a begin_interview claim or resume skill changed it; REQ-15), the full tree (open items first), counts, hook-health counts, last event number, resumable (an array of {interview_id, last_event}, one per unfinished journal with no live owner, most recently modified first, ties by interview id ascending; empty when none), any recorded version mismatch, suspended (an array of {interview_id, last_event, suspended_by, suspended_at}, one per suspended journal: last lifecycle event `suspend`, no live owner, never in resumable; empty when none; REQ-95) and last_command ({name, args, ok, errors} of the latest typed command, null before any; refusals of the typed commands show here, REQ-98) and paused (REQ-94). Never engages a pending interview and never starts one. The items counts must equal the counts derived from tree by status (Open, Resolved, Parked, Stale). version_mismatch reflects the most recent tool_schema comparison: set by a mismatching skill_started or begin_interview, cleared by a later matching one, null if none was made. decision_log is the absolute path of the current interview's decision log once written (first allowed finish attempt, end, or exit), else null. write_error is null, or the last journal or decision-log write failure message. classifier_error is null, or `classifier failed (<error name>)` after a check_stop whose classifier threw, until a classification succeeds. claim_error is null, or the file-system error (errno code and syscall) of the last failed pid-file claim, until a claim succeeds (REQ-45).",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -1011,7 +1011,9 @@
      "write_error",
      "suspended",
      "last_command",
-     "paused"
+     "paused",
+     "classifier_error",
+     "claim_error"
     ],
     "properties": {
      "server_version": {
@@ -1243,6 +1245,26 @@
      },
      "paused": {
       "type": "boolean"
+     },
+     "classifier_error": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/$defs/nonblank"
+       }
+      ]
+     },
+     "claim_error": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "$ref": "#/$defs/nonblank"
+       }
+      ]
      }
     }
    },
@@ -1283,7 +1305,9 @@
       "write_error": null,
       "suspended": [],
       "last_command": null,
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1369,7 +1393,9 @@
       "write_error": null,
       "suspended": [],
       "last_command": null,
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1407,7 +1433,9 @@
       "write_error": null,
       "suspended": [],
       "last_command": null,
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1436,7 +1464,9 @@
       "write_error": "journal: permission denied",
       "suspended": [],
       "last_command": null,
-      "paused": false
+      "paused": false,
+      "classifier_error": "classifier failed (TypeError)",
+      "claim_error": "EACCES (open)"
      },
      {
       "server_version": "0.1.0",
@@ -1478,7 +1508,9 @@
        }
       ],
       "last_command": null,
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1514,7 +1546,9 @@
         "nothing to suspend"
        ]
       },
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1548,7 +1582,9 @@
        "ok": true,
        "errors": []
       },
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1577,14 +1613,18 @@
       "write_error": null,
       "suspended": [],
       "last_command": null,
-      "paused": true
+      "paused": true,
+      "classifier_error": null,
+      "claim_error": null
      }
     ],
     "result_bad": [
      {
       "server_version": "0.1.0",
       "tool_schema": 7,
-      "state": "none"
+      "state": "none",
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1610,7 +1650,9 @@
       "resumable": null,
       "version_mismatch": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1636,7 +1678,9 @@
       "resumable": null,
       "version_mismatch": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1719,7 +1763,9 @@
       "resumable": null,
       "version_mismatch": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1802,7 +1848,9 @@
       "resumable": null,
       "version_mismatch": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1885,7 +1933,9 @@
       "resumable": null,
       "version_mismatch": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1968,7 +2018,9 @@
       "resumable": null,
       "version_mismatch": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -1994,7 +2046,9 @@
       "resumable": null,
       "version_mismatch": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2023,7 +2077,9 @@
       },
       "version_mismatch": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2049,7 +2105,9 @@
       "resumable": [],
       "version_mismatch": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2076,7 +2134,9 @@
       "version_mismatch": null,
       "decision_log": null,
       "suspended": [],
-      "last_command": null
+      "last_command": null,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2112,7 +2172,9 @@
        }
       ],
       "last_command": null,
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2147,7 +2209,9 @@
        }
       ],
       "last_command": null,
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2176,7 +2240,9 @@
       "write_error": null,
       "suspended": null,
       "last_command": null,
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2209,7 +2275,9 @@
        "args": "",
        "ok": false
       },
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2243,7 +2311,9 @@
        "ok": false,
        "errors": "nothing to suspend"
       },
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2272,7 +2342,9 @@
       "write_error": null,
       "suspended": [],
       "last_command": null,
-      "paused": false
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2300,35 +2372,9 @@
       "decision_log": null,
       "write_error": null,
       "last_command": null,
-      "paused": false
-     },
-     {
-      "server_version": "0.1.0",
-      "tool_schema": 7,
-      "journal_schema": 3,
-      "state": "none",
-      "interview_id": null,
-      "owner_skill": null,
-      "items": {
-       "open": 0,
-       "resolved": 0,
-       "parked": 0,
-       "stale": 0
-      },
-      "tree": [],
-      "hook_health": {
-       "note_prompt": 0,
-       "skill_started": 0,
-       "check_stop": 0,
-       "prompt_seen": false
-      },
-      "last_event": 0,
-      "resumable": [],
-      "version_mismatch": null,
-      "decision_log": null,
-      "write_error": null,
-      "suspended": [],
-      "last_command": null
+      "paused": false,
+      "classifier_error": null,
+      "claim_error": null
      },
      {
       "server_version": "0.1.0",
@@ -2357,7 +2403,100 @@
       "write_error": null,
       "suspended": [],
       "last_command": null,
-      "paused": "yes"
+      "classifier_error": null,
+      "claim_error": null
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 7,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": null,
+      "paused": "yes",
+      "classifier_error": null,
+      "claim_error": null
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 7,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": null,
+      "paused": false,
+      "classifier_error": null
+     },
+     {
+      "server_version": "0.1.0",
+      "tool_schema": 7,
+      "journal_schema": 3,
+      "state": "none",
+      "interview_id": null,
+      "owner_skill": null,
+      "items": {
+       "open": 0,
+       "resolved": 0,
+       "parked": 0,
+       "stale": 0
+      },
+      "tree": [],
+      "hook_health": {
+       "note_prompt": 0,
+       "skill_started": 0,
+       "check_stop": 0,
+       "prompt_seen": false
+      },
+      "last_event": 0,
+      "resumable": [],
+      "version_mismatch": null,
+      "decision_log": null,
+      "write_error": null,
+      "suspended": [],
+      "last_command": null,
+      "paused": false,
+      "classifier_error": "",
+      "claim_error": null
      }
     ]
    }
