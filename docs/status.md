@@ -1083,3 +1083,9 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Measured [assistant]: one interview, a person typing every prompt and command, through defer, suspend, `/clear`, restore, upgrade, pause and unpause. The journal and the item tree were unchanged across the upgrade, and no hook failed. Record: `docs/evidence/live-run-9-v030-upgrade-interview.md`.
 - Found [assistant]: a command report blocked as an unlogged question (#307); the command text conflicting with the Stop block (#308); a bare listing widening the user-answer allowance (#309); restore not restoring the skill or recommendations (#229, #203).
 - Not done [assistant]: automatic suspend on a session change, permission prompts, a clean machine (#209), and the `upgrade.sh` stale-value and `PATH` routes were not exercised.
+
+## 2026-12-27 (approved record wording applied; Refs #210, Refs #211, Refs #212, Refs #217, Refs #225)
+
+- Done [assistant]: applied wording the user approved for #210 (REQ-73 open tag, V2), #211 (V7 open tags), #212 (REQ-22 caveat) and #217 (approval note, open-items list, "Issues To File"). Documents only; no requirement behaviour or code changed.
+- Not done [assistant]: #225. No exact REQ-32 or REQ-52 wording is recorded as approved, and the behaviour it would describe (rebuilding the presented set on `resume`) is not built.
+- Not done [assistant]: the [assistant] tags and the list of 44 clauses in section 12 are unchanged; none is marked as confirmed by the user.
