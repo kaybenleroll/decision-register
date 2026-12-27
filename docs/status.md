@@ -1077,3 +1077,9 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 
 - Measured [assistant]: `smoke/upgrade.sh 0.3.0 --run` against the published release v0.3.0 (no `--ref`), from a detached worktree of main: 41 passed, 0 failed, 0 SKIP, exit 0, route `default`. The release `register.mjs` and `upgrade.sh` have the same sha256 as the pre-tag run. Record: `docs/evidence/upgrade-live-2026-12-22.md` (addendum).
 - Not done [assistant]: the live in-session suspend, upgrade and restore interview test (#198) is still to do.
+
+## 2026-12-27 (live run of a release install, v0.2.0 upgraded to v0.3.0; Refs #198)
+
+- Measured [assistant]: one interview, a person typing every prompt and command, through defer, suspend, `/clear`, restore, upgrade, pause and unpause. The journal and the item tree were unchanged across the upgrade, and no hook failed. Record: `docs/evidence/live-run-9-v030-upgrade-interview.md`.
+- Found [assistant]: a command report blocked as an unlogged question (#307); the command text conflicting with the Stop block (#308); a bare listing widening the user-answer allowance (#309); restore not restoring the skill or recommendations (#229, #203).
+- Not done [assistant]: automatic suspend on a session change, permission prompts, a clean machine (#209), and the `upgrade.sh` stale-value and `PATH` routes were not exercised.
