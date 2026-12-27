@@ -1096,3 +1096,12 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Done [assistant]: a `resume` or `restore` event empties the replayed set, so a second `resume` with no new presentation grants nothing again. REQ-32 words the set as "since the last `prompt` event" and does not mention this; the narrower reading was taken.
 - Measured [assistant]: against a bundle built from main, S-52k, S-52m and S-52n fail; S-52l and S-52n2 pass (they assert limits that already held).
 - Not done [assistant]: the restart notice (the other half of #225), and a live restart in Claude Code.
+
+## 2026-12-27 (tool_schema 7; Refs #203, Refs #226, Refs #276, Refs #225)
+
+- Done [assistant]: `tool_schema` 6 to 7 in its own commit, then one commit each: the `recommendation` field on `log_item` (#203), no finish-attempt block while a subagent or workflow runs (#226), `classifier_error` and `claim_error` on `status` (#276) and the restart notice (#225). `journal_schema` stays 3. Requirement sentences appended to REQ-13, 37, 40, 41, 43, 45, 52 and 77.
+- Done [assistant]: tools/list ceilings raised to the measured 15,107 (all) and 9,179 (model) characters.
+- Measured [assistant]: a bundle built from v0.3.0 resumes a journal whose `item` event carries `recommendation`; its `status` tree omits the field.
+- Measured [assistant]: against deliberately broken copies of the bundle, S-30c, S-43za, S-43zc, S-45d, S-52o, S-52q and S-52r fail; S-43zb, S-43zd and S-52p pass (they assert limits that hold without the change).
+- Choice [assistant]: the notice reads the bound session by replaying each unfinished journal, not from a new field of the `store.ts` scan; a journal that fails replay is not announced.
+- Not done [assistant]: the live tests (LT3, LT4, LT5), the `conformance/sigtest` scripts and the dotfiles skill changes. A suspended journal gives no notice.

@@ -27,6 +27,7 @@ export interface Replayed {
   interviewId: string | null;
   skill: string | null;
   route: string | null;
+  /** The session the interview was last bound to, by `start`, `resume`, `restore` or a `hook` event. */
   sessionId: string | null;
   implicit: boolean;
   /** True when an `end` event was seen: the journal is not unfinished. */
@@ -117,6 +118,8 @@ function startEvent(s: Replayed, e: Event): void {
 }
 
 function hookEvent(s: Replayed, e: Event): void {
+  // A hook event is written only by a call from the bound session, so it records a late binding.
+  s.sessionId = strOrNull(e, "session_id") ?? s.sessionId;
   const tool = e["tool"];
   if (tool === "note_prompt") s.hookNotePrompt += 1;
   else if (tool === "skill_started") s.hookSkillStarted += 1;
@@ -207,6 +210,7 @@ export const EVENT_HANDLERS: Record<string, EventHandler> = {
   // `resume` and `restore` use the set up: a later replay grants it again only for new stops.
   resume: (s, e) => {
     s.presented.clear();
+    s.sessionId = strOrNull(e, "session_id");
     claimSkill(s, e);
   },
   suspend: (s) => {
@@ -215,6 +219,7 @@ export const EVENT_HANDLERS: Record<string, EventHandler> = {
   restore: (s, e) => {
     s.paused = false;
     s.presented.clear();
+    s.sessionId = strOrNull(e, "session_id");
     claimSkill(s, e);
   },
   pause: (s) => {

@@ -84,6 +84,10 @@ function isWaiting(tasks: string): boolean {
   );
 }
 
+/** The restart notice (REQ-13): shown to the user and given to the model. */
+const RESTART_NOTICE =
+  "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer.";
+
 /** True for a prompt the harness injected, which is not a user prompt (REQ-41). */
 function isHarnessInjected(prompt: string): boolean {
   return (
@@ -221,6 +225,16 @@ function itemJson(i: Item): JsonObject {
   };
 }
 
+/** The session a journal is bound to after replay; null if none or unreadable. */
+function boundTo(id: string): string | null {
+  try {
+    const r = replay(readFileSync(join(projectDir(), `${id}.jsonl`), "utf8"));
+    return r.ok ? r.state.sessionId : null;
+  } catch {
+    return null;
+  }
+}
+
 /** `iv-YYYYMMDDTHHMMSSZ-<8 hex>`. */
 function newInterviewId(): string {
   const stamp = new Date()
@@ -292,6 +306,8 @@ export class App {
   // status diagnostics (REQ-45): server state, kept across interviews.
   private classifierError: string | null = null;
   private claimError: string | null = null;
+  /** Unfinished journals already announced by this process (REQ-13): once each. */
+  private readonly announced = new Set<string>();
   // User-answer rule (REQ-32 to 34, 44). Survives an interview start.
   private anyPrompt = false;
   private allowance = 0;
@@ -1372,7 +1388,7 @@ export class App {
     this.presentedUnknown = false;
     if (this.state === "none") {
       this.promptSeen = true;
-      return {};
+      return this.restartNotice(sessionId);
     }
     this.hookNotePrompt += 1;
     this.promptCount += 1;
@@ -1380,6 +1396,27 @@ export class App {
     this.emit("hook", { tool: "note_prompt", session_id: sessionId });
     this.emit("prompt", { session_id: sessionId, count: this.promptCount });
     return {};
+  }
+
+  /**
+   * The `note_prompt` result while no interview is active: the notice when an unfinished
+   * journal with no live owner is bound to this session and has not been announced, else
+   * `{}`. It resumes and journals nothing, and fails open: a journal that cannot be read
+   * or replayed is not announced.
+   */
+  private restartNotice(sessionId: string): JsonObject {
+    const found = this.resumable()
+      .map((j) => j.interview_id)
+      .filter((id) => !this.announced.has(id) && boundTo(id) === sessionId);
+    if (found.length === 0) return {};
+    for (const id of found) this.announced.add(id);
+    return {
+      systemMessage: RESTART_NOTICE,
+      hookSpecificOutput: {
+        hookEventName: "UserPromptSubmit",
+        additionalContext: RESTART_NOTICE,
+      },
+    };
   }
 
   /**

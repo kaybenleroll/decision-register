@@ -3,7 +3,7 @@
  "journal_schema": 3,
  "conventions": {
   "transport": "MCP over stdio, newline-delimited JSON-RPC 2.0; tools/call result.content[0].text carries the result.",
-  "result_text": "For every tool the text is a JSON object matching result, except that the hook-facing tools other than check_stop (note_prompt, skill_started, suspend, restore, pause, unpause, defer) may return empty text, which counts as {}.",
+  "result_text": "For every tool the text is a JSON object matching result, except that the hook-facing tools other than check_stop (note_prompt, skill_started, suspend, restore, pause, unpause, defer) may return empty text, which counts as {}. note_prompt returns {} except for the restart notice (REQ-13).",
   "validation": "input and result are JSON Schema (draft 2020-12 subset: type, enum, const, required, properties, additionalProperties, items, minimum, minLength, maxProperties, pattern, oneOf, dependentRequired, $ref to #/$defs). contract/check_contract.py checks them with a stdlib validator.",
   "ids": "Item ids match ^[A-Za-z0-9_.-]{1,64}$. Statuses are capitalised (Open, Resolved, Parked, Stale); the items counts in status use lower-case keys.",
   "unknown_arguments": "Input schemas set additionalProperties false: an unknown argument is an error, so a model-facing tool cannot be handed a session id.",
@@ -2833,7 +2833,7 @@
    "mutating": false,
    "rejects_meta": true,
    "engages_pending": false,
-   "description": "UserPromptSubmit hook: counts a user prompt and records last_seen_session_id, even when no interview is active (REQ-13, REQ-27). A harness-injected agent-message prompt (the prompt text begins, at character 0 with no trimming, with the exact characters `<agent-message `, as in the V10 subagent hand-back `<agent-message from=\"<agent id>\">`) is not a user prompt: after the `_meta` check the call is a complete no-op returning {} (no prompt count, no prompt_seen, no budget or answer-rule refresh, no hook-health count, no last_seen_session_id update, no journal event) (REQ-41); so is a background task notification (text begins, at character 0, with `<task-notification` then `>` or whitespace). A `/decision-register:` command prompt counts nothing, writes no event and sets the allowance to 0. Rejects any call carrying _meta claudecode/toolUseId. Returns empty text or exactly {} (REQ-41).",
+   "description": "UserPromptSubmit hook: counts a user prompt and records last_seen_session_id, even when no interview is active (REQ-13, REQ-27). A harness-injected agent-message prompt (the prompt text begins, at character 0 with no trimming, with the exact characters `<agent-message `, as in the V10 subagent hand-back `<agent-message from=\"<agent id>\">`) is not a user prompt: after the `_meta` check the call is a complete no-op returning {} (no prompt count, no prompt_seen, no budget or answer-rule refresh, no hook-health count, no last_seen_session_id update, no journal event) (REQ-41); so is a background task notification (text begins, at character 0, with `<task-notification` then `>` or whitespace). A `/decision-register:` command prompt counts nothing, writes no event and sets the allowance to 0. Rejects any call carrying _meta claudecode/toolUseId. Returns empty text or exactly {} (REQ-41), with one exception (REQ-13): in state none, a user prompt whose session_id is the one an unfinished journal with no live owner is bound to (by start, resume, restore or a later hook call) returns a notice as systemMessage and hookSpecificOutput.additionalContext, once per journal per server process; it resumes and journals nothing.",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -2851,7 +2851,40 @@
     }
    },
    "result": {
-    "$ref": "#/$defs/empty_hook_result"
+    "oneOf": [
+     {
+      "$ref": "#/$defs/empty_hook_result"
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "systemMessage",
+       "hookSpecificOutput"
+      ],
+      "properties": {
+       "systemMessage": {
+        "$ref": "#/$defs/nonblank"
+       },
+       "hookSpecificOutput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "hookEventName",
+         "additionalContext"
+        ],
+        "properties": {
+         "hookEventName": {
+          "const": "UserPromptSubmit"
+         },
+         "additionalContext": {
+          "$ref": "#/$defs/nonblank"
+         }
+        }
+       }
+      }
+     }
+    ]
    },
    "examples": {
     "input_good": [
@@ -2877,7 +2910,14 @@
      }
     ],
     "result_good": [
-     {}
+     {},
+     {
+      "systemMessage": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer.",
+      "hookSpecificOutput": {
+       "hookEventName": "UserPromptSubmit",
+       "additionalContext": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+      }
+     }
     ],
     "result_bad": [
      {
@@ -2885,6 +2925,9 @@
      },
      {
       "note": "counted"
+     },
+     {
+      "systemMessage": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
      }
     ]
    }
@@ -3705,7 +3748,7 @@
    "complete": "no abandon: result ended_after_completion; abandon: error (nothing open); mode plain: error"
   },
   "note_prompt": {
-   "none": "result {}: records last_seen_session_id (and prompt_seen for note_prompt); skill_started with a listed name starts a pending interview; a command prompt (`/decision-register:` prefix) is not counted, grants no allowance (allowance 0), runs the session-change check, writes no event",
+   "none": "result {} (or, once per journal, the restart notice of REQ-13 for an unfinished journal of this session): records last_seen_session_id (and prompt_seen for note_prompt); skill_started with a listed name starts a pending interview; a command prompt (`/decision-register:` prefix) is not counted, grants no allowance (allowance 0), runs the session-change check, writes no event",
    "pending": "result {}: counted in hook_health; skill_started is a no-op returning the existing interview; a command prompt (`/decision-register:` prefix) is not counted, grants no allowance (allowance 0), runs the session-change check, writes no event",
    "active": "result {}: counted in hook_health; a command prompt (`/decision-register:` prefix) is not counted, grants no allowance (allowance 0), runs the session-change check, writes no event",
    "complete": "result {}: counted in hook_health; a command prompt (`/decision-register:` prefix) is not counted, grants no allowance (allowance 0), runs the session-change check, writes no event"

@@ -28,7 +28,10 @@ journal_schema stays 3. A tool_schema 6 skill or hook pin against this server re
 (#226) check_stop takes an optional `background_tasks` (the Stop hook's JSON string), and the plugin's Stop hook
 passes it: while it lists a subagent or workflow, the finish-attempt block is not made and no cap is spent.
 (#276) status gains the required fields `classifier_error` and `claim_error` (string or null), in memory only.
-tools/list ceilings raised to the measured 14,773 (all) and 9,179 (model) characters.
+(#225) note_prompt's result may be the restart notice (`systemMessage` and
+`hookSpecificOutput.additionalContext`) while no interview is active and an unfinished journal of the calling session
+has no live owner; once per journal per server process. A suspended journal gives none.
+tools/list ceilings raised to the measured 15,107 (all) and 9,179 (model) characters.
 
 (no bump, 2026-12-27, issue #225, user-approved amendments to REQ-32 and REQ-52)  `resume` restores the presented set
 from the journal's `stop.presented`, so the user-answer allowance after a restart counts the items presented before it.

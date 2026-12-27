@@ -1,0 +1,197 @@
+{
+ "id": "S-52r",
+ "title": "the notice follows the binding: a journal restored in session B is announced to B and not to A, and one resumed by session C is then announced to C and not to B",
+ "req": [
+  "REQ-13",
+  "REQ-41",
+  "REQ-52"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52r-a",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "text-Q1"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-52r-a",
+    "last_assistant_message": "Q1: text-Q1?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-52r-a"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-52r-b",
+    "id": ""
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52r-a",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52r-b",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    },
+    {
+     "path": "hookSpecificOutput.hookEventName",
+     "eq": "UserPromptSubmit"
+    },
+    {
+     "path": "hookSpecificOutput.additionalContext",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52r-c",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ]
+  },
+  {
+   "call": "resume",
+   "args": {}
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52r-b",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52r-c",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    },
+    {
+     "path": "hookSpecificOutput.hookEventName",
+     "eq": "UserPromptSubmit"
+    },
+    {
+     "path": "hookSpecificOutput.additionalContext",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    }
+   ]
+  }
+ ]
+}
