@@ -39,6 +39,11 @@ export interface Replayed {
   hookSkillStarted: number;
   hookCheckStop: number;
   blocks: Blocks;
+  /**
+   * Ids named by `stop.presented` since the last `prompt`, `resume` or `restore` event
+   * (REQ-32): the presented set `resume` restores.
+   */
+  presented: Set<string>;
   /** The REQ-94 pause flag as the last `pause`, `unpause`, `suspend`, `restore` or `end` left it. */
   paused: boolean;
   /** A `complete` event not yet followed by a waking mutation (the pause flag clears on wake). */
@@ -153,6 +158,12 @@ function reopenEvent(s: Replayed, e: Event): void {
 }
 
 function stopEvent(s: Replayed, e: Event): void {
+  const shown = e["presented"];
+  if (Array.isArray(shown)) {
+    for (const id of shown) {
+      if (typeof id === "string") s.presented.add(id);
+    }
+  }
   const b = e["blocks"];
   if (typeof b === "object" && b !== null) {
     const o = b as Record<string, unknown>;
@@ -174,6 +185,7 @@ export const EVENT_HANDLERS: Record<string, EventHandler> = {
   engage: claimSkill,
   prompt: (s, e) => {
     if (typeof e["count"] === "number") s.promptCount = e["count"];
+    s.presented.clear();
   },
   hook: hookEvent,
   item: itemEvent,
@@ -190,12 +202,17 @@ export const EVENT_HANDLERS: Record<string, EventHandler> = {
   mismatch: () => {
     // no register data
   },
-  resume: claimSkill,
+  // `resume` and `restore` use the set up: a later replay grants it again only for new stops.
+  resume: (s, e) => {
+    s.presented.clear();
+    claimSkill(s, e);
+  },
   suspend: (s) => {
     s.paused = false;
   },
   restore: (s, e) => {
     s.paused = false;
+    s.presented.clear();
     claimSkill(s, e);
   },
   pause: (s) => {
@@ -226,6 +243,7 @@ function freshState(): Replayed {
     hookCheckStop: 0,
     promptCount: 0,
     blocks: { prompt: 0, finish: 0, unlogged: 0 },
+    presented: new Set(),
     paused: false,
     completed: false,
   };

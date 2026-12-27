@@ -1089,3 +1089,10 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Done [assistant]: applied wording the user approved for #210 (REQ-73 open tag, V2), #211 (V7 open tags), #212 (REQ-22 caveat) and #217 (approval note, open-items list, "Issues To File"). Documents only; no requirement behaviour or code changed.
 - Not done [assistant]: #225. No exact REQ-32 or REQ-52 wording is recorded as approved, and the behaviour it would describe (rebuilding the presented set on `resume`) is not built.
 - Not done [assistant]: the [assistant] tags and the list of 44 clauses in section 12 are unchanged; none is marked as confirmed by the user.
+
+## 2026-12-27 (presented set restored on `resume`; Refs #225)
+
+- Done [assistant]: `resume` restores the presented set from the journal's `stop.presented` (Open or Stale items only), with the REQ-32 and REQ-52 sentences the user approved appended. Scenarios S-52k to S-52n2 added. `contract/journal.md`, `conventions.budget_point` and `contract/CHANGES` record it; `tool_schema` stays 6 and `journal_schema` 3.
+- Done [assistant]: a `resume` or `restore` event empties the replayed set, so a second `resume` with no new presentation grants nothing again. REQ-32 words the set as "since the last `prompt` event" and does not mention this; the narrower reading was taken.
+- Measured [assistant]: against a bundle built from main, S-52k, S-52m and S-52n fail; S-52l and S-52n2 pass (they assert limits that already held).
+- Not done [assistant]: the restart notice (the other half of #225), and a live restart in Claude Code.

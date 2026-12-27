@@ -1,0 +1,114 @@
+{
+ "id": "S-52l",
+ "title": "resume with no journalled presentation leaves the allowance at 1: one user resolve is accepted, the second is not",
+ "req": [
+  "REQ-32",
+  "REQ-52"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52l",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "alpha store"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q2",
+    "kind": "question",
+    "text": "beta queue"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q3",
+    "kind": "question",
+    "text": "gamma cache"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-52l",
+    "last_assistant_message": "noted"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52l",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "resume",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q1",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "matches": "budget spent:\\D*1\\D+1",
+   "mention": "user-answer budget spent:"
+  }
+ ]
+}

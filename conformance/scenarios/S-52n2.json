@@ -1,0 +1,303 @@
+{
+ "id": "S-52n2",
+ "title": "a restored presented set is used once: a second restart and resume adds nothing, and neither does a restart and resume after suspend and restore",
+ "req": [
+  "REQ-32",
+  "REQ-52"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52n2",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "alpha store"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q2",
+    "kind": "question",
+    "text": "beta queue"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q3",
+    "kind": "question",
+    "text": "gamma cache"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-52n2",
+    "last_assistant_message": "Q1: alpha store?\nQ2: beta queue?\nQ3: gamma cache?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "last": {
+    "kind": "stop",
+    "presented": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ]
+   }
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52n2",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "resume",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52n2",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "resume",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q1",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "matches": "budget spent:\\D*1\\D+1",
+   "mention": "user-answer budget spent:"
+  },
+  {
+   "call": "end_interview",
+   "args": {
+    "abandon": true,
+    "reason": "set aside"
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52n2",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "alpha store"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q2",
+    "kind": "question",
+    "text": "beta queue"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q3",
+    "kind": "question",
+    "text": "gamma cache"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-52n2",
+    "last_assistant_message": "Q1: alpha store?\nQ2: beta queue?\nQ3: gamma cache?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "last": {
+    "kind": "stop",
+    "presented": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ]
+   }
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-52n2"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-52n2",
+    "id": ""
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52n2",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "resume",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q1",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "matches": "budget spent:\\D*1\\D+1",
+   "mention": "user-answer budget spent:"
+  }
+ ]
+}
