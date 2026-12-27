@@ -35,7 +35,7 @@ def static():
     hooks = json.load(open(os.path.join(ROOT, "plugin", "hooks", "hooks.json")))["hooks"]
     inputs = {h["tool"]: h["input"] for g in hooks.values() for x in g for h in x["hooks"]}
     check(set(inputs["note_prompt"]) == {"session_id", "prompt"}, "note_prompt hook input keys match the scripted prompts")
-    check(set(inputs["check_stop"]) == {"session_id", "last_assistant_message"}, "check_stop hook input keys match the scripted messages")
+    check(set(inputs["check_stop"]) == {"session_id", "last_assistant_message", "background_tasks"}, "check_stop hook input keys match the scripted messages")
     check(set(inputs["skill_started"]) == {"tool_schema", "session_id", "skill"} and inputs["skill_started"]["tool_schema"] == TS,
           "skill_started hook input keys and tool_schema %s match" % TS)
     matchers = [x["matcher"] for g in hooks.values() for x in g if "matcher" in x]

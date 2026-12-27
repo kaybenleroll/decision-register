@@ -1,0 +1,89 @@
+{
+ "id": "S-43za",
+ "title": "while background_tasks lists a subagent a finish attempt with open items is allowed, spends no cap and does not complete the interview; the same attempt without it is blocked",
+ "req": [
+  "REQ-41",
+  "REQ-43"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-43za",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "text-Q1"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-43za",
+    "last_assistant_message": "all done",
+    "background_tasks": "[{\"id\": \"t0\", \"type\": \"shell\", \"status\": \"running\"}, {\"id\": \"t1\", \"type\": \"subagent\", \"status\": \"running\"}]"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "last": {
+    "kind": "stop",
+    "decision": "allow",
+    "classification": "finish",
+    "blocks": {
+     "prompt": 0,
+     "finish": 0,
+     "unlogged": 0
+    }
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-43za",
+    "last_assistant_message": "all done"
+   },
+   "assert": [
+    {
+     "decision_block": true
+    }
+   ]
+  }
+ ]
+}

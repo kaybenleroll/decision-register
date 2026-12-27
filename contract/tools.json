@@ -2817,7 +2817,7 @@
    "mutating": false,
    "rejects_meta": true,
    "engages_pending": false,
-   "description": "Stop hook: records last_seen_session_id, classifies the turn and applies the finish gate (REQ-42, REQ-43), which also flags a parent that has children but fewer than N unless the user parked it (parked_by user) or the user resolved it (source user) (REQ-35). Returns {} to allow or a block decision whose reason names the open items (first 10, text truncated to 120 characters, then `N more` with N the count of open items not listed, e.g. `2 more`, `1 more`; nothing when 10 or fewer are open, REQ-45). Rejects _meta claudecode/toolUseId. Never blocks while paused (REQ-94). Fails open.",
+   "description": "Stop hook: records last_seen_session_id, classifies the turn and applies the finish gate (REQ-42, REQ-43), which also flags a parent that has children but fewer than N unless the user parked it (parked_by user) or the user resolved it (source user) (REQ-35). Returns {} to allow or a block decision whose reason names the open items (first 10, text truncated to 120 characters, then `N more` with N the count of open items not listed, e.g. `2 more`, `1 more`; nothing when 10 or fewer are open, REQ-45). Rejects _meta claudecode/toolUseId. Never blocks while paused (REQ-94). background_tasks is the Stop hook's `${background_tasks}` as a JSON string: while it lists an entry of type subagent or workflow a finish attempt is not blocked and no cap is spent (REQ-43). Fails open.",
    "input": {
     "type": "object",
     "additionalProperties": false,
@@ -2830,6 +2830,9 @@
       "$ref": "#/$defs/nonblank"
      },
      "last_assistant_message": {
+      "type": "string"
+     },
+     "background_tasks": {
       "type": "string"
      }
     }
@@ -2866,6 +2869,16 @@
      {
       "session_id": "s1",
       "last_assistant_message": ""
+     },
+     {
+      "session_id": "s1",
+      "last_assistant_message": "Done.",
+      "background_tasks": "[{\"type\":\"subagent\",\"status\":\"running\"}]"
+     },
+     {
+      "session_id": "s1",
+      "last_assistant_message": "Done.",
+      "background_tasks": ""
      }
     ],
     "input_bad": [
@@ -2874,6 +2887,11 @@
      },
      {
       "last_assistant_message": "x"
+     },
+     {
+      "session_id": "s1",
+      "last_assistant_message": "x",
+      "background_tasks": []
      }
     ],
     "result_good": [
@@ -3562,7 +3580,7 @@
   "check_stop": {
    "none": "result {}: allows and clears prompt_seen",
    "pending": "result {}: allows; the second check stands the interview down",
-   "active": "result {} or a block decision (REQ-42, REQ-43); while paused (REQ-94) every branch still runs (hook event, classifier, presented, complete transition, log writes) but the result is never a block and the block counters do not move; an allowed finish attempt with an empty register stays active",
+   "active": "result {} or a block decision (REQ-42, REQ-43); while paused (REQ-94) every branch still runs (hook event, classifier, presented, complete transition, log writes) but the result is never a block and the block counters do not move; an allowed finish attempt with an empty register stays active; while background_tasks lists a subagent or workflow a finish attempt is not blocked and the block counters do not move (REQ-43)",
    "complete": "result {}: allows every turn"
   },
   "suspend": {

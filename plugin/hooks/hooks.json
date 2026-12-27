@@ -24,7 +24,8 @@
             "tool": "check_stop",
             "input": {
               "session_id": "${session_id}",
-              "last_assistant_message": "${last_assistant_message}"
+              "last_assistant_message": "${last_assistant_message}",
+              "background_tasks": "${background_tasks}"
             }
           }
         ]

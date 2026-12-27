@@ -67,6 +67,23 @@ const TASK_NOTIFICATION_PREFIX = /^<task-notification[>\s]/;
 /** A prompt that begins with this is a typed plugin command, not a user prompt (REQ-41). */
 const COMMAND_PREFIX = "/decision-register:";
 
+/** Background task types whose completion the model is waiting for (REQ-43); shells do not count. */
+const AWAITED_TASK_TYPES: readonly unknown[] = ["subagent", "workflow"];
+
+/** True when the Stop hook's `background_tasks` JSON string lists an awaited task; unreadable is false. */
+function isWaiting(tasks: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(tasks);
+  } catch {
+    return false;
+  }
+  return (
+    Array.isArray(parsed) &&
+    parsed.some((t) => isObject(t) && AWAITED_TASK_TYPES.includes(t["type"]))
+  );
+}
+
 /** True for a prompt the harness injected, which is not a user prompt (REQ-41). */
 function isHarnessInjected(prompt: string): boolean {
   return (
@@ -1421,12 +1438,17 @@ export class App {
 
   /** Hook-facing. Always returns `{}` or a block decision (REQ-42, 43, 45). */
   private checkStop(args: JsonObject): JsonObject {
-    checkKnown(args, ["session_id", "last_assistant_message"]);
+    checkKnown(args, [
+      "session_id",
+      "last_assistant_message",
+      "background_tasks",
+    ]);
     const sessionId = textArg(args, "session_id");
     const message = required(
       "last_assistant_message",
       strArg(args, "last_assistant_message"),
     );
+    const waiting = isWaiting(strArg(args, "background_tasks") ?? "");
     this.sessionChange(sessionId);
     this.lastSeenSessionId = sessionId;
     this.promptSinceStop = false;
@@ -1527,6 +1549,7 @@ export class App {
     }
     if (
       !this.paused &&
+      !waiting &&
       this.blocks.prompt < PROMPT_CAP &&
       this.blocks.finish < FINISH_CAP
     ) {
