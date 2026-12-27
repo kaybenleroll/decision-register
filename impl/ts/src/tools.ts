@@ -200,6 +200,7 @@ function itemJson(i: Item): JsonObject {
     rationale: answered?.rationale ?? null,
     parked_by: parked?.by ?? null,
     park_reason: parked?.reason ?? null,
+    recommendation: i.recommendation,
   };
 }
 
@@ -1140,6 +1141,7 @@ export class App {
       "answer",
       "source",
       "rationale",
+      "recommendation",
     ]);
     const id = optIdArg(args, "id");
     const kind: Kind | undefined = parseKind(
@@ -1161,7 +1163,19 @@ export class App {
       });
     }
     const answer = answerGroup(args, false);
-    const item: NewItem = { id, kind, text, parent, dependsOn, answer };
+    const recommendation =
+      args["recommendation"] === undefined
+        ? null
+        : textArg(args, "recommendation");
+    const item: NewItem = {
+      id,
+      kind,
+      text,
+      parent,
+      dependsOn,
+      answer,
+      recommendation,
+    };
     this.refuseWhileUnfinished();
     // Rule errors, in contract order, leave the state untouched.
     this.register.checkLog(item);
@@ -1186,6 +1200,7 @@ export class App {
       text,
       parent,
       depends_on: dependsOn,
+      ...(recommendation === null ? {} : { recommendation }),
     });
     if (answer !== null) this.emitResolve(logged.id, answer);
     return { id: logged.id, status: logged.status };

@@ -31,7 +31,7 @@ Replay applies the REQ-31 checks (non-blank answer and rationale, single-line ra
 | `engage` | `via` (tool name), `skill` (string, or null) | a pending interview becomes active (REQ-27 rule 3); also a `begin_interview` on an ownerless interview. `skill` is the skill that claimed the interview (REQ-15: `begin_interview` found it pending under another skill, or with no owner), else null |
 | `prompt` | `session_id`, `count` (the interview's prompt count after this prompt) | `note_prompt` while an interview is pending, active or complete (written after that call's `hook` event) |
 | `hook` | `tool` (`note_prompt`, `skill_started`, `check_stop`), `session_id` | exactly one per hook call while an interview is pending, active or complete, written first; the `skill_started` call that starts the interview writes `start` instead and no `hook`. Hook calls while no interview exists write nothing (there is no journal). |
-| `item` | `id`, `item_kind`, `text`, `parent`, `depends_on` | `log_item` |
+| `item` | `id`, `item_kind`, `text`, `parent`, `depends_on`, `recommendation` (optional non-blank string: the advice as it stood when the item was logged; absent when none was given) | `log_item` |
 | `resolve` | `id`, `answer`, `source`, `rationale` | `resolve`, or `log_item` carrying an answer |
 | `park` | `id`, `reason`, `parked_by`, `prompts` (integer: the interview's prompt count at the park; required from `v` 3, absent from `v` 2 lines, which read as 0) | `park`, or the typed `defer` for each id it parks (REQ-97) |
 | `reopen` | `id`, `reason`, `stale` (ids made Stale) | `reopen` |

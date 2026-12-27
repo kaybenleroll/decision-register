@@ -1,0 +1,215 @@
+{
+ "id": "S-30c",
+ "title": "log_item takes an optional recommendation: status returns it, and null without one; it is journalled on the item event, survives a restart with resume and a suspend with restore, stays through reopen and resolve, and a blank one is refused",
+ "req": [
+  "REQ-37"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-30c",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "text-Q1",
+    "recommendation": "take A: cheaper. Confidence high."
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q2",
+    "kind": "question",
+    "text": "text-Q2"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "kind": "question",
+    "text": "t",
+    "recommendation": "  "
+   },
+   "expect": "error",
+   "mention": "recommendation"
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "tree.0.id",
+     "eq": "Q1"
+    },
+    {
+     "path": "tree.0.recommendation",
+     "eq": "take A: cheaper. Confidence high."
+    },
+    {
+     "path": "tree.1.id",
+     "eq": "Q2"
+    },
+    {
+     "path": "tree.1.recommendation",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-30c",
+    "last_assistant_message": "Q1: text-Q1?\nQ2: text-Q2?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "item": 2
+   },
+   "at": {
+    "2": {
+     "kind": "item",
+     "id": "Q1",
+     "recommendation": "take A: cheaper. Confidence high."
+    },
+    "3": {
+     "kind": "item",
+     "id": "Q2"
+    }
+   }
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "resume",
+   "args": {}
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "tree.0.id",
+     "eq": "Q1"
+    },
+    {
+     "path": "tree.0.recommendation",
+     "eq": "take A: cheaper. Confidence high."
+    },
+    {
+     "path": "tree.1.id",
+     "eq": "Q2"
+    },
+    {
+     "path": "tree.1.recommendation",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-30c"
+   }
+  },
+  {
+   "call": "restore",
+   "args": {
+    "session_id": "sess-30c",
+    "id": ""
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "tree.0.id",
+     "eq": "Q1"
+    },
+    {
+     "path": "tree.0.recommendation",
+     "eq": "take A: cheaper. Confidence high."
+    },
+    {
+     "path": "tree.1.id",
+     "eq": "Q2"
+    },
+    {
+     "path": "tree.1.recommendation",
+     "eq": null
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q1",
+    "answer": "B",
+    "source": "model",
+    "rationale": "why"
+   }
+  },
+  {
+   "call": "reopen",
+   "args": {
+    "id": "Q1",
+    "reason": "new fact"
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "tree.0.id",
+     "eq": "Q1"
+    },
+    {
+     "path": "tree.0.recommendation",
+     "eq": "take A: cheaper. Confidence high."
+    },
+    {
+     "path": "tree.1.id",
+     "eq": "Q2"
+    },
+    {
+     "path": "tree.1.recommendation",
+     "eq": null
+    }
+   ]
+  }
+ ]
+}

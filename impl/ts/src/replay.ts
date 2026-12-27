@@ -130,6 +130,7 @@ function itemEvent(s: Replayed, e: Event): void {
   const text = str(e, "text");
   if (!isNonblank(text)) throw new Defect("text must not be blank");
   const deps = e["depends_on"];
+  const advice = strOrNull(e, "recommendation");
   s.register.log({
     id: str(e, "id"),
     kind: kindName,
@@ -139,6 +140,7 @@ function itemEvent(s: Replayed, e: Event): void {
       ? deps.filter((d): d is string => typeof d === "string")
       : [],
     answer: null,
+    recommendation: advice !== null && isNonblank(advice) ? advice : null,
   });
 }
 

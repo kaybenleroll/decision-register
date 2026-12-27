@@ -304,6 +304,9 @@
      "items": {
       "$ref": "#/$defs/id"
      }
+    },
+    "recommendation": {
+     "$ref": "#/$defs/nonblank"
     }
    }
   },
@@ -1095,6 +1098,18 @@
     "reason": "deferred by the user",
     "parked_by": "user",
     "prompts": 2
+   },
+   {
+    "v": 3,
+    "ts": "2026-12-27T10:00:00Z",
+    "seq": 7,
+    "kind": "item",
+    "id": "Q2",
+    "item_kind": "question",
+    "text": "t",
+    "parent": null,
+    "depends_on": [],
+    "recommendation": "r"
    }
   ],
   "bad": [

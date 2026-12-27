@@ -117,6 +117,7 @@ EXPECTED_ERRORS = [  # (tools, precedence check, fragment of message_names); the
     ("log_item", 10, "volunteered-answer cap reached"),
 ]
 OPTIONAL_V2_FIELDS = {"park": {"prompts"}}   # not in `required`: a v 2 line lacks them; the schema requires them at v 3
+OPTIONAL_V3_FIELDS = {"item": {"recommendation"}}   # optional at v 3 as well
 MUTATING = {"log_item", "resolve", "park", "reopen"}
 ENGAGES_PENDING = {"begin_interview", "log_item", "resolve", "park", "reopen"}
 HOOK_FACING = {"note_prompt", "skill_started", "check_stop", "suspend", "restore", "pause", "unpause", "defer"}
@@ -237,8 +238,8 @@ def check_journal(d, fails):
         if sorted(want) != sorted(got):
             fails.append("journal kind %s: journal.md fields %s differ from journal.schema.json %s" % (kind, sorted(want), sorted(got)))
         # `park.prompts` is required from v 3 on (a oneOf on v), absent from v 2 lines (REQ-38 stamp, REQ-97).
-        optional_v2 = OPTIONAL_V2_FIELDS.get(kind, set())
-        if set(sch["required"]) | optional_v2 != set(sch["properties"]) or sch.get("additionalProperties") is not False:
+        optional = OPTIONAL_V2_FIELDS.get(kind, set()) | OPTIONAL_V3_FIELDS.get(kind, set())
+        if set(sch["required"]) | optional != set(sch["properties"]) or sch.get("additionalProperties") is not False:
             fails.append("journal kind %s: every field must be required and additionalProperties false" % kind)
         if sch["properties"]["kind"] != {"const": kind} or sch["properties"]["v"] != {"enum": [2, 3]}:
             fails.append("journal kind %s: envelope kind/v constants wrong" % kind)
