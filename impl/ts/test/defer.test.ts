@@ -29,7 +29,7 @@ const events = (file: string): R[] =>
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l));
-const BEGIN = { tool_schema: 6, skill: "grill-me", mode: "register" };
+const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
 const item = (id: string, extra: R = {}) => ({
   id,
   kind: "question",

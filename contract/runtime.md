@@ -1,6 +1,6 @@
-# Run-time contract (tool_schema 6)
+# Run-time contract (tool_schema 7)
 
-Authority: REQ-61, REQ-77, REQ-80, REQ-27 rule 1, REQ-40, REQ-94 to REQ-99. `tool_schema` is **6** (tools.json). Any change bumps it (CHANGES).
+Authority: REQ-61, REQ-77, REQ-80, REQ-27 rule 1, REQ-40, REQ-94 to REQ-99. `tool_schema` is **7** (tools.json). Any change bumps it (CHANGES).
 
 ## Process start
 

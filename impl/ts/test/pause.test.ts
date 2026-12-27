@@ -24,7 +24,7 @@ const events = (file: string): R[] =>
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l));
-const BEGIN = { tool_schema: 6, skill: "grill-me", mode: "register" };
+const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
 const sid = (s: string) => ({ session_id: s });
 const item = (id: string) => ({ id, kind: "question", text: `t-${id}` });
 const stop = (app: App, msg = "All done.", s = "a"): R =>
@@ -321,7 +321,7 @@ test("pause and unpause while pending record 'interview not active' and leave it
   const dir = projectDir();
   const app = new App();
   call(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "a",
     skill: "grill-me",
   });

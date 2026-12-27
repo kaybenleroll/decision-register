@@ -16,7 +16,7 @@ Every event carries:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `v` | integer | `3`. Events written by a `tool_schema` 6 server carry it. Replay treats a missing `v` as 1 and accepts 1, 2 and 3 (a `v` 2 line is valid, so journals written before journal_schema 3 stay replayable); `v` above 3 fails `resume` and `restore`, naming the 1-based line number, with state unchanged. |
+| `v` | integer | `3`. Events written by a `tool_schema` 6 or later server carry it. Replay treats a missing `v` as 1 and accepts 1, 2 and 3 (a `v` 2 line is valid, so journals written before journal_schema 3 stay replayable); `v` above 3 fails `resume` and `restore`, naming the 1-based line number, with state unchanged. |
 | `ts` | string | RFC 3339 UTC. |
 | `seq` | integer | 1-based, gapless sequence number; `status.last_event` and `resume.last_event` report the last one. |
 | `kind` | string | One of the kinds below. |

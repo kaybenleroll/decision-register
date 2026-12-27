@@ -17,7 +17,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 6,
+    "tool_schema": 7,
     "skill": "query-walkthrough",
     "mode": "register"
    },

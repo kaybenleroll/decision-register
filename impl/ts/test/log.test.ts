@@ -82,7 +82,7 @@ function activeApp(): App {
   const app = new App();
   const r = app.call(
     "begin_interview",
-    { tool_schema: 6, skill: "grill-me", mode: "register" },
+    { tool_schema: 7, skill: "grill-me", mode: "register" },
     true,
   );
   assert.ok(r !== null && !r.isError);

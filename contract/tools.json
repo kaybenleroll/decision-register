@@ -1,5 +1,5 @@
 {
- "tool_schema": 6,
+ "tool_schema": 7,
  "journal_schema": 3,
  "conventions": {
   "transport": "MCP over stdio, newline-delimited JSON-RPC 2.0; tools/call result.content[0].text carries the result.",
@@ -399,19 +399,19 @@
    "examples": {
     "input_good": [
      {
-      "tool_schema": 6,
+      "tool_schema": 7,
       "skill": "grill-me",
       "mode": "register"
      }
     ],
     "input_bad": [
      {
-      "tool_schema": 6,
+      "tool_schema": 7,
       "skill": "grill-me",
       "mode": "plain"
      },
      {
-      "tool_schema": 6,
+      "tool_schema": 7,
       "skill": "grill-me",
       "mode": "register",
       "session_id": "s1"
@@ -1196,7 +1196,7 @@
     "result_good": [
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -1225,7 +1225,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
@@ -1307,7 +1307,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -1345,7 +1345,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "active",
       "interview_id": "iv-20261116T093015Z-a3f9c2d1",
@@ -1374,7 +1374,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -1416,7 +1416,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -1452,7 +1452,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "active",
       "interview_id": "iv-20261116T093015Z-a3f9c2d1",
@@ -1486,7 +1486,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -1517,12 +1517,12 @@
     "result_bad": [
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "state": "none"
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "running",
       "interview_id": null,
@@ -1548,7 +1548,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "ended",
       "interview_id": null,
@@ -1574,7 +1574,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
@@ -1653,7 +1653,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
@@ -1732,7 +1732,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
@@ -1811,7 +1811,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "active",
       "interview_id": "i1",
@@ -1890,7 +1890,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -1916,7 +1916,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -1945,7 +1945,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -1971,7 +1971,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -1998,7 +1998,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -2034,7 +2034,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -2069,7 +2069,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -2098,7 +2098,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -2131,7 +2131,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -2165,7 +2165,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 2,
       "state": "none",
       "interview_id": null,
@@ -2194,7 +2194,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -2222,7 +2222,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -2250,7 +2250,7 @@
      },
      {
       "server_version": "0.1.0",
-      "tool_schema": 6,
+      "tool_schema": 7,
       "journal_schema": 3,
       "state": "none",
       "interview_id": null,
@@ -2700,7 +2700,7 @@
    "examples": {
     "input_good": [
      {
-      "tool_schema": 6,
+      "tool_schema": 7,
       "session_id": "s1",
       "skill": "grill-me"
      }
@@ -2711,7 +2711,7 @@
       "skill": "grill-me"
      },
      {
-      "tool_schema": 6,
+      "tool_schema": 7,
       "session_id": "s1"
      },
      {

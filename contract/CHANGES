@@ -19,6 +19,10 @@ without a valid precedence number.
 
 Log (newest first)
 
+tool_schema 7  (2026-12-27, v0.4.0 unit: issues #203, #226, #276 and the #225 restart notice; REQ-13/37/40/41/43/45/52/77
+amendments)  One bump for the unit, made first; the entries below this line in the same release add to it.
+journal_schema stays 3. A tool_schema 6 skill or hook pin against this server records a version mismatch (REQ-77).
+
 (no bump, 2026-12-27, issue #225, user-approved amendments to REQ-32 and REQ-52)  `resume` restores the presented set
 from the journal's `stop.presented`, so the user-answer allowance after a restart counts the items presented before it.
 journal.md (Compatibility) and tools.json conventions.budget_point say so. No tool name, parameter, result shape,

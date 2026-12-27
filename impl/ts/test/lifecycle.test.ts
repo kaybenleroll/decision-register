@@ -29,7 +29,7 @@ function call(
 const fails = (app: App, name: string, args: unknown, re: RegExp): void =>
   assert.throws(() => call(app, name, args), re);
 
-const BEGIN = { tool_schema: 6, skill: "grill-me", mode: "register" };
+const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
 const hook = (app: App, name: string, args: Record<string, unknown>): R =>
   call(app, name, args, false);
 
@@ -123,7 +123,7 @@ test("abandon with nothing open and mode plain outside pending are refused", () 
 test("a pending interview is stood down by mode plain only", () => {
   const app = new App();
   hook(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "s1",
     skill: "grill-me",
   });
@@ -180,7 +180,7 @@ test("resume and discard refuse: nothing unfinished, or the wrong state", () => 
 test("the second Stop check stands a pending interview down", () => {
   const app = new App();
   hook(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "s3",
     skill: "grill-me",
   });
@@ -200,7 +200,7 @@ test("the second Stop check stands a pending interview down", () => {
 test("an engaged interview is not stood down by later Stop checks", () => {
   const app = new App();
   hook(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "s4",
     skill: "grill-me",
   });
@@ -217,7 +217,7 @@ test("an engaged interview is not stood down by later Stop checks", () => {
 test("a session change ends or suspends the interview and the triggering call acts as with none", () => {
   const app = new App();
   hook(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "a",
     skill: "grill-me",
   });
@@ -251,7 +251,7 @@ test("owner_skill is cleared by a session-change end, the second-Stop stand-down
   const owner = (app: App): unknown => call(app, "status", {})["owner_skill"];
   let app = new App();
   hook(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "o1",
     skill: "grill-me",
   });
@@ -263,7 +263,7 @@ test("owner_skill is cleared by a session-change end, the second-Stop stand-down
   assert.equal(owner(app), null);
   app = new App();
   hook(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "o3",
     skill: "grill-me",
   });
@@ -273,7 +273,7 @@ test("owner_skill is cleared by a session-change end, the second-Stop stand-down
   assert.equal(owner(app), null);
   app = new App();
   hook(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "o4",
     skill: "grill-me",
   });
@@ -286,7 +286,7 @@ test("a session change with nothing open ends normally; a complete one is not do
   hook(app, "note_prompt", { session_id: "a", prompt: "p" });
   const { interview_id: one } = call(app, "begin_interview", BEGIN);
   hook(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "z",
     skill: "other",
   });

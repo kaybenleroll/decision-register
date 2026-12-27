@@ -54,7 +54,7 @@ import {
 
 export type JsonObject = Record<string, unknown>;
 
-const TOOL_SCHEMA = 6;
+const TOOL_SCHEMA = 7;
 const JOURNAL_SCHEMA = 3;
 /** Harness-injected subagent hand-back prompts start with exactly this (REQ-41). */
 const AGENT_MESSAGE_PREFIX = "<agent-message ";

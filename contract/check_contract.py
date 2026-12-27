@@ -284,8 +284,8 @@ def main():
     d = json.load(open(os.path.join(HERE, "tools.json")))
     defs = d["$defs"]
     fails, n_good, n_bad = [], 0, 0
-    if d["tool_schema"] != 6:
-        fails.append("tool_schema is %r, expected 6" % d["tool_schema"])
+    if d["tool_schema"] != 7:
+        fails.append("tool_schema is %r, expected 7" % d["tool_schema"])
     expected = {"begin_interview", "log_item", "resolve", "park", "reopen", "status", "resume",
                 "discard", "end_interview", "note_prompt", "skill_started", "check_stop", "suspend", "restore", "pause", "unpause", "defer"}
     if set(d["tools"]) != expected:
