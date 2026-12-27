@@ -1,0 +1,228 @@
+{
+ "id": "S-52m",
+ "title": "points spent before a resume stay spent: with 1 already used on the current prompt and 3 restored items, two more user resolves are accepted; the restored set counts for that prompt only",
+ "req": [
+  "REQ-32",
+  "REQ-52"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52m",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "x1",
+    "kind": "question",
+    "text": "own item"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "x1",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "x2",
+    "kind": "question",
+    "text": "spare item"
+   }
+  },
+  {
+   "op": "start",
+   "server": "b"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52m-b",
+    "prompt": "my answer is below"
+   },
+   "server": "b"
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 6,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   },
+   "server": "b"
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "alpha store"
+   },
+   "server": "b"
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q2",
+    "kind": "question",
+    "text": "beta queue"
+   },
+   "server": "b"
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q3",
+    "kind": "question",
+    "text": "gamma cache"
+   },
+   "server": "b"
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-52m-b",
+    "last_assistant_message": "Q1: alpha store?\nQ2: beta queue?\nQ3: gamma cache?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ],
+   "server": "b"
+  },
+  {
+   "op": "kill",
+   "server": "b"
+  },
+  {
+   "call": "end_interview",
+   "args": {
+    "abandon": true,
+    "reason": "set aside"
+   }
+  },
+  {
+   "call": "resume",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "active"
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q1",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q2",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q3",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "matches": "budget spent:\\D*3\\D+3",
+   "mention": "user-answer budget spent:"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52m",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q3",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "assert": [
+    {
+     "path": "status",
+     "eq": "Resolved"
+    }
+   ]
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q4",
+    "kind": "question",
+    "text": "delta index"
+   }
+  },
+  {
+   "call": "resolve",
+   "args": {
+    "id": "Q4",
+    "answer": "an",
+    "source": "user",
+    "rationale": "why"
+   },
+   "expect": "error",
+   "matches": "budget spent:\\D*1\\D+1",
+   "mention": "user-answer budget spent:"
+  }
+ ]
+}

@@ -277,6 +277,8 @@ export class App {
   private used = 0;
   private volunteered = 0;
   private promptSinceStop = false;
+  /** The latest prompt received was a typed plugin command (its allowance is zero). */
+  private lastPromptWasCommand = false;
   private presented = new Set<string>();
   private presentedUnknown = false;
   // Block caps (REQ-42), per interview.
@@ -739,12 +741,34 @@ export class App {
     const id = this.pickUnfinished(args, ["id", "skill"]);
     const s = this.claimAndReplay(id);
     this.adopt(id, s, skill === null ? s.skill : skill, "resume", { skill });
+    this.restorePresented(s);
     return {
       interview_id: id,
       state: "active",
       last_event: s.lastSeq,
       items: countsJson(s.register.counts()),
     };
+  }
+
+  /**
+   * After a `resume` (not `restore`), the journal's presented items that are still Open or
+   * Stale count once (REQ-32): towards the current prompt's allowance if the latest prompt
+   * is a user prompt (never lowered, spent points stay spent), else towards the next one.
+   */
+  private restorePresented(s: Replayed): void {
+    const ids = s.register
+      .ordered()
+      .filter(
+        (i) =>
+          s.presented.has(i.id) &&
+          (i.status.kind === "Open" || i.status.kind === "Stale"),
+      )
+      .map((i) => i.id);
+    if (this.anyPrompt && !this.lastPromptWasCommand) {
+      this.allowance = Math.max(this.allowance, 1, ids.length);
+    } else {
+      for (const id of ids) this.presented.add(id);
+    }
   }
 
   /**
@@ -1292,9 +1316,11 @@ export class App {
     // Its answer allowance is zero, so a stale one cannot resolve a just-deferred item.
     if (prompt.startsWith(COMMAND_PREFIX)) {
       this.allowance = 0;
+      this.lastPromptWasCommand = true;
       return {};
     }
     this.anyPrompt = true;
+    this.lastPromptWasCommand = false;
     this.allowance = this.presentedUnknown
       ? UNKNOWN_PRESENTED_ALLOWANCE
       : Math.max(1, this.presented.size);

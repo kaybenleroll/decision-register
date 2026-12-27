@@ -19,6 +19,11 @@ without a valid precedence number.
 
 Log (newest first)
 
+(no bump, 2026-12-27, issue #225, user-approved amendments to REQ-32 and REQ-52)  `resume` restores the presented set
+from the journal's `stop.presented`, so the user-answer allowance after a restart counts the items presented before it.
+journal.md (Compatibility) and tools.json conventions.budget_point say so. No tool name, parameter, result shape,
+journal event shape or matched error text changes, so tool_schema stays 6 and journal_schema stays 3.
+
 (no bump, 2026-12-16, issue #223, user-authorised amendments to REQ-23, REQ-27 and REQ-43)  An allowed finish
 attempt while the register has no items leaves the interview active: no `complete` event, and the decision log is
 written with state active. journal.md "Written when" of `complete` and tools.json state_matrix.check_stop.active
