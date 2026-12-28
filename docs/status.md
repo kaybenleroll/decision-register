@@ -1112,3 +1112,10 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Checked [assistant]: `plugin/README.md` already says `last_command` carries no stamp (#221); no change.
 - Choice [assistant]: the limits section departs from the plan's draft where the code differs. The flat 4 applies when the classifier failed on a message of the model, not on the user's reply; an item also counts as presented without its `Qn:` label (three shared content words); a park recorded as the user's spends the same allowance.
 - Not done [assistant]: the live test of the restore command (LT1); the `restored` path in the skills is dotfiles work.
+
+## 2026-12-28 (v0.4.0 release preparation, the parts that need no live test; Refs #213)
+
+- Done [assistant]: version 0.3.0 to 0.4.0 in `impl/ts/package.json`, `impl/ts/package-lock.json` and `plugin/.claude-plugin/plugin.json`; status and install lines in `README.md` and `plugin/README.md`; "v0.4.0 release notes text" in `docs/release-plan.md`.
+- Measured [assistant]: `check_release.py --tag v0.4.0 --ts` against a bundle built in a worktree: 0 failed. `scripts/test.sh` stops at shellcheck (no mise version set); the steps before it pass, and shellcheck (through `mise x`) and `smoke/check_fixtures.py` pass when run by hand. `selftest_upgrade.py`, `check_sensitive.py` and `check_scratch_refs.py` pass.
+- Measured [assistant]: a bundle built from v0.3.0 rejects `check_stop` with `background_tasks` as an unknown argument, so a 0.4.0 plugin with a 0.3.0 server has no finish gate.
+- Not done [assistant]: the live tests and their evidence; `smoke/upgrade.sh 0.4.0 --run` (only the dry form was run); the tag and the release. The release notes "Known limits" are to be checked against the live-test record. The status lines in `README.md` and `plugin/README.md` say 0.4.0 has no tag or release yet and need changing after publishing, as does `CLAUDE.md`.
