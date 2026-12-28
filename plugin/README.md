@@ -99,6 +99,15 @@ the no-op stub, `status` reports `unavailable`, and the failure is hidden in bot
 (`docs/evidence/live-run-6.md`, single trial each). Check with a `status` call. A failed hook (server not connected) does
 not block the turn.
 
+## Limits of the user-answer check
+
+- `source: user` is not proof. The server checks that you sent a prompt, not that the prompt answered that item, so
+  the model can record an answer as yours. Check the decision log.
+- One reply of yours can resolve (or park) as `source: user` as many items as were presented since your previous
+  prompt, and at least one. On top of that the model can log up to 4 new items per prompt as answers you volunteered.
+  If the server could not classify one of the model's messages since your previous prompt, the first number is 4.
+  After a restart, `resume` can restore the earlier number. A typed `/decision-register:` command gives none.
+
 ## Installing a release from GitHub
 
 Needed on the machine: Claude Code, `git`, `curl`, `node` (tested with 26.15.0) and `python3`. `python3` runs only the
