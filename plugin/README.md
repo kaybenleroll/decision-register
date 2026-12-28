@@ -110,6 +110,9 @@ not block the turn.
 - "all" records every recommendation only if every item counted as presented. An item counts when the model's message
   asks something and either cites its `Qn:` label or shares at least three content words with its text. Labelling every
   item `Qn:` is the reliable way; otherwise some items may need a further reply.
+- Listing counts as asking. If a message that lists open items also asks a question, or a quoted item text contains
+  `?`, the listed items (by `Qn:` label, or by enough of their text) count as presented, even with no recommendation and
+  no request to answer. This widens what your next reply can record.
 
 ## Installing a release from GitHub
 
