@@ -107,6 +107,9 @@ not block the turn.
   prompt, and at least one. On top of that the model can log up to 4 new items per prompt as answers you volunteered.
   If the server could not classify one of the model's messages since your previous prompt, the first number is 4.
   After a restart, `resume` can restore the earlier number. A typed `/decision-register:` command gives none.
+- "all" records every recommendation only if every item counted as presented. An item counts when the model's message
+  asks something and either cites its `Qn:` label or shares at least three content words with its text. Labelling every
+  item `Qn:` is the reliable way; otherwise some items may need a further reply.
 
 ## Installing a release from GitHub
 
