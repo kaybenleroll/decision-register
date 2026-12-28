@@ -4,7 +4,7 @@ Hooks, five typed commands (`commands/`), an MCP server entry (`register`) and a
 contains no skill text and nothing compiled (REQ-12, REQ-15): the `grill-me` skill stays in the user's
 dotfiles, and the server is a separate build.
 
-Status: version 0.3.0 released on 2026-12-22, the latest; it keeps the contract of 0.2.0 (released on 2026-12-09, release unit #179). The unreleased main branch declares `tool_schema` 7 (v0.4.0): its hook pins send 7, so it needs the matching server and a register-mode skill that accepts 7. Version 0.2.0 (unit #187: suspend, restore, pause and defer) declares `tool_schema` 6 and
+Status: version 0.3.0 released on 2026-12-22, the latest; it keeps the contract of 0.2.0 (released on 2026-12-09, release unit #179). The main branch carries version 0.4.0, which has no tag or release yet. It declares `tool_schema` 7 and `journal_schema` 3, and its hook pins send 7, so it needs the matching server and a register-mode skill that accepts 7. Version 0.2.0 (unit #187: suspend, restore, pause and defer) declares `tool_schema` 6 and
 `journal_schema` 3, and its hook pins send 6, so it needs a register-mode skill that accepts 6 (dotfiles; kaybenleroll/dotfiles#750 is closed, PR #756) and the matching server. Pin 0.1.3 (2026-11-26, `tool_schema` 5; "Pinning v0.1.3" below) only to stay on the older contract. The
 TypeScript implementation serves all seventeen tools
 (`contract/tools.json`), including the `check_stop` finish gate and hook-started interviews. `status` reports
@@ -120,9 +120,9 @@ Needed on the machine: Claude Code, `git`, `curl`, `node` (tested with 26.15.0) 
 no-op stub; without it a missing or switched-off server fails to start instead of answering `unavailable`.
 No GitHub account or token is needed (`gh release download` does need one, so the commands use `curl`).
 
-Download the server and verify it (v0.2.0 shown):
+Download the server and verify it. Set `v` to a published release (see the status line above; 0.3.0 shown):
 
-    v=0.2.0
+    v=0.3.0
     d="$HOME/.local/share/decision-register/$v"
     mkdir -p "$d"
     for f in register.mjs SHA256SUMS; do
@@ -134,18 +134,18 @@ Make it findable, in one of two ways: copy `register.mjs` into a directory on th
 (for example `~/.local/bin`), or set `REGISTER_TS_BUNDLE` in the `env` block of `~/.claude/settings.json`, with the
 absolute path written out (`~` and `$HOME` are not shown to expand there):
 
-    "env": { "REGISTER_TS_BUNDLE": "/home/<user>/.local/share/decision-register/0.2.0/register.mjs" }
+    "env": { "REGISTER_TS_BUNDLE": "/home/<user>/.local/share/decision-register/0.3.0/register.mjs" }
 
 Then add the marketplace at the tag, install, and restart the session:
 
-    claude plugin marketplace add kaybenleroll/decision-register@v0.2.0
+    claude plugin marketplace add kaybenleroll/decision-register@v0.3.0
     claude plugin install decision-register@decision-register
 
-Check that `status` reports `server_version` 0.2.0, `tool_schema` 6 and `journal_schema` 3. If a `decision-register`
+Check that `status` reports `server_version` equal to the version you installed, `journal_schema` 3, and `tool_schema` 6 for 0.2.0 and 0.3.0 or 7 for 0.4.0. If a `decision-register`
 marketplace is already configured, read "Upgrading" below first.
 
 Verified on 2026-12-10 (Claude Code 2.1.341, clean Docker container with an empty home directory and no credentials):
-these commands install plugin 0.2.0 from GitHub, and its launcher, driven over stdio, reports the values above with
+these commands, with 0.2.0 in place of the version, install plugin 0.2.0 from GitHub, and its launcher, driven over stdio, reports the values for 0.2.0 with
 either way of finding the bundle. Not run there: a Claude Code session (it needs a login), so the session's reading of
 the `env` block and its `PATH` is not covered by this test.
 
@@ -189,8 +189,8 @@ not with those commands by hand.
 ### Steps
 
 1. Suspend any interview in progress (`/decision-register:suspend`), then close all Claude Code sessions.
-2. If `REGISTER_TS_BUNDLE` points at a versioned `register.mjs`, as "Installing a release from GitHub" sets it up for
-   v0.2.0, unset it, in your shell and in the `env` block of your settings. If you put the v0.2.0 `register.mjs` on
+2. If `REGISTER_TS_BUNDLE` points at a versioned `register.mjs`, as "Installing a release from GitHub" sets it up,
+   unset it, in your shell and in the `env` block of your settings. If you put the v0.2.0 `register.mjs` on
    `PATH` instead, remove or replace it ("Which server runs afterwards" below).
 3. In a new, empty directory, fetch the script from the newest release and verify it:
 
