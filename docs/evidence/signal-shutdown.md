@@ -142,3 +142,16 @@ Measured 2026-11-25, branch binaries (Rust release `register-rs` built with `car
 - Signal before end of input (`probe104.py sig`: SIGTERM to the process group with stdin open and idle after `begin_interview` and a `log_item`): Rust exit 143, 0.00 s after the signal, pid file gone, one `decision-*.md`. Unchanged. The S-27f to S-27n scenarios also pass (conformance 155 of 155).
 
 Not covered: a SIGKILL during the wait (not run; the stalled cells assert that the journal is flushed before the wait, and a revert test that moves the flush after the wait makes them fail, so the flush-first order is guarded, but no SIGKILL was sent); the reply queue is unbounded in memory for a client that keeps sending and never reads (accepted, as in TypeScript).
+
+## 10. Interactive TUI close, 2026-12-27 (issue #213)
+
+Date 2026-12-27, Claude Code 2.1.358, model haiku, one trial per route. An interactive `claude` ran under tmux with a development bundle of the register (`tool_schema` 6) loaded by `--mcp-config`, not through the installed plugin. Each session held one open item and was idle when closed. The driver scripts, journals and decision logs were not kept.
+
+| Close | Journal | Pid file | Decision log, `end_kind` | `resume` by a fresh server |
+|---|---|---|---|---|
+| `/exit` | kept | removed | written, `interrupted` | resumed |
+| Ctrl-C twice | kept | removed | written, `interrupted` | resumed |
+| terminal closed (`tmux kill-session`) | kept | removed | written, `interrupted` | resumed |
+
+This supersedes the "interactive TUI" entries in sections 6, 7 and 8 for an idle session only. Not verified: a close during a turn, a close of the host terminal window, the installed plugin route, whether the signal budget is configurable or differs from `-p`, and a very large unflushed queue.
+
