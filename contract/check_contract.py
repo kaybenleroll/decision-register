@@ -117,6 +117,7 @@ EXPECTED_ERRORS = [  # (tools, precedence check, fragment of message_names); the
     ("log_item", 10, "volunteered-answer cap reached"),
 ]
 OPTIONAL_V2_FIELDS = {"park": {"prompts"}}   # not in `required`: a v 2 line lacks them; the schema requires them at v 3
+OPTIONAL_V3_FIELDS = {"item": {"recommendation"}}   # optional at v 3 as well
 MUTATING = {"log_item", "resolve", "park", "reopen"}
 ENGAGES_PENDING = {"begin_interview", "log_item", "resolve", "park", "reopen"}
 HOOK_FACING = {"note_prompt", "skill_started", "check_stop", "suspend", "restore", "pause", "unpause", "defer"}
@@ -124,7 +125,8 @@ ENUMS = {"kind": ["question", "subquestion", "decision"], "source": ["user", "mo
          "status": ["Open", "Resolved", "Parked", "Stale"], "state": ["none", "pending", "active", "complete"]}
 ITEM_STATUS_CONSTS = ["Open", "Stale", "Parked", "Resolved"]
 STATUS_REQUIRED = {"server_version", "tool_schema", "journal_schema", "state", "interview_id", "owner_skill", "items", "tree", "hook_health",
-                   "last_event", "resumable", "version_mismatch", "decision_log", "write_error", "suspended", "last_command", "paused"}
+                   "last_event", "resumable", "version_mismatch", "decision_log", "write_error", "suspended", "last_command", "paused",
+                   "classifier_error", "claim_error"}
 EXAMPLE_FLOORS = {  # input_good, input_bad, result_good, result_bad
     "begin_interview": [1, 4, 3, 5], "log_item": [3, 11, 2, 3], "resolve": [1, 5, 1, 2], "park": [1, 3, 1, 2],
     "reopen": [1, 2, 1, 1], "status": [1, 1, 8, 19], "resume": [2, 2, 1, 2], "discard": [2, 3, 1, 1],
@@ -237,8 +239,8 @@ def check_journal(d, fails):
         if sorted(want) != sorted(got):
             fails.append("journal kind %s: journal.md fields %s differ from journal.schema.json %s" % (kind, sorted(want), sorted(got)))
         # `park.prompts` is required from v 3 on (a oneOf on v), absent from v 2 lines (REQ-38 stamp, REQ-97).
-        optional_v2 = OPTIONAL_V2_FIELDS.get(kind, set())
-        if set(sch["required"]) | optional_v2 != set(sch["properties"]) or sch.get("additionalProperties") is not False:
+        optional = OPTIONAL_V2_FIELDS.get(kind, set()) | OPTIONAL_V3_FIELDS.get(kind, set())
+        if set(sch["required"]) | optional != set(sch["properties"]) or sch.get("additionalProperties") is not False:
             fails.append("journal kind %s: every field must be required and additionalProperties false" % kind)
         if sch["properties"]["kind"] != {"const": kind} or sch["properties"]["v"] != {"enum": [2, 3]}:
             fails.append("journal kind %s: envelope kind/v constants wrong" % kind)
@@ -284,8 +286,8 @@ def main():
     d = json.load(open(os.path.join(HERE, "tools.json")))
     defs = d["$defs"]
     fails, n_good, n_bad = [], 0, 0
-    if d["tool_schema"] != 6:
-        fails.append("tool_schema is %r, expected 6" % d["tool_schema"])
+    if d["tool_schema"] != 7:
+        fails.append("tool_schema is %r, expected 7" % d["tool_schema"])
     expected = {"begin_interview", "log_item", "resolve", "park", "reopen", "status", "resume",
                 "discard", "end_interview", "note_prompt", "skill_started", "check_stop", "suspend", "restore", "pause", "unpause", "defer"}
     if set(d["tools"]) != expected:

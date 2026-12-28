@@ -1,0 +1,162 @@
+{
+ "id": "S-52q",
+ "title": "the notice writes no journal event and resumes nothing, and is not repeated on the next prompt; a further server process gives it again",
+ "req": [
+  "REQ-13",
+  "REQ-41",
+  "REQ-52"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52q",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "text-Q1"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-52q",
+    "last_assistant_message": "Q1: text-Q1?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "start": 1,
+    "hook": 1,
+    "prompt": 0,
+    "resume": 0
+   }
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52q",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    },
+    {
+     "path": "hookSpecificOutput.hookEventName",
+     "eq": "UserPromptSubmit"
+    },
+    {
+     "path": "hookSpecificOutput.additionalContext",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52q",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ]
+  },
+  {
+   "op": "journal",
+   "action": "load"
+  },
+  {
+   "op": "journal",
+   "action": "assert_events",
+   "count": {
+    "start": 1,
+    "hook": 1,
+    "prompt": 0,
+    "resume": 0
+   }
+  },
+  {
+   "call": "status",
+   "args": {},
+   "assert": [
+    {
+     "path": "state",
+     "eq": "none"
+    },
+    {
+     "path": "resumable.0.interview_id",
+     "eq": "$iid"
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52q",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    },
+    {
+     "path": "hookSpecificOutput.hookEventName",
+     "eq": "UserPromptSubmit"
+    },
+    {
+     "path": "hookSpecificOutput.additionalContext",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    }
+   ]
+  }
+ ]
+}

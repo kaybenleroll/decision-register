@@ -28,7 +28,7 @@ function call(app: App, name: string, args: unknown = {}): R {
   return JSON.parse(r.text);
 }
 
-const begin = { tool_schema: 6, skill: "grill-me", mode: "register" };
+const begin = { tool_schema: 7, skill: "grill-me", mode: "register" };
 
 /** Field 22 (starttime) of /proc/self/stat, read here independently of src/pidfile.ts. */
 function ownStartTime(): number {
@@ -177,7 +177,7 @@ test("discard in pending leaves the pending interview alone", () => {
   const app = new App();
   app.call(
     "skill_started",
-    { tool_schema: 6, session_id: "s", skill: "grill-me" },
+    { tool_schema: 7, session_id: "s", skill: "grill-me" },
     false,
   );
   const pending = call(app, "status");
@@ -348,7 +348,7 @@ test("resume while pending stands the pending interview down after success", () 
   const app = new App();
   app.call(
     "skill_started",
-    { tool_schema: 6, session_id: "s", skill: "grill-me" },
+    { tool_schema: 7, session_id: "s", skill: "grill-me" },
     false,
   );
   const pendingId = call(app, "status")["interview_id"];

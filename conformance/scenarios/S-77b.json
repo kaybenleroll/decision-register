@@ -15,20 +15,20 @@
    "expect": "error",
    "mention": [
     "3",
-    "6"
+    "7"
    ]
   },
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 7,
+    "tool_schema": 8,
     "skill": "grill-me",
     "mode": "register"
    },
    "expect": "error",
    "mention": [
-    "7",
-    "6"
+    "8",
+    "7"
    ]
   },
   {
@@ -50,8 +50,8 @@
     {
      "path": "version_mismatch",
      "eq": {
-      "plugin_tool_schema": 7,
-      "server_tool_schema": 6
+      "plugin_tool_schema": 8,
+      "server_tool_schema": 7
      }
     }
    ]
@@ -59,7 +59,7 @@
   {
    "call": "skill_started",
    "args": {
-    "tool_schema": 6,
+    "tool_schema": 7,
     "session_id": "sess-77b",
     "skill": "grill-me"
    }
@@ -87,7 +87,7 @@
    "expect": "error",
    "mention": [
     "3",
-    "6"
+    "7"
    ]
   },
   {
@@ -115,7 +115,7 @@
      "path": "version_mismatch",
      "eq": {
       "plugin_tool_schema": 3,
-      "server_tool_schema": 6
+      "server_tool_schema": 7
      }
     }
    ]
@@ -135,7 +135,7 @@
   {
    "call": "begin_interview",
    "args": {
-    "tool_schema": 6,
+    "tool_schema": 7,
     "skill": "grill-me",
     "mode": "register"
    },

@@ -9,7 +9,7 @@
   {
    "call": "skill_started",
    "args": {
-    "tool_schema": 6,
+    "tool_schema": 7,
     "session_id": "sess-20e",
     "skill": "query-walkthrough"
    }

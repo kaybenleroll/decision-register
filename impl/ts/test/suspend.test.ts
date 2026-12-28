@@ -44,7 +44,7 @@ const lines = (file: string): R[] =>
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l));
-const BEGIN = { tool_schema: 6, skill: "grill-me", mode: "register" };
+const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
 const sid = (s: string) => ({ session_id: s });
 const item = (id: string) => ({ id, kind: "question", text: `t-${id}` });
 const lastCommand = (app: App): R => call(app, "status")["last_command"];
@@ -103,7 +103,7 @@ test("suspend refuses with nothing to suspend: none, pending, all Resolved; resu
   assert.deepEqual(lastCommand(app).errors, ["nothing to suspend"]);
   assert.equal(lastCommand(app).ok, false);
   call(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "a",
     skill: "grill-me",
   });
@@ -309,7 +309,7 @@ test("restore from pending replaces the pending interview (stood_down, replaced 
   const id = open(app);
   call(app, "suspend", sid("a"));
   call(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "a",
     skill: "grill-me",
   });

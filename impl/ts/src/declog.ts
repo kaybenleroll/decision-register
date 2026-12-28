@@ -57,16 +57,21 @@ const isDir = (p: string): boolean => {
 
 function itemLines(i: Item): string[] {
   const s = i.status;
-  const head = `- ${i.id} (${i.kind}, ${s.kind}): ${i.text}`;
+  const head = [`- ${i.id} (${i.kind}, ${s.kind}): ${i.text}`];
+  if (i.recommendation !== null) {
+    head.push(`  - recommendation when logged: ${i.recommendation}`);
+  }
   if (s.kind === "Resolved" || s.kind === "Stale") {
     return [
-      head,
+      ...head,
       `  - answer (${s.answer.source}): ${s.answer.text}`,
       `  - rationale: ${s.answer.rationale}`,
     ];
   }
-  if (s.kind === "Parked") return [head, `  - parked by ${s.by}: ${s.reason}`];
-  return [head];
+  if (s.kind === "Parked") {
+    return [...head, `  - parked by ${s.by}: ${s.reason}`];
+  }
+  return head;
 }
 
 export function render(snap: LogSnapshot): string {

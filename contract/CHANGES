@@ -19,6 +19,20 @@ without a valid precedence number.
 
 Log (newest first)
 
+tool_schema 7  (2026-12-27, v0.4.0 unit: issues #203, #226, #276 and the #225 restart notice; REQ-13/37/40/41/43/45/52/77
+amendments)  One bump for the unit, made first; the entries below this line in the same release add to it.
+journal_schema stays 3. A tool_schema 6 skill or hook pin against this server records a version mismatch (REQ-77).
+(#203) log_item takes an optional `recommendation` (non-blank string); every item in status.tree carries
+`recommendation` (string or null); the journal `item` event carries it when given; the decision log shows it as
+"recommendation when logged". It is never updated. Options considered and tags are not added.
+(#226) check_stop takes an optional `background_tasks` (the Stop hook's JSON string), and the plugin's Stop hook
+passes it: while it lists a subagent or workflow, the finish-attempt block is not made and no cap is spent.
+(#276) status gains the required fields `classifier_error` and `claim_error` (string or null), in memory only.
+(#225) note_prompt's result may be the restart notice (`systemMessage` and
+`hookSpecificOutput.additionalContext`) while no interview is active and an unfinished journal of the calling session
+has no live owner; once per journal per server process. A suspended journal gives none.
+tools/list ceilings raised to the measured 15,107 (all) and 9,179 (model) characters.
+
 (no bump, 2026-12-27, issue #225, user-approved amendments to REQ-32 and REQ-52)  `resume` restores the presented set
 from the journal's `stop.presented`, so the user-answer allowance after a restart counts the items presented before it.
 journal.md (Compatibility) and tools.json conventions.budget_point say so. No tool name, parameter, result shape,

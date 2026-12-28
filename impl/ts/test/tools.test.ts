@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import pkg from "../package.json" with { type: "json" };
-import { projectKey } from "../src/journal.ts";
+import { projectDir, projectKey } from "../src/journal.ts";
 import { App, HOOK_FACING } from "../src/tools.ts";
 import { sandboxEach } from "./support.ts";
 
@@ -56,7 +56,7 @@ const fails = (
     typeof want === "string" ? { message: want } : want,
   );
 
-const BEGIN = { tool_schema: 6, skill: "grill-me", mode: "register" };
+const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
 
 function started(): App {
   const app = new App();
@@ -81,7 +81,7 @@ test("begin is idempotent and checks the schema version", () => {
     app,
     "begin_interview",
     { ...BEGIN, tool_schema: 3 },
-    "tool_schema mismatch: plugin 3, server 6",
+    "tool_schema mismatch: plugin 3, server 7",
   );
   assert.equal(
     call(app, "status", {})["version_mismatch"].plugin_tool_schema,
@@ -239,7 +239,7 @@ test("status carries every contract field and a consistent tree", () => {
   call(app, "resolve", { id: "a", ...ANS });
   const s = call(app, "status", {});
   assert.equal(s["server_version"], pkg.version);
-  assert.equal(s["tool_schema"], 6);
+  assert.equal(s["tool_schema"], 7);
   assert.equal(s["journal_schema"], 3);
   assert.equal(s["state"], "active");
   assert.equal(s["interview_id"], id);
@@ -302,7 +302,7 @@ test("hook-facing tools reject a model-style call and change nothing", () => {
   const before = call(app, "status", {});
   for (const [name, args] of [
     ["note_prompt", { session_id: "s", prompt: "p" }],
-    ["skill_started", { tool_schema: 6, session_id: "s", skill: "grill-me" }],
+    ["skill_started", { tool_schema: 7, session_id: "s", skill: "grill-me" }],
     ["check_stop", { session_id: "s", last_assistant_message: "done" }],
   ] as const) {
     const r = app.call(name, args, true);
@@ -421,18 +421,18 @@ test("skill_started: returns {}, counts while an interview exists, flags mismatc
   const app = new App();
   const ss = (tool_schema: number, skill = "grill-me"): R =>
     call(app, "skill_started", { tool_schema, session_id: "s1", skill });
-  assert.deepEqual(ss(6, "other-skill"), {});
+  assert.deepEqual(ss(7, "other-skill"), {});
   assert.equal(call(app, "status", {})["hook_health"].skill_started, 0);
   call(app, "begin_interview", BEGIN);
-  assert.deepEqual(ss(6), {});
+  assert.deepEqual(ss(7), {});
   assert.deepEqual(ss(3), {});
   let st = call(app, "status", {});
   assert.equal(st["hook_health"].skill_started, 2);
   assert.deepEqual(st["version_mismatch"], {
     plugin_tool_schema: 3,
-    server_tool_schema: 6,
+    server_tool_schema: 7,
   });
-  ss(6);
+  ss(7);
   st = call(app, "status", {});
   assert.equal(st["version_mismatch"], null);
   assert.equal(st["state"], "active");
@@ -455,13 +455,13 @@ test("skill_started validates its arguments", () => {
   fails(
     app,
     "skill_started",
-    { tool_schema: 6, skill: "g" },
+    { tool_schema: 7, skill: "g" },
     "invalid arguments: missing required parameter session_id",
   );
   fails(
     app,
     "skill_started",
-    { tool_schema: 6, session_id: "s" },
+    { tool_schema: 7, session_id: "s" },
     "invalid arguments: missing required parameter skill",
   );
 });
@@ -473,7 +473,7 @@ test("hook calls record the last seen session id; an agent-message does not", ()
   assert.equal(app.lastSeen, "s1");
   call(app, "note_prompt", { session_id: "s2", prompt: "<agent-message x" });
   assert.equal(app.lastSeen, "s1");
-  call(app, "skill_started", { tool_schema: 6, session_id: "s3", skill: "g" });
+  call(app, "skill_started", { tool_schema: 7, session_id: "s3", skill: "g" });
   assert.equal(app.lastSeen, "s3");
 });
 
@@ -505,7 +505,7 @@ test("skill_started lists exactly grill-me and query-walkthrough", () => {
   ]) {
     const app = new App();
     call(app, "skill_started", {
-      tool_schema: 6,
+      tool_schema: 7,
       session_id: "s",
       skill: name,
     });
@@ -513,7 +513,7 @@ test("skill_started lists exactly grill-me and query-walkthrough", () => {
   }
   const app = new App();
   call(app, "skill_started", {
-    tool_schema: 6,
+    tool_schema: 7,
     session_id: "s",
     skill: "query-walkthrough",
   });
@@ -530,10 +530,10 @@ test("a listed skill starts a pending interview, even on a mismatch", () => {
   assert.equal(call(app, "status", {})["state"], "pending");
   assert.deepEqual(call(app, "status", {})["version_mismatch"], {
     plugin_tool_schema: 3,
-    server_tool_schema: 6,
+    server_tool_schema: 7,
   });
   const r = call(app, "begin_interview", {
-    tool_schema: 6,
+    tool_schema: 7,
     skill: "x",
     mode: "register",
   });
@@ -543,7 +543,7 @@ test("a listed skill starts a pending interview, even on a mismatch", () => {
 
 test("begin_interview claims a pending or ownerless interview; an active owned one keeps its owner (REQ-15)", () => {
   const sk = (app: App, skill: string): R =>
-    call(app, "skill_started", { tool_schema: 6, session_id: "s", skill });
+    call(app, "skill_started", { tool_schema: 7, session_id: "s", skill });
   const owner = (app: App): unknown => call(app, "status", {})["owner_skill"];
   const begin = (app: App, skill: string): R =>
     call(app, "begin_interview", { ...BEGIN, skill });
@@ -609,7 +609,7 @@ test("begin_interview claims a pending or ownerless interview; an active owned o
 
 test("status.owner_skill: null with no interview, the starting skill after a hook or begin start, null for an implicit start, unchanged by a guest, null after end (REQ-15)", () => {
   const sk = (app: App, skill: string): R =>
-    call(app, "skill_started", { tool_schema: 6, session_id: "s", skill });
+    call(app, "skill_started", { tool_schema: 7, session_id: "s", skill });
   const owner = (app: App): unknown => call(app, "status", {})["owner_skill"];
   let app = new App();
   assert.equal(owner(app), null);
@@ -766,7 +766,7 @@ test("guard: the stop gate does not list a user-resolved under-sized parent", ()
 test("guard: begin_interview rejects a bad mode", () => {
   for (const mode of [undefined, "plain", "Register", "", 1]) {
     const app = new App();
-    const args: R = { tool_schema: 6, skill: "grill-me" };
+    const args: R = { tool_schema: 7, skill: "grill-me" };
     if (mode !== undefined) args["mode"] = mode;
     const t = text(app, "begin_interview", args);
     if (mode === undefined)
@@ -786,7 +786,7 @@ test("guard: begin_interview rejects a bad mode", () => {
 test("guard: begin_interview rejects a blank or missing skill", () => {
   for (const skill of [undefined, "", "   "]) {
     const app = new App();
-    const args: R = { tool_schema: 6, mode: "register" };
+    const args: R = { tool_schema: 7, mode: "register" };
     if (skill !== undefined) args["skill"] = skill;
     const r = app.call("begin_interview", args, true);
     assert.equal(r?.isError, true, String(skill));
@@ -971,4 +971,60 @@ test("boundary: depends_on empty, duplicated, missing or malformed", () => {
     /depends_on must be an array of ids/,
   );
   assert.equal(call(app, "status", {})["items"].open, 3);
+});
+
+test("status.classifier_error names a thrown classifier, without its message, until a classification succeeds", () => {
+  const app = started();
+  q(app, "q1");
+  const good = app.classifier;
+  app.classifier = () => {
+    throw new TypeError("secret text");
+  };
+  const stop = { session_id: "s", last_assistant_message: "done" };
+  call(app, "check_stop", stop);
+  assert.equal(
+    call(app, "status", {})["classifier_error"],
+    "classifier failed (TypeError)",
+  );
+  app.classifier = good;
+  call(app, "check_stop", stop);
+  assert.equal(call(app, "status", {})["classifier_error"], null);
+});
+
+test("status.claim_error reports a failed pid-file claim, without a path, until a claim succeeds", {
+  skip: process.getuid?.() === 0,
+}, () => {
+  const app = new App();
+  const dir = projectDir();
+  mkdirSync(dir, { recursive: true });
+  chmodSync(dir, 0o500);
+  try {
+    call(app, "begin_interview", BEGIN);
+    assert.equal(call(app, "status", {})["claim_error"], "EACCES (open)");
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+  call(app, "end_interview", {});
+  assert.equal(call(app, "status", {})["claim_error"], "EACCES (open)");
+  call(app, "begin_interview", BEGIN);
+  assert.equal(call(app, "status", {})["claim_error"], null);
+});
+
+test("status.claim_error is set when resume cannot claim an unfinished journal", {
+  skip: process.getuid?.() === 0,
+}, () => {
+  const first = started();
+  q(first, "q1");
+  first.onEof();
+  const app = new App();
+  const dir = projectDir();
+  chmodSync(dir, 0o500);
+  try {
+    fails(app, "resume", {}, /cannot claim .*EACCES/);
+    assert.match(call(app, "status", {})["claim_error"], /^EACCES \(\w+\)$/);
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+  call(app, "resume", {});
+  assert.equal(call(app, "status", {})["claim_error"], null);
 });

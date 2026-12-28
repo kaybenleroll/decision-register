@@ -54,7 +54,7 @@ import {
 
 export type JsonObject = Record<string, unknown>;
 
-const TOOL_SCHEMA = 6;
+const TOOL_SCHEMA = 7;
 const JOURNAL_SCHEMA = 3;
 /** Harness-injected subagent hand-back prompts start with exactly this (REQ-41). */
 const AGENT_MESSAGE_PREFIX = "<agent-message ";
@@ -66,6 +66,27 @@ const TASK_NOTIFICATION_PREFIX = /^<task-notification[>\s]/;
 
 /** A prompt that begins with this is a typed plugin command, not a user prompt (REQ-41). */
 const COMMAND_PREFIX = "/decision-register:";
+
+/** Background task types whose completion the model is waiting for (REQ-43); shells do not count. */
+const AWAITED_TASK_TYPES: readonly unknown[] = ["subagent", "workflow"];
+
+/** True when the Stop hook's `background_tasks` JSON string lists an awaited task; unreadable is false. */
+function isWaiting(tasks: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(tasks);
+  } catch {
+    return false;
+  }
+  return (
+    Array.isArray(parsed) &&
+    parsed.some((t) => isObject(t) && AWAITED_TASK_TYPES.includes(t["type"]))
+  );
+}
+
+/** The restart notice (REQ-13): shown to the user and given to the model. */
+const RESTART_NOTICE =
+  "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer.";
 
 /** True for a prompt the harness injected, which is not a user prompt (REQ-41). */
 function isHarnessInjected(prompt: string): boolean {
@@ -200,7 +221,18 @@ function itemJson(i: Item): JsonObject {
     rationale: answered?.rationale ?? null,
     parked_by: parked?.by ?? null,
     park_reason: parked?.reason ?? null,
+    recommendation: i.recommendation,
   };
+}
+
+/** The session a journal is bound to after replay; null if none or unreadable. */
+function boundTo(id: string): string | null {
+  try {
+    const r = replay(readFileSync(join(projectDir(), `${id}.jsonl`), "utf8"));
+    return r.ok ? r.state.sessionId : null;
+  } catch {
+    return null;
+  }
 }
 
 /** `iv-YYYYMMDDTHHMMSSZ-<8 hex>`. */
@@ -271,6 +303,11 @@ export class App {
   /** Recorded from every hook call that carries a session id (REQ-27 rule 1). */
   private lastSeenSessionId: string | null = null;
   private versionMismatch: { plugin: number; server: number } | null = null;
+  // status diagnostics (REQ-45): server state, kept across interviews.
+  private classifierError: string | null = null;
+  private claimError: string | null = null;
+  /** Unfinished journals already announced by this process (REQ-13): once each. */
+  private readonly announced = new Set<string>();
   // User-answer rule (REQ-32 to 34, 44). Survives an interview start.
   private anyPrompt = false;
   private allowance = 0;
@@ -388,9 +425,11 @@ export class App {
       const made = journal.createPidFile();
       if (made === "created") {
         journal.adoptPidFile();
+        this.claimError = null;
       } else if (made !== "taken") {
         // Fail open: the interview runs without a pid file (so it looks unowned).
         log("creating the pid file failed", made.failed);
+        this.claimError = describeError(made.failed);
       } else {
         id = newInterviewId();
         journal = new Journal(id);
@@ -788,10 +827,12 @@ export class App {
         throw new ClaimError("journal already claimed");
       }
       claim(dir, id, seen);
+      this.claimError = null;
     } catch (e) {
       if (e instanceof ClaimError) throw new ToolError(e.message);
       // A ClaimFsError names the fs failure (code and syscall), not "already claimed".
       log("claim failed", e);
+      this.claimError = describeError(e);
       throw new ToolError(`cannot claim ${id}: ${describeError(e)}`);
     }
     const file = join(dir, `${id}.jsonl`);
@@ -1140,6 +1181,7 @@ export class App {
       "answer",
       "source",
       "rationale",
+      "recommendation",
     ]);
     const id = optIdArg(args, "id");
     const kind: Kind | undefined = parseKind(
@@ -1161,7 +1203,19 @@ export class App {
       });
     }
     const answer = answerGroup(args, false);
-    const item: NewItem = { id, kind, text, parent, dependsOn, answer };
+    const recommendation =
+      args["recommendation"] === undefined
+        ? null
+        : textArg(args, "recommendation");
+    const item: NewItem = {
+      id,
+      kind,
+      text,
+      parent,
+      dependsOn,
+      answer,
+      recommendation,
+    };
     this.refuseWhileUnfinished();
     // Rule errors, in contract order, leave the state untouched.
     this.register.checkLog(item);
@@ -1186,6 +1240,7 @@ export class App {
       text,
       parent,
       depends_on: dependsOn,
+      ...(recommendation === null ? {} : { recommendation }),
     });
     if (answer !== null) this.emitResolve(logged.id, answer);
     return { id: logged.id, status: logged.status };
@@ -1297,6 +1352,8 @@ export class App {
       })),
       last_command: this.lastCommand,
       paused: this.paused,
+      classifier_error: this.classifierError,
+      claim_error: this.claimError,
     };
   }
 
@@ -1331,7 +1388,7 @@ export class App {
     this.presentedUnknown = false;
     if (this.state === "none") {
       this.promptSeen = true;
-      return {};
+      return this.restartNotice(sessionId);
     }
     this.hookNotePrompt += 1;
     this.promptCount += 1;
@@ -1339,6 +1396,27 @@ export class App {
     this.emit("hook", { tool: "note_prompt", session_id: sessionId });
     this.emit("prompt", { session_id: sessionId, count: this.promptCount });
     return {};
+  }
+
+  /**
+   * The `note_prompt` result while no interview is active: the notice when an unfinished
+   * journal with no live owner is bound to this session and has not been announced, else
+   * `{}`. It resumes and journals nothing, and fails open: a journal that cannot be read
+   * or replayed is not announced.
+   */
+  private restartNotice(sessionId: string): JsonObject {
+    const found = this.resumable()
+      .map((j) => j.interview_id)
+      .filter((id) => !this.announced.has(id) && boundTo(id) === sessionId);
+    if (found.length === 0) return {};
+    for (const id of found) this.announced.add(id);
+    return {
+      systemMessage: RESTART_NOTICE,
+      hookSpecificOutput: {
+        hookEventName: "UserPromptSubmit",
+        additionalContext: RESTART_NOTICE,
+      },
+    };
   }
 
   /**
@@ -1406,12 +1484,17 @@ export class App {
 
   /** Hook-facing. Always returns `{}` or a block decision (REQ-42, 43, 45). */
   private checkStop(args: JsonObject): JsonObject {
-    checkKnown(args, ["session_id", "last_assistant_message"]);
+    checkKnown(args, [
+      "session_id",
+      "last_assistant_message",
+      "background_tasks",
+    ]);
     const sessionId = textArg(args, "session_id");
     const message = required(
       "last_assistant_message",
       strArg(args, "last_assistant_message"),
     );
+    const waiting = isWaiting(strArg(args, "background_tasks") ?? "");
     this.sessionChange(sessionId);
     this.lastSeenSessionId = sessionId;
     this.promptSinceStop = false;
@@ -1455,10 +1538,13 @@ export class App {
           status: i.status.kind,
         })),
       );
+      this.classifierError = null;
     } catch (e) {
       // Fail open (REQ-50): an unclassifiable message is allowed through as "unknown".
       // The log line is the visible signal that the gate degraded.
       log("classifier failed", e);
+      const name = e instanceof Error ? e.name : typeof e;
+      this.classifierError = `classifier failed (${name})`;
       cls = { kind: "unknown" };
     }
     if (cls.kind === "empty") {
@@ -1512,6 +1598,7 @@ export class App {
     }
     if (
       !this.paused &&
+      !waiting &&
       this.blocks.prompt < PROMPT_CAP &&
       this.blocks.finish < FINISH_CAP
     ) {

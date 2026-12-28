@@ -150,6 +150,7 @@ test("render() writes each item status with its head, answer, rationale and park
       text: "open one",
       parent: null,
       dependsOn: [],
+      recommendation: null,
       status: { kind: "Open" },
     },
     {
@@ -158,6 +159,7 @@ test("render() writes each item status with its head, answer, rationale and park
       text: "resolved one",
       parent: null,
       dependsOn: [],
+      recommendation: null,
       status: { kind: "Resolved", answer: answer("yes", "user", "because") },
     },
     {
@@ -166,6 +168,7 @@ test("render() writes each item status with its head, answer, rationale and park
       text: "stale one",
       parent: null,
       dependsOn: ["q1"],
+      recommendation: null,
       status: { kind: "Stale", answer: answer("old", "model", "was so") },
     },
     {
@@ -174,6 +177,7 @@ test("render() writes each item status with its head, answer, rationale and park
       text: "parked one",
       parent: "q1",
       dependsOn: [],
+      recommendation: null,
       status: { kind: "Parked", by: "user", reason: "later", prompts: 2 },
     },
   ];
@@ -240,4 +244,23 @@ test("the first chosen directory is kept when the scratch directory appears afte
     "journal_position: 2",
   );
   assert.deepEqual(readdirSync(scratchDir), []);
+});
+
+test("render() writes the recommendation when logged under the head, only when there is one (REQ-37)", () => {
+  const base = {
+    kind: "question" as const,
+    text: "t",
+    parent: null,
+    dependsOn: [],
+    status: { kind: "Open" as const },
+  };
+  const items: Item[] = [
+    { ...base, id: "q1", recommendation: "take A" },
+    { ...base, id: "q2", recommendation: null },
+  ];
+  assert.ok(
+    render(snap({ items })).includes(
+      "- q1 (question, Open): t\n  - recommendation when logged: take A\n- q2 (question, Open): t\n\n",
+    ),
+  );
 });

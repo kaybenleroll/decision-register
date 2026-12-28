@@ -103,6 +103,8 @@ export interface Item {
   readonly text: string;
   readonly parent: string | null;
   readonly dependsOn: readonly string[];
+  /** The recommendation when the item was logged (REQ-37); never updated. */
+  readonly recommendation: string | null;
   status: Status;
 }
 
@@ -113,6 +115,7 @@ export interface NewItem {
   parent: string | null;
   dependsOn: string[];
   answer: Answer | null;
+  recommendation?: string | null;
 }
 
 export class RegisterError extends Error {}
@@ -200,6 +203,7 @@ export class Register {
       text: n.text,
       parent: n.parent,
       dependsOn: [...n.dependsOn],
+      recommendation: n.recommendation ?? null,
       status,
     });
     return { id, status: status.kind };

@@ -1,0 +1,127 @@
+{
+ "id": "S-52o",
+ "title": "after a restart, the first user prompt of the session an unfinished journal is bound to returns the notice to the user and the model; a command prompt or a harness-injected one before it neither gets nor uses it up",
+ "req": [
+  "REQ-13",
+  "REQ-41",
+  "REQ-52"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52o",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "text-Q1"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-52o",
+    "last_assistant_message": "Q1: text-Q1?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52o",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ]
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52o",
+    "prompt": "/decision-register:pause"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52o",
+    "prompt": "<task-notification>\n<task-id>1</task-id>"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ]
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52o",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    },
+    {
+     "path": "hookSpecificOutput.hookEventName",
+     "eq": "UserPromptSubmit"
+    },
+    {
+     "path": "hookSpecificOutput.additionalContext",
+     "eq": "Decision register: an unfinished interview from this session is not live, so the finish gate is off. Ask the user whether to resume it or discard it; do neither without their answer."
+    }
+   ]
+  }
+ ]
+}

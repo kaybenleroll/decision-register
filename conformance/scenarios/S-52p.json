@@ -1,0 +1,157 @@
+{
+ "id": "S-52p",
+ "title": "no notice for another session, for a journal whose owner is alive, or for a suspended journal",
+ "req": [
+  "REQ-13",
+  "REQ-41",
+  "REQ-52"
+ ],
+ "steps": [
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52p",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "text-Q1"
+   }
+  },
+  {
+   "call": "check_stop",
+   "args": {
+    "session_id": "sess-52p",
+    "last_assistant_message": "Q1: text-Q1?"
+   },
+   "assert": [
+    {
+     "decision_block": false
+    }
+   ]
+  },
+  {
+   "op": "start",
+   "server": "b"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52p",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ],
+   "server": "b"
+  },
+  {
+   "op": "stop",
+   "server": "b"
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-other",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ]
+  },
+  {
+   "call": "discard",
+   "args": {}
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52p",
+    "prompt": "my answer is below"
+   }
+  },
+  {
+   "call": "begin_interview",
+   "args": {
+    "tool_schema": 7,
+    "skill": "grill-me",
+    "mode": "register"
+   },
+   "save": {
+    "iid": "interview_id"
+   }
+  },
+  {
+   "call": "log_item",
+   "args": {
+    "id": "Q1",
+    "kind": "question",
+    "text": "text-Q1"
+   }
+  },
+  {
+   "call": "suspend",
+   "args": {
+    "session_id": "sess-52p"
+   }
+  },
+  {
+   "op": "kill"
+  },
+  {
+   "op": "start"
+  },
+  {
+   "call": "note_prompt",
+   "args": {
+    "session_id": "sess-52p",
+    "prompt": "my answer is below"
+   },
+   "assert": [
+    {
+     "path": "systemMessage",
+     "absent": true
+    },
+    {
+     "path": "hookSpecificOutput",
+     "absent": true
+    }
+   ]
+  }
+ ]
+}
