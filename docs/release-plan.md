@@ -60,6 +60,55 @@ staged bundle; upload them as a workflow artefact. `publish` (tag runs only,
 Pull requests that touch `release.yml`, `check_release.py` or `scripts/upgrade.sh` run the `build` job only (same steps, no tag), so everything
 except the ancestor check and `publish` is exercised before the first tag.
 
+### v0.4.0 release notes text
+
+Add this to the generated notes of the v0.4.0 draft. Before adding it, check "Known limits" against the record of the live tests (restore with the owning skill, the Stop check during a subagent, resume after a restart, the version-skew warning): none had run when this text was written. No `smoke/upgrade.sh 0.4.0 --run` had run either.
+
+> **`tool_schema` is now 7. Move the server, the plugin and your register-mode skills together.** `journal_schema` stays 3.
+>
+> - **Skills.** A register-mode skill (grill-me, query-walkthrough) has to accept `tool_schema` 7. One that accepts only 6 gets a version mismatch from the register and runs in plain mode. The plugin contains no skill text; the skills are yours.
+> - **Server and plugin.** Both must be 0.4.0. A 0.4.0 plugin with a 0.3.0 server leaves the finish gate off, because the server rejects the new argument of the Stop check. `upgrade.sh` moves both; a `REGISTER_TS_BUNDLE` that you set by hand can split them.
+>
+> **Upgrade with `upgrade.sh`.**
+>
+> **Warning: data loss.** `claude plugin marketplace remove`, and `claude plugin uninstall` without `--keep-data`, delete the plugin data directory, which holds every interview journal, suspended ones included. This also applies to an upgrade from v0.2.0.
+>
+> 1. Suspend any interview in progress (`/decision-register:suspend`), then close all Claude Code sessions.
+> 2. If `REGISTER_TS_BUNDLE` (your shell, or the `env` block of a settings file) points at an older `register.mjs`, unset it.
+> 3. In a new, empty directory, download the script and check it:
+>
+>    ```
+>    curl -fsSLO https://github.com/kaybenleroll/decision-register/releases/download/v0.4.0/upgrade.sh
+>    curl -fsSLO https://github.com/kaybenleroll/decision-register/releases/download/v0.4.0/SHA256SUMS
+>    sha256sum -c SHA256SUMS --ignore-missing
+>    ```
+>
+> 4. Run `bash upgrade.sh 0.4.0 --dry-run`, then `bash upgrade.sh 0.4.0`. It backs up the data directory first, and says what to change if it cannot go on. If it stops part way, run the same command again. It does not update your skills.
+> 5. Restart Claude Code, check that `status` reports `server_version` 0.4.0, `tool_schema` 7 and no `version_mismatch`, and bring a suspended interview back with `/decision-register:restore <id>`.
+>
+> Unfinished interviews, and those suspended by a session change, are still pruned after 30 days.
+>
+> **Changes since v0.3.0**
+>
+> - After a server restart, `resume` restores which items had been presented to you, so one reply can answer them as it could before the restart.
+> - After a restart, the next prompt in the same session says that an unfinished interview is not live and the finish gate is off, and asks the model to ask you whether to resume or discard it. Nothing is resumed for you.
+> - `log_item` takes an optional `recommendation`: the recommendation as it stood when the item was logged. `status` returns it and the decision log shows it. It is not updated later.
+> - The Stop check no longer blocks a finish while a background subagent or workflow is running. Other background tasks, shells included, do not have this effect.
+> - `status` reports `classifier_error` and `claim_error`.
+> - `/decision-register:restore` asks the model to invoke the interview's owning skill.
+> - The limits of the user-answer check are documented (plugin/README.md, "Limits of the user-answer check").
+>
+> **Known limits**
+>
+> - An answer recorded as yours is not proof that you gave it. Check the decision log.
+> - The restart notice does not find an interview whose only tie to the session was a typed `/decision-register:` command, and suspended interviews give no notice.
+> - A model can hold the finish gate open by starting a subagent, and a hung subagent or workflow holds it open while it runs.
+> - What happens after a restore depends on your installed skill and on the model following the request.
+> - A command report that asks for a reply and cites an item only in mid-sentence can be blocked as an unlogged question (#307).
+> - After `defer` or `unpause` with items open, the Stop check can block the turn although the command text says to do nothing else (#308).
+>
+> **Going back to v0.3.0:** `bash upgrade.sh 0.3.0`, and return your skills to versions that accept 6. A v0.3.0 server resumes a journal that holds a recommendation, but its `status` leaves the field out. The downgrade with `upgrade.sh` has not been rehearsed.
+
 ### v0.3.0 release notes text
 
 Add this to the generated notes of the v0.3.0 draft.
