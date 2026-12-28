@@ -12,4 +12,6 @@ The user typed the `/decision-register:restore` command. A hook has already carr
 
 After status shows the restored tree, list the open questions (id and one-line text each).
 
-Do nothing else. Never call the `suspend`, `restore`, `pause`, `unpause` or `defer` tools yourself (they are for hooks and are rejected for models), and call no tool other than `status`.
+4. Only if `last_command` is named `restore` with `ok` true, and `owner_skill` is not null: after the list, invoke the skill named by `owner_skill` with the Skill tool, args `restored`, and follow it. Record no answer with `source: user` in this turn: the typed command is not an answer.
+
+Do nothing else; step 4 is the only exception. Never call the `suspend`, `restore`, `pause`, `unpause` or `defer` tools yourself (they are for hooks and are rejected for models), and, apart from the skill of step 4 and what it asks for, call no tool other than `status`.

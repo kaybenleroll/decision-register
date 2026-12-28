@@ -1105,3 +1105,10 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Measured [assistant]: against deliberately broken copies of the bundle, S-30c, S-43za, S-43zc, S-45d, S-52o, S-52q and S-52r fail; S-43zb, S-43zd and S-52p pass (they assert limits that hold without the change).
 - Choice [assistant]: the notice reads the bound session by replaying each unfinished journal, not from a new field of the `store.ts` scan; a journal that fails replay is not announced.
 - Not done [assistant]: the live tests (LT3, LT4, LT5), the `conformance/sigtest` scripts and the dotfiles skill changes. A suspended journal gives no notice.
+
+## 2026-12-28 (restore invokes the owning skill, documented limits, shutdown text; Refs #229, Refs #220, Refs #221, Refs #280, Refs #309, Refs #213)
+
+- Done [assistant]: the `restore` command body asks the model to invoke the owning skill with args `restored` (#229); REQ-12 and REQ-98 sentences appended. `plugin/README.md` gains "Limits of the user-answer check" (#220, #280, #309), with a pointer from `README.md`. `contract/runtime.md` and `docs/evidence/signal-shutdown.md` section 10 record the idle interactive close (#213).
+- Checked [assistant]: `plugin/README.md` already says `last_command` carries no stamp (#221); no change.
+- Choice [assistant]: the limits section departs from the plan's draft where the code differs. The flat 4 applies when the classifier failed on a message of the model, not on the user's reply; an item also counts as presented without its `Qn:` label (three shared content words); a park recorded as the user's spends the same allowance.
+- Not done [assistant]: the live test of the restore command (LT1); the `restored` path in the skills is dotfiles work.

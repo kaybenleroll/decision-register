@@ -81,7 +81,9 @@ Five typed commands, `/decision-register:pause`, `unpause`, `suspend`, `restore 
 has `disable-model-invocation: true` and `allowed-tools` for `status` only; a `UserPromptExpansion` hook (matcher
 `^decision-register:<name>$`) calls the matching tool with `${session_id}` and, for `restore` (`id`) and `defer` (`args`),
 `${command_args}`. The command body only asks the model to call `status` and report the interview state and
-`last_command`; the model never calls the five tools (a model call is rejected: `_meta` carries `claudecode/toolUseId`). With
+`last_command`, with one exception: after a successful `restore` of an interview that has an `owner_skill`, the
+`restore` body also asks the model to invoke that skill with the Skill tool, args `restored`, and follow it (REQ-98).
+The skill is your installed one; the plugin contains no skill text. The model never calls the five tools (a model call is rejected: `_meta` carries `claudecode/toolUseId`). With
 the register off (`REGISTER_IMPL=off`, or the stub) the hooks succeed silently and the body tells the model to say the
 register is switched off. A hook whose tool fails (for example a server not connected) does not block the turn; the body
 then finds `last_command` null or naming another command and reports that the command did not reach the register.
@@ -96,6 +98,21 @@ session after either step. A plugin enabled before the binary exists runs silent
 the no-op stub, `status` reports `unavailable`, and the failure is hidden in both `claude -p` and interactive sessions
 (`docs/evidence/live-run-6.md`, single trial each). Check with a `status` call. A failed hook (server not connected) does
 not block the turn.
+
+## Limits of the user-answer check
+
+- `source: user` is not proof. The server checks that you sent a prompt, not that the prompt answered that item, so
+  the model can record an answer as yours. Check the decision log.
+- One reply of yours can resolve (or park) as `source: user` as many items as were presented since your previous
+  prompt, and at least one. On top of that the model can log up to 4 new items per prompt as answers you volunteered.
+  If the server could not classify one of the model's messages since your previous prompt, the first number is 4.
+  After a restart, `resume` can restore the earlier number. A typed `/decision-register:` command gives none.
+- "all" records every recommendation only if every item counted as presented. An item counts when the model's message
+  asks something and either cites its `Qn:` label or shares at least three content words with its text. Labelling every
+  item `Qn:` is the reliable way; otherwise some items may need a further reply.
+- Listing counts as asking. If a message that lists open items also asks a question, or a quoted item text contains
+  `?`, the listed items (by `Qn:` label, or by enough of their text) count as presented, even with no recommendation and
+  no request to answer. This widens what your next reply can record.
 
 ## Installing a release from GitHub
 
@@ -251,7 +268,9 @@ Besides a failed download or checksum, it stops before changing anything when:
 - An open session with no interview in progress is not detected: close all sessions yourself.
 - Settings of projects with no listed install are not checked. A `REGISTER_TS_BUNDLE` there keeps that project on the
   file it names.
-- A restore brings back the interview, not the skill's instructions.
+- A restore brings back the interview; the plugin holds no skill text. `/decision-register:restore` then asks the model
+  to invoke the interview's owning skill ("Commands" above), so what happens next depends on your installed skill and on
+  the model following that request.
 - A server start prunes old journals: ended and unfinished ones 30 days after their file time, and those suspended by a
   session change 30 days after the suspension. A restored backup is no exception, because `cp -a` keeps file times.
   Interviews you suspended yourself are not pruned.
