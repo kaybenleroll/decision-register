@@ -1133,4 +1133,4 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Done [assistant]: v0.4.0 is tagged at `202be1ba724de896ac87d6b14dfa2b6a2a397ba8` and published (2026-12-29T10:22:00Z), with `register.mjs`, `upgrade.sh` and `SHA256SUMS`.
 - Measured [assistant], from the run logs: `smoke/upgrade.sh 0.4.0` passed 41 checks with 0 failed, both before the tag and against the published release (`docs/evidence/upgrade-live-2026-12-29.md`).
 - Done [assistant]: status and install lines in `README.md` and `plugin/README.md`; the v0.4.0 notes paragraph in `docs/release-plan.md`.
-- Not done [assistant]: the phase line of `CLAUDE.md` still names v0.3.0 as the latest. On kaybenleroll/dotfiles main (`b4cca75`), `grill-me` still accepts only `tool_schema` 6, so it runs in plain mode against 0.4.0; the lines on which `tool_schema` the skills accept are unchanged.
+- Not done [assistant]: nothing further for `CLAUDE.md`, whose release line now names v0.4.0. On kaybenleroll/dotfiles main (`b4cca75`), `grill-me` still accepts only `tool_schema` 6, so it runs in plain mode against 0.4.0; the lines on which `tool_schema` the skills accept are unchanged.
