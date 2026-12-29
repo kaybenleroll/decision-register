@@ -1127,3 +1127,10 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Measured [assistant]: the passing LT3 run also had a false unlogged-question block (#307), which the script's verdict did not cover.
 - Limit [assistant]: an agent drove the tests under `tmux` and a model judged them. The 2026-12-27 decisions on #213 and #229 ask for a live test run by the user; whether these runs meet that is the user's to decide.
 - Not done [assistant]: `contract/runtime.md` still lists a close during a turn as not verified; no issue was changed; the tag and the release.
+
+## 2026-12-29 (v0.4.0 published; post-release records; Refs #213)
+
+- Done [assistant]: v0.4.0 is tagged at `202be1ba724de896ac87d6b14dfa2b6a2a397ba8` and published (2026-12-29T10:22:00Z), with `register.mjs`, `upgrade.sh` and `SHA256SUMS`.
+- Measured [assistant], from the run logs: `smoke/upgrade.sh 0.4.0` passed 41 checks with 0 failed, both before the tag and against the published release (`docs/evidence/upgrade-live-2026-12-29.md`).
+- Done [assistant]: status and install lines in `README.md` and `plugin/README.md`; the v0.4.0 notes paragraph in `docs/release-plan.md`.
+- Not done [assistant]: the phase line of `CLAUDE.md` still names v0.3.0 as the latest. On kaybenleroll/dotfiles main (`b4cca75`), `grill-me` still accepts only `tool_schema` 6, so it runs in plain mode against 0.4.0; the lines on which `tool_schema` the skills accept are unchanged.

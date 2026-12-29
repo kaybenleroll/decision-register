@@ -62,9 +62,11 @@ except the ancestor check and `publish` is exercised before the first tag.
 
 ### v0.4.0 release notes text
 
-Add this to the generated notes of the v0.4.0 draft. "Known limits" was checked on 2026-12-29 against the record of the
-live tests (docs/evidence/live-tests-v040-2026-12-29.md), which were driven and judged by agents under `tmux`, not run by
-the user. No `smoke/upgrade.sh 0.4.0 --run` had run.
+This text was added to the generated notes of v0.4.0, published on 2026-12-29 (tag on `202be1ba724de896ac87d6b14dfa2b6a2a397ba8`).
+"Known limits" was checked on 2026-12-29 against the record of the live tests
+(docs/evidence/live-tests-v040-2026-12-29.md), which were driven and judged by agents under `tmux`, not run by the user.
+The upgrade runs before the tag and against the published release are recorded in
+docs/evidence/upgrade-live-2026-12-29.md.
 
 > **`tool_schema` is now 7. Move the server, the plugin and your register-mode skills together.** `journal_schema` stays 3.
 >
