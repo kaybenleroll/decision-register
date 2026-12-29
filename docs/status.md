@@ -1119,3 +1119,11 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Measured [assistant]: `check_release.py --tag v0.4.0 --ts` against a bundle built in a worktree: 0 failed. `scripts/test.sh` stops at shellcheck (no mise version set); the steps before it pass, and shellcheck (through `mise x`) and `smoke/check_fixtures.py` pass when run by hand. `selftest_upgrade.py`, `check_sensitive.py` and `check_scratch_refs.py` pass.
 - Measured [assistant]: a bundle built from v0.3.0 rejects `check_stop` with `background_tasks` as an unknown argument, so a 0.4.0 plugin with a 0.3.0 server has no finish gate.
 - Not done [assistant]: the live tests and their evidence; `smoke/upgrade.sh 0.4.0 --run` (only the dry form was run); the tag and the release. The release notes "Known limits" are to be checked against the live-test record. The status lines in `README.md` and `plugin/README.md` say 0.4.0 has no tag or release yet and need changing after publishing, as does `CLAUDE.md`.
+
+## 2026-12-29 (v0.4.0 live tests reviewed and recorded; Refs #213, Refs #229, Refs #226, Refs #225, Refs #200)
+
+- Done [assistant]: `docs/evidence/live-tests-v040-2026-12-29.md`; "Known limits" in the v0.4.0 release notes text updated to match.
+- Measured [assistant], from journals and transcripts: LT1 to LT5 pass on skill commit `db1802fd` with server and plugin at `da5225d`, one passing run each. LT4 and LT5 had failed on earlier skill commits, and LT2 needed a second run for the close during a turn.
+- Measured [assistant]: the passing LT3 run also had a false unlogged-question block (#307), which the script's verdict did not cover.
+- Limit [assistant]: an agent drove the tests under `tmux` and a model judged them. The 2026-12-27 decisions on #213 and #229 ask for a live test run by the user; whether these runs meet that is the user's to decide.
+- Not done [assistant]: `contract/runtime.md` still lists a close during a turn as not verified; no issue was changed; the tag and the release.

@@ -62,7 +62,9 @@ except the ancestor check and `publish` is exercised before the first tag.
 
 ### v0.4.0 release notes text
 
-Add this to the generated notes of the v0.4.0 draft. Before adding it, check "Known limits" against the record of the live tests (restore with the owning skill, the Stop check during a subagent, resume after a restart, the version-skew warning): none had run when this text was written. No `smoke/upgrade.sh 0.4.0 --run` had run either.
+Add this to the generated notes of the v0.4.0 draft. "Known limits" was checked on 2026-12-29 against the record of the
+live tests (docs/evidence/live-tests-v040-2026-12-29.md), which were driven and judged by agents under `tmux`, not run by
+the user. No `smoke/upgrade.sh 0.4.0 --run` had run.
 
 > **`tool_schema` is now 7. Move the server, the plugin and your register-mode skills together.** `journal_schema` stays 3.
 >
@@ -103,8 +105,9 @@ Add this to the generated notes of the v0.4.0 draft. Before adding it, check "Kn
 > - An answer recorded as yours is not proof that you gave it. Check the decision log.
 > - The restart notice does not find an interview whose only tie to the session was a typed `/decision-register:` command, and suspended interviews give no notice.
 > - A model can hold the finish gate open by starting a subagent, and a hung subagent or workflow holds it open while it runs.
-> - What happens after a restore depends on your installed skill and on the model following the request.
-> - A command report that asks for a reply and cites an item only in mid-sentence can be blocked as an unlogged question (#307).
+> - What happens after a restore depends on your installed skill and on the model following the request. A restored overview shows recommendations as logged, without the effects of your earlier answers, and may not return to the question you were on.
+> - A closing message that asks for a reply and cites an item only in mid-sentence or in a list of reply options, whether a command report or not, can be blocked as an unlogged question (#307).
+> - The live tests of restore, closing, the Stop check during a subagent, resume after a restart and the version warning were run once each by an agent under `tmux`, on Claude Code 2.1.358 with claude-sonnet-5-6 and the author's skills. Not tested live: closing a host terminal window, `resume` after a close during a turn, a machine restart or crash, the Stop check during a workflow or with a hung subagent, and a 0.4.0 plugin with a 0.3.0 server.
 > - After `defer` or `unpause` with items open, the Stop check can block the turn although the command text says to do nothing else (#308).
 >
 > **Going back to v0.3.0:** `bash upgrade.sh 0.3.0`, and return your skills to versions that accept 6. A v0.3.0 server resumes a journal that holds a recommendation, but its `status` leaves the field out. The downgrade with `upgrade.sh` has not been rehearsed.
