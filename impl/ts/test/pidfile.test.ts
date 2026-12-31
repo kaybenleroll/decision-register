@@ -54,11 +54,22 @@ test("start time of this process is an integer", () => {
   assert.equal(startTime(deadPid()), null);
 });
 
-test("parsePid rejects junk and accepts a record", () => {
-  assert.equal(parsePid(null), null);
-  assert.equal(parsePid(""), null);
-  assert.equal(parsePid("not json"), null);
-  assert.equal(parsePid('{"pid":"x","start":null}'), null);
+const parseJunkCases: ReadonlyArray<{
+  name: string;
+  content: string | null;
+}> = [
+  { name: "null content", content: null },
+  { name: "an empty string", content: "" },
+  { name: "text that is not JSON", content: "not json" },
+  { name: "a string pid", content: '{"pid":"x","start":null}' },
+];
+for (const c of parseJunkCases) {
+  test(`parsePid rejects ${c.name}`, () => {
+    assert.equal(parsePid(c.content), null);
+  });
+}
+
+test("parsePid accepts a record", () => {
   assert.deepEqual(parsePid('{"pid":5,"start":null,"interview_id":"a"}'), {
     pid: 5,
     start: null,
@@ -66,18 +77,48 @@ test("parsePid rejects junk and accepts a record", () => {
   });
 });
 
-test("ownerAlive: own record is alive when this process holds the claim", () => {
-  assert.equal(ownerAlive(encode(ownRecord("a")), true), true);
-});
-
-test("ownerAlive: own record is dead when this process does not hold the claim", () => {
-  assert.equal(ownerAlive(encode(ownRecord("a")), false), false);
-});
-
-test("ownerAlive: missing or unparseable content is dead", () => {
-  assert.equal(ownerAlive(null, false), false);
-  assert.equal(ownerAlive("garbage", false), false);
-});
+const ownerAliveCases: ReadonlyArray<{
+  name: string;
+  content: () => string | null;
+  held: boolean;
+  alive: boolean;
+}> = [
+  {
+    name: "own record is alive when this process holds the claim",
+    content: () => encode(ownRecord("a")),
+    held: true,
+    alive: true,
+  },
+  {
+    name: "own record is dead when this process does not hold the claim",
+    content: () => encode(ownRecord("a")),
+    held: false,
+    alive: false,
+  },
+  {
+    name: "missing content is dead",
+    content: () => null,
+    held: false,
+    alive: false,
+  },
+  {
+    name: "unparseable content is dead",
+    content: () => "garbage",
+    held: false,
+    alive: false,
+  },
+  {
+    name: "a dead pid is dead",
+    content: staleRecord,
+    held: false,
+    alive: false,
+  },
+];
+for (const c of ownerAliveCases) {
+  test(`ownerAlive: ${c.name}`, () => {
+    assert.equal(ownerAlive(c.content(), c.held), c.alive);
+  });
+}
 
 /** Runs `body` with the record of a live child process (started and killed here). */
 function withLiveChild(
@@ -99,28 +140,38 @@ function withLiveChild(
   }
 }
 
-test("ownerAlive: a live other process with its recorded start is alive", () => {
-  withLiveChild((live) => {
-    assert.notEqual(live.start, null);
-    assert.equal(ownerAlive(encode(live), false), true);
+type LiveRecord = { pid: number; start: number | null; interview_id: string };
+const liveChildCases: ReadonlyArray<{
+  name: string;
+  record: (live: LiveRecord) => LiveRecord;
+  alive: boolean;
+  startRecorded?: true;
+}> = [
+  {
+    name: "a live other process with its recorded start is alive",
+    record: (live) => live,
+    alive: true,
+    startRecorded: true,
+  },
+  {
+    name: "a live pid with a different start time is dead",
+    record: (live) => ({ ...live, start: 1 }),
+    alive: false,
+  },
+  {
+    name: "a live pid recorded without a start time is alive",
+    record: (live) => ({ ...live, start: null }),
+    alive: true,
+  },
+];
+for (const c of liveChildCases) {
+  test(`ownerAlive: ${c.name}`, () => {
+    withLiveChild((live) => {
+      if (c.startRecorded) assert.notEqual(live.start, null);
+      assert.equal(ownerAlive(encode(c.record(live)), false), c.alive);
+    });
   });
-});
-
-test("ownerAlive: a live pid with a different start time is dead", () => {
-  withLiveChild((live) => {
-    assert.equal(ownerAlive(encode({ ...live, start: 1 }), false), false);
-  });
-});
-
-test("ownerAlive: a live pid recorded without a start time is alive", () => {
-  withLiveChild((live) => {
-    assert.equal(ownerAlive(encode({ ...live, start: null }), false), true);
-  });
-});
-
-test("ownerAlive: a dead pid is dead", () => {
-  assert.equal(ownerAlive(staleRecord(), false), false);
-});
+}
 
 test("createPid is exclusive and mode 0600", (t) => {
   const dir = tempDir(t, "pidtest-");

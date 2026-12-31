@@ -461,35 +461,52 @@ test("a real prompt after command prompts grants a fresh allowance and counts", 
   assert.equal(after.at(-2)?.["count"], 2);
 });
 
-test("defer rejects a _meta call and bad arguments, each with its own message", () => {
-  const app = new App();
-  const open1 = open(app, ["q1"]);
-  assert.ok(open1);
-  const err = (args: unknown, modelFacing: boolean): string => {
-    const r = app.call("defer", args, modelFacing);
+const REJECTIONS: ReadonlyArray<{
+  name: string;
+  args: Record<string, unknown>;
+  modelFacing: boolean;
+  message: string;
+}> = [
+  {
+    name: "a model-facing call carrying _meta is rejected as hook-facing",
+    args: { session_id: "a", args: "q1" },
+    modelFacing: true,
+    message:
+      "defer is hook-facing: a call carrying _meta claudecode/toolUseId is rejected",
+  },
+  {
+    name: "missing args is a missing required parameter",
+    args: { session_id: "a" },
+    modelFacing: false,
+    message: "invalid arguments: missing required parameter args",
+  },
+  {
+    name: "missing session_id is a missing required parameter",
+    args: { args: "q1" },
+    modelFacing: false,
+    message: "invalid arguments: missing required parameter session_id",
+  },
+  {
+    name: "an extra id argument is an unknown argument",
+    args: { session_id: "a", args: "q1", id: "q1" },
+    modelFacing: false,
+    message: "invalid arguments: unknown argument id",
+  },
+];
+
+for (const c of REJECTIONS) {
+  test(`defer rejects: ${c.name}`, () => {
+    const app = new App();
+    const open1 = open(app, ["q1"]);
+    assert.ok(open1);
+    const r = app.call("defer", c.args, c.modelFacing);
     assert.equal(r?.isError, true);
-    return r?.text ?? "";
-  };
-  assert.equal(
-    err({ session_id: "a", args: "q1" }, true),
-    "defer is hook-facing: a call carrying _meta claudecode/toolUseId is rejected",
-  );
-  assert.equal(
-    err({ session_id: "a" }, false),
-    "invalid arguments: missing required parameter args",
-  );
-  assert.equal(
-    err({ args: "q1" }, false),
-    "invalid arguments: missing required parameter session_id",
-  );
-  assert.equal(
-    err({ session_id: "a", args: "q1", id: "q1" }, false),
-    "invalid arguments: unknown argument id",
-  );
-  // none of the rejected calls parked anything or recorded a command
-  assert.equal(statusOf(app, "q1")["status"], "Open");
-  assert.equal(last(app) ?? null, null);
-});
+    assert.equal(r?.text ?? "", c.message);
+    // the rejected call parked nothing and recorded no command
+    assert.equal(statusOf(app, "q1")["status"], "Open");
+    assert.equal(last(app) ?? null, null);
+  });
+}
 
 test("defer with empty args (a bare command) records 'no item ids given' and parks nothing", () => {
   const app = new App();

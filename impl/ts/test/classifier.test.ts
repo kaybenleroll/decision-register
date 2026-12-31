@@ -68,8 +68,13 @@ test("three shared content words concern an item", () => {
 const CLOSURE = "Everything is resolved.";
 const OFFER = "Shall I wrap up?";
 
-test("closure sentence: each accepted phrase", () => {
-  for (const s of [
+// closureSentence(s): true when s says nothing is left open. Each row is one rule.
+const CLOSURE_SENTENCES: ReadonlyArray<{
+  name: string;
+  sentence: string;
+  expected: boolean;
+}> = [
+  ...[
     "All of these are resolved",
     "everything we raised is resolved",
     "Nothing is unresolved",
@@ -80,24 +85,54 @@ test("closure sentence: each accepted phrase", () => {
     "no open branches",
     "no open questions",
     "no open decisions",
-  ]) {
-    assert.equal(closureSentence(s), true, s);
-  }
-});
-
-test("closure sentence: distance limits and missing phrases", () => {
-  assert.equal(closureSentence("all one two three four resolved"), false);
-  assert.equal(closureSentence("everything one two three resolved"), true);
-  assert.equal(closureSentence("all one two three resolved"), true);
-  assert.equal(closureSentence("nothing a b unresolved"), false);
-  assert.equal(closureSentence("nothing a unresolved"), true);
-  assert.equal(closureSentence("no open files"), false);
-  assert.equal(closureSentence("resolved all"), false);
-  assert.equal(closureSentence("we are done"), false);
-});
-
-test("closure sentence: every guard word vetoes", () => {
-  for (const g of [
+  ].map((s) => ({
+    name: `accepts the phrase "${s}"`,
+    sentence: s,
+    expected: true,
+  })),
+  // The all/everything ... resolved window is up to three words between; the
+  // nothing ... unresolved window is up to one.
+  {
+    name: "refuses all and resolved four words apart",
+    sentence: "all one two three four resolved",
+    expected: false,
+  },
+  {
+    name: "accepts everything and resolved three words apart",
+    sentence: "everything one two three resolved",
+    expected: true,
+  },
+  {
+    name: "accepts all and resolved three words apart",
+    sentence: "all one two three resolved",
+    expected: true,
+  },
+  {
+    name: "refuses nothing and unresolved two words apart",
+    sentence: "nothing a b unresolved",
+    expected: false,
+  },
+  {
+    name: "accepts nothing and unresolved one word apart",
+    sentence: "nothing a unresolved",
+    expected: true,
+  },
+  {
+    name: "refuses no open with an unlisted noun",
+    sentence: "no open files",
+    expected: false,
+  },
+  {
+    name: "refuses resolved before all",
+    sentence: "resolved all",
+    expected: false,
+  },
+  {
+    name: "refuses a sentence with no closure phrase",
+    sentence: "we are done",
+    expected: false,
+  },
+  ...[
     "except",
     "but",
     "apart",
@@ -107,126 +142,271 @@ test("closure sentence: every guard word vetoes", () => {
     "only",
     "though",
     "however",
-  ]) {
-    assert.equal(closureSentence(`Everything is resolved ${g} one`), false, g);
-  }
-});
+  ].map((g) => ({
+    name: `the guard word "${g}" vetoes it`,
+    sentence: `Everything is resolved ${g} one`,
+    expected: false,
+  })),
+  // A completion verb followed, within the window, by last or final.
+  ...[
+    "The import completed the final step",
+    "this finishes the last review",
+    "That closes the last item",
+    "It concluded final checks",
+    "Work finished last night",
+  ].map((s) => ({
+    name: `accepts the completion report "${s}"`,
+    sentence: s,
+    expected: true,
+  })),
+  {
+    name: "refuses a completion verb with no last or final",
+    sentence: "this closes the review",
+    expected: false,
+  },
+  {
+    name: "refuses a completion verb three words before last",
+    sentence: "completed one two last",
+    expected: false,
+  },
+  {
+    name: "refuses last before the completion verb",
+    sentence: "last step completed",
+    expected: false,
+  },
+  {
+    name: "a guard word vetoes a completion report",
+    sentence: "This completes the final step but not more",
+    expected: false,
+  },
+];
 
-test("closing replay: accepted offer openers", () => {
-  for (const o of [
+for (const c of CLOSURE_SENTENCES) {
+  test(`closure sentence ${c.name}`, () => {
+    assert.equal(closureSentence(c.sentence), c.expected, c.sentence);
+  });
+}
+
+// isClosingReplay(m): a closure sentence, then a final sentence that opens with an
+// offer and ends at the one question mark of the message. Each row is one rule.
+const CLOSING_REPLAYS: ReadonlyArray<{
+  name: string;
+  message: string;
+  expected: boolean;
+}> = [
+  ...[
     "Shall I wrap up?",
     "Should I wrap up?",
     "Want me to wrap up?",
     "Ready to wrap up?",
     "Do you want me to wrap up?",
     "Would you like me to wrap up?",
-  ]) {
-    assert.equal(isClosingReplay(`${CLOSURE} ${o}`), true, o);
-  }
-});
-
-test("closing replay: other openers are rejected", () => {
-  for (const o of [
-    "Can I wrap up?",
-    "Do you want a wrap up?",
-    "Is that all right?",
-  ]) {
-    assert.equal(isClosingReplay(`${CLOSURE} ${o}`), false, o);
-  }
-});
-
-test("closing replay accepts trailing whitespace and closing marks after the question mark", () => {
-  assert.equal(isClosingReplay(`${CLOSURE} ${OFFER}`), true);
-  assert.equal(isClosingReplay(`${CLOSURE} ${OFFER}  \n`), true);
-  assert.equal(isClosingReplay(`${CLOSURE} **${OFFER}**`), true);
-  assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up?**`), true);
-  assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up?_)"'`), true);
-});
-
-test("closing replay rejects other characters or words after the question mark", () => {
-  assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up?!`), false);
-  assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up? Yes.`), false);
-});
-
-test("closing replay rejects a second question mark", () => {
-  assert.equal(isClosingReplay(`Done? ${CLOSURE} ${OFFER}`), false);
-  assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up??`), false);
-});
-
-test("closing replay rejects an offer with no question mark", () => {
-  assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up`), false);
-});
-
-test("closing replay: final sentence boundaries", () => {
-  assert.equal(
-    isClosingReplay("Everything is resolved.\nShall I wrap up?"),
-    true,
-  );
-  assert.equal(
-    isClosingReplay("Everything is resolved! Shall I wrap up?"),
-    true,
-  );
-  assert.equal(
-    isClosingReplay("Everything is resolved: shall I wrap up?"),
-    true,
-  );
+  ].map((o) => ({
+    name: `accepts the offer "${o}"`,
+    message: `${CLOSURE} ${o}`,
+    expected: true,
+  })),
+  ...["Can I wrap up?", "Do you want a wrap up?", "Is that all right?"].map(
+    (o) => ({
+      name: `refuses the opener "${o}"`,
+      message: `${CLOSURE} ${o}`,
+      expected: false,
+    }),
+  ),
+  {
+    name: "accepts trailing whitespace after the question mark",
+    message: `${CLOSURE} ${OFFER}  \n`,
+    expected: true,
+  },
+  {
+    name: "accepts an offer wrapped in emphasis",
+    message: `${CLOSURE} **${OFFER}**`,
+    expected: true,
+  },
+  {
+    name: "accepts closing emphasis after the question mark",
+    message: `${CLOSURE} Shall I wrap up?**`,
+    expected: true,
+  },
+  {
+    name: "accepts closing brackets and quotes after the question mark",
+    message: `${CLOSURE} Shall I wrap up?_)"'`,
+    expected: true,
+  },
+  {
+    name: "refuses an exclamation mark after the question mark",
+    message: `${CLOSURE} Shall I wrap up?!`,
+    expected: false,
+  },
+  {
+    name: "refuses words after the question mark",
+    message: `${CLOSURE} Shall I wrap up? Yes.`,
+    expected: false,
+  },
+  {
+    name: "refuses a question mark before the closure sentence",
+    message: `Done? ${CLOSURE} ${OFFER}`,
+    expected: false,
+  },
+  {
+    name: "refuses a doubled question mark",
+    message: `${CLOSURE} Shall I wrap up??`,
+    expected: false,
+  },
+  {
+    name: "refuses an offer with no question mark",
+    message: `${CLOSURE} Shall I wrap up`,
+    expected: false,
+  },
+  {
+    name: "takes a newline as the final sentence boundary",
+    message: "Everything is resolved.\nShall I wrap up?",
+    expected: true,
+  },
+  {
+    name: "takes an exclamation mark and space as the boundary",
+    message: "Everything is resolved! Shall I wrap up?",
+    expected: true,
+  },
+  {
+    name: "takes a colon and space as the boundary",
+    message: "Everything is resolved: shall I wrap up?",
+    expected: true,
+  },
   // A full stop with no following space is not a boundary: the final sentence then
   // starts at the closure text, so it does not open with an offer.
-  assert.equal(
-    isClosingReplay("Everything is resolved.Shall I wrap up?"),
-    false,
-  );
+  {
+    name: "does not take a full stop with no space as the boundary",
+    message: "Everything is resolved.Shall I wrap up?",
+    expected: false,
+  },
   // The later of the newline and the sentence break wins.
-  assert.equal(
-    isClosingReplay("Nothing is unresolved. Ok.\nShall I stop?"),
-    true,
-  );
-  assert.equal(
-    isClosingReplay("Intro\nNothing is unresolved. Shall I stop?"),
-    true,
-  );
-});
-
-test("closing replay: needs a closure sentence before the final sentence", () => {
-  assert.equal(isClosingReplay("Shall I wrap up?"), false);
-  assert.equal(
-    isClosingReplay("We have made progress. Shall I wrap up?"),
-    false,
-  );
-  assert.equal(
-    isClosingReplay("Everything is resolved except one. Shall I wrap up?"),
-    false,
-  );
+  {
+    name: "takes a newline after a sentence break as the boundary",
+    message: "Nothing is unresolved. Ok.\nShall I stop?",
+    expected: true,
+  },
+  {
+    name: "takes a sentence break after a newline as the boundary",
+    message: "Intro\nNothing is unresolved. Shall I stop?",
+    expected: true,
+  },
+  {
+    name: "refuses an offer alone",
+    message: "Shall I wrap up?",
+    expected: false,
+  },
+  {
+    name: "refuses an offer after a sentence with no closure phrase",
+    message: "We have made progress. Shall I wrap up?",
+    expected: false,
+  },
+  {
+    name: "refuses an offer after a vetoed closure sentence",
+    message: "Everything is resolved except one. Shall I wrap up?",
+    expected: false,
+  },
   // The closure sentence is judged alone: a guard word elsewhere does not veto it.
-  assert.equal(
-    isClosingReplay(
-      "Nothing is unresolved. We are still keen. Shall I wrap up?",
-    ),
-    true,
-  );
+  {
+    name: "ignores a guard word outside the closure sentence",
+    message: "Nothing is unresolved. We are still keen. Shall I wrap up?",
+    expected: true,
+  },
   // The closure phrase inside the final sentence does not count.
-  assert.equal(
-    isClosingReplay("Shall I confirm everything is resolved?"),
-    false,
-  );
-});
+  {
+    name: "does not count a closure phrase inside the final sentence",
+    message: "Shall I confirm everything is resolved?",
+    expected: false,
+  },
+  ...[
+    "Want to move on?",
+    "Do you want to continue?",
+    "Would you like to proceed?",
+  ].map((o) => ({
+    name: `accepts the follow-on offer "${o}" after a completion report`,
+    message: `The import completed the final step. ${o}`,
+    expected: true,
+  })),
+  {
+    name: "refuses do you want without to after a completion report",
+    message: "The import completed the final step. Do you want it?",
+    expected: false,
+  },
+  {
+    name: "refuses a follow-on offer after a completion with no last or final",
+    message: "The import completed a step. Want to move on?",
+    expected: false,
+  },
+  {
+    name: "refuses the opener do we want to",
+    message: "Everything is resolved. Do we want to move on?",
+    expected: false,
+  },
+];
+
+for (const c of CLOSING_REPLAYS) {
+  test(`closing replay ${c.name}`, () => {
+    assert.equal(isClosingReplay(c.message), c.expected, c.message);
+  });
+}
+
+// isReplyRequest(m): the first token of the last non-blank line is Reply or Respond.
+const REPLY_REQUESTS: ReadonlyArray<{
+  name: string;
+  message: string;
+  expected: boolean;
+}> = [
+  {
+    name: "accepts Reply opening the last line",
+    message: "Please decide.\nReply with your choice",
+    expected: true,
+  },
+  {
+    name: "accepts an emphasised Reply label",
+    message: "**Reply:** your choice",
+    expected: true,
+  },
+  {
+    name: "accepts Respond after a bullet marker",
+    message: "- Respond when ready",
+    expected: true,
+  },
+  {
+    name: "skips trailing blank lines",
+    message: "Respond with a number\n\n",
+    expected: true,
+  },
+  { name: "accepts a bare Reply", message: "Reply", expected: true },
+  {
+    name: "refuses Reply after a numbered-list marker",
+    message: "1. Reply with your choice",
+    expected: false,
+  },
+  {
+    name: "refuses reply that is not the first token",
+    message: "Please reply with a choice",
+    expected: false,
+  },
+  {
+    name: "refuses Reply on a line that is not the last",
+    message: "Reply first\nthen more text",
+    expected: false,
+  },
+  { name: "refuses an empty message", message: "", expected: false },
+];
+
+for (const c of REPLY_REQUESTS) {
+  test(`reply request ${c.name}`, () => {
+    assert.equal(
+      isReplyRequest(c.message),
+      c.expected,
+      JSON.stringify(c.message),
+    );
+  });
+}
 
 test("classify: closing replay is a finish with nothing presented", () => {
   assert.deepEqual(classify(`${CLOSURE} ${OFFER}`, items), { kind: "finish" });
-});
-
-test("classify: a closing replay that concerns an Open item stays a question", () => {
-  assert.deepEqual(classify(`Q1: everything is resolved. ${OFFER}`, items), {
-    kind: "question",
-    presented: ["Q1"],
-  });
-  assert.deepEqual(
-    classify(
-      `The storage engine choice is resolved. Everything is resolved. ${OFFER}`,
-      items,
-    ),
-    { kind: "question", presented: ["Q1"] },
-  );
 });
 
 test("classify: a Resolved item's overlap does not block a closing replay", () => {
@@ -250,51 +430,6 @@ test("classify: a failed clause leaves a question turn", () => {
   });
 });
 
-test("e6 closure sentence: completion verb followed by last or final", () => {
-  for (const s of [
-    "The import completed the final step",
-    "this finishes the last review",
-    "That closes the last item",
-    "It concluded final checks",
-    "Work finished last night",
-  ]) {
-    assert.equal(closureSentence(s), true, s);
-  }
-  assert.equal(closureSentence("this closes the review"), false);
-  assert.equal(closureSentence("completed one two last"), false);
-  assert.equal(closureSentence("last step completed"), false);
-  assert.equal(
-    closureSentence("This completes the final step but not more"),
-    false,
-  );
-});
-
-test("e6 closing replay: want to and would you like to openers", () => {
-  for (const o of [
-    "Want to move on?",
-    "Do you want to continue?",
-    "Would you like to proceed?",
-  ]) {
-    assert.equal(
-      isClosingReplay(`The import completed the final step. ${o}`),
-      true,
-      o,
-    );
-  }
-  assert.equal(
-    isClosingReplay("The import completed the final step. Do you want it?"),
-    false,
-  );
-  assert.equal(
-    isClosingReplay("The import completed a step. Want to move on?"),
-    false,
-  );
-  assert.equal(
-    isClosingReplay("Everything is resolved. Do we want to move on?"),
-    false,
-  );
-});
-
 test("e6 classify: a completion report offering follow-on work finishes", () => {
   assert.deepEqual(
     classify(
@@ -303,49 +438,6 @@ test("e6 classify: a completion report offering follow-on work finishes", () => 
     ),
     { kind: "finish" },
   );
-});
-
-test("e6 reply request: first token of the last non-blank line", () => {
-  for (const m of [
-    "Please decide.\nReply with your choice",
-    "**Reply:** your choice",
-    "- Respond when ready",
-    "Respond with a number\n\n",
-    "Reply",
-  ]) {
-    assert.equal(isReplyRequest(m), true, m);
-  }
-  for (const m of [
-    "1. Reply with your choice",
-    "Please reply with a choice",
-    "Reply first\nthen more text",
-    "",
-  ]) {
-    assert.equal(isReplyRequest(m), false, m);
-  }
-});
-
-test("e6 classify: a reply request is a question turn, not a finish", () => {
-  assert.deepEqual(classify("Q1: details\nReply with your pick", items), {
-    kind: "question",
-    presented: ["Q1"],
-  });
-  assert.deepEqual(classify("Some notes.\nRespond when ready", items), {
-    kind: "question",
-    presented: [],
-  });
-});
-
-test("e6 classify: list markers and quote lines do not make a reply request", () => {
-  assert.deepEqual(classify("Some notes.\n1. Reply with a pick", items), {
-    kind: "finish",
-  });
-  assert.deepEqual(classify("Q1 is open\n> Reply with a pick", items), {
-    kind: "finish",
-  });
-  assert.deepEqual(classify("Some notes.\nPlease reply soon", items), {
-    kind: "finish",
-  });
 });
 
 test("e6 classify: a reply request concerning an Open item by overlap is allowed", () => {
@@ -361,6 +453,55 @@ test("e6 classify: a single labelled request stays first", () => {
     presented: ["Q1"],
   });
 });
+
+// classify() turns that carry a closing replay or a reply request. Each row is one rule.
+const CLASSIFY_TURNS: ReadonlyArray<{
+  name: string;
+  message: string;
+  expected: ReturnType<typeof classify>;
+}> = [
+  {
+    name: "a closing replay with a label citing an Open item stays a question",
+    message: `Q1: everything is resolved. ${OFFER}`,
+    expected: { kind: "question", presented: ["Q1"] },
+  },
+  {
+    name: "a closing replay overlapping an Open item stays a question",
+    message: `The storage engine choice is resolved. Everything is resolved. ${OFFER}`,
+    expected: { kind: "question", presented: ["Q1"] },
+  },
+  {
+    name: "a reply request citing an Open item is a question turn",
+    message: "Q1: details\nReply with your pick",
+    expected: { kind: "question", presented: ["Q1"] },
+  },
+  {
+    name: "a reply request citing nothing is a question turn, not a finish",
+    message: "Some notes.\nRespond when ready",
+    expected: { kind: "question", presented: [] },
+  },
+  {
+    name: "a numbered-list marker before Reply does not make a reply request",
+    message: "Some notes.\n1. Reply with a pick",
+    expected: { kind: "finish" },
+  },
+  {
+    name: "a quoted Reply line does not make a reply request",
+    message: "Q1 is open\n> Reply with a pick",
+    expected: { kind: "finish" },
+  },
+  {
+    name: "reply not as the first token does not make a reply request",
+    message: "Some notes.\nPlease reply soon",
+    expected: { kind: "finish" },
+  },
+];
+
+for (const c of CLASSIFY_TURNS) {
+  test(`classify: ${c.name}`, () => {
+    assert.deepEqual(classify(c.message, items), c.expected);
+  });
+}
 
 // --- boundary matrix (umbrella #260, part 1) ---
 

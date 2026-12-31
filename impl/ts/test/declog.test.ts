@@ -39,12 +39,19 @@ const snap = (over: Partial<LogSnapshot> = {}): LogSnapshot => ({
   ...over,
 });
 
-const writeAbsentScratch = (): { proj: string; path: string } => {
+/** Arrange and act shared by the scratch tests: write one snapshot, with or without `.scratch/`. */
+const writeLog = (
+  id: string,
+  scratchExists: boolean,
+): { proj: string; path: string } => {
   const proj = projectPath();
-  const log = new DecisionLog("iv-1");
-  log.write(snap());
+  if (scratchExists) mkdirSync(join(proj, ".scratch"));
+  const log = new DecisionLog(id);
+  log.write(snap({ interviewId: id }));
   return { proj, path: log.path as string };
 };
+
+const writeAbsentScratch = () => writeLog("iv-1", false);
 
 test("log goes to decision-logs/ when .scratch/ is absent", () => {
   const { proj, path } = writeAbsentScratch();
@@ -80,11 +87,8 @@ test("a successful log write leaves no temp file", () => {
 });
 
 test("log goes to .scratch/ when it exists", () => {
-  const proj = projectPath();
-  mkdirSync(join(proj, ".scratch"));
-  const log = new DecisionLog("iv-2");
-  log.write(snap({ interviewId: "iv-2" }));
-  assert.equal(log.path, join(proj, ".scratch", "decision-iv-2.md"));
+  const { proj, path } = writeLog("iv-2", true);
+  assert.equal(path, join(proj, ".scratch", "decision-iv-2.md"));
 });
 
 test("an unwritable log directory fails open", (t) => {

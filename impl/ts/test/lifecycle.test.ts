@@ -47,26 +47,53 @@ function archived(id: string): string[] {
   return readFileSync(f, "utf8").trim().split("\n");
 }
 
-test("end_interview validates its arguments before the state", () => {
-  const app = new App();
-  fails(app, "end_interview", { abandon: true }, /invalid arguments/);
-  fails(app, "end_interview", { reason: "r" }, /invalid arguments/);
-  fails(
-    app,
-    "end_interview",
-    { abandon: false, reason: "r" },
-    /invalid arguments/,
-  );
-  fails(
-    app,
-    "end_interview",
-    { mode: "plain", abandon: true, reason: "r" },
-    /invalid arguments/,
-  );
-  fails(app, "end_interview", { mode: "register" }, /invalid arguments/);
-  fails(app, "end_interview", {}, /no interview to end/);
-  fails(app, "end_interview", { mode: "plain" }, /no interview to end/);
-});
+const endArgumentRules: ReadonlyArray<{
+  name: string;
+  args: unknown;
+  want: RegExp;
+}> = [
+  {
+    name: "end_interview refuses abandon without a reason",
+    args: { abandon: true },
+    want: /invalid arguments/,
+  },
+  {
+    name: "end_interview refuses a reason without abandon",
+    args: { reason: "r" },
+    want: /invalid arguments/,
+  },
+  {
+    name: "end_interview refuses a reason with abandon false",
+    args: { abandon: false, reason: "r" },
+    want: /invalid arguments/,
+  },
+  {
+    name: "end_interview refuses abandon with a mode other than register",
+    args: { mode: "plain", abandon: true, reason: "r" },
+    want: /invalid arguments/,
+  },
+  {
+    name: "end_interview refuses a mode given alone",
+    args: { mode: "register" },
+    want: /invalid arguments/,
+  },
+  {
+    name: "end_interview with no arguments reports no interview to end",
+    args: {},
+    want: /no interview to end/,
+  },
+  {
+    name: "end_interview with a plain mode reports no interview to end",
+    args: { mode: "plain" },
+    want: /no interview to end/,
+  },
+];
+for (const c of endArgumentRules) {
+  test(c.name, () => {
+    const app = new App();
+    fails(app, "end_interview", c.args, c.want);
+  });
+}
 
 test("end_interview ends an active interview with nothing open as normal", () => {
   const app = new App();

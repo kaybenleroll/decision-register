@@ -122,63 +122,98 @@ test("log_item starts an interview implicitly", () => {
   assert.equal(s["last_event"], 2); // start, item
 });
 
-test("argument validation names the parameter", () => {
-  const app = started();
-  fails(
-    app,
-    "log_item",
-    { kind: "question", text: "t", answer: "a" },
-    /missing source, rationale/,
-  );
-  fails(
-    app,
-    "log_item",
-    { kind: "question", text: "t", extra: 1 },
-    /unknown argument extra/,
-  );
-  fails(app, "log_item", { kind: "nope", text: "t" }, /kind must be one of/);
-  fails(
-    app,
-    "log_item",
-    { id: "bad id", kind: "question", text: "t" },
-    /id must match/,
-  );
-  fails(
-    app,
-    "log_item",
-    { kind: "question", text: " " },
-    /text must not be blank/,
-  );
-  fails(
-    app,
-    "log_item",
-    { kind: "question", text: "t", depends_on: [1] },
-    "invalid arguments: depends_on must be an array of ids",
-  );
-  fails(
-    app,
-    "log_item",
-    { kind: "question", text: "t", ...ANS, rationale: "a\nb" },
-    "invalid arguments: rationale must be a single non-blank line",
-  );
-  fails(app, "resolve", { id: "q1" }, /missing answer, source, rationale/);
-  fails(
-    app,
-    "park",
-    { id: "q1", reason: "r" },
-    /missing required parameter parked_by/,
-  );
-  fails(
-    app,
-    "park",
-    { id: "q1", reason: "r", parked_by: "robot" },
-    /parked_by must be one of/,
-  );
-  fails(app, "reopen", { id: "q1" }, /missing required parameter reason/);
-  fails(app, "status", { x: 1 }, "invalid arguments: unknown argument x");
-  fails(app, "status", "nope", /arguments must be an object/);
-  assert.equal(call(app, "status", {})["items"].open, 0);
-});
+const argumentRules: ReadonlyArray<{
+  name: string;
+  tool: string;
+  args: unknown;
+  want: RegExp | string;
+}> = [
+  {
+    name: "log_item with an answer lists the missing source and rationale",
+    tool: "log_item",
+    args: { kind: "question", text: "t", answer: "a" },
+    want: /missing source, rationale/,
+  },
+  {
+    name: "log_item refuses an unknown argument by name",
+    tool: "log_item",
+    args: { kind: "question", text: "t", extra: 1 },
+    want: /unknown argument extra/,
+  },
+  {
+    name: "log_item refuses a kind outside the list",
+    tool: "log_item",
+    args: { kind: "nope", text: "t" },
+    want: /kind must be one of/,
+  },
+  {
+    name: "log_item refuses an id with a space",
+    tool: "log_item",
+    args: { id: "bad id", kind: "question", text: "t" },
+    want: /id must match/,
+  },
+  {
+    name: "log_item refuses blank text",
+    tool: "log_item",
+    args: { kind: "question", text: " " },
+    want: /text must not be blank/,
+  },
+  {
+    name: "log_item refuses depends_on that is not an array of ids",
+    tool: "log_item",
+    args: { kind: "question", text: "t", depends_on: [1] },
+    want: "invalid arguments: depends_on must be an array of ids",
+  },
+  {
+    name: "log_item refuses a multi-line rationale",
+    tool: "log_item",
+    args: { kind: "question", text: "t", ...ANS, rationale: "a\nb" },
+    want: "invalid arguments: rationale must be a single non-blank line",
+  },
+  {
+    name: "resolve lists the missing answer, source and rationale",
+    tool: "resolve",
+    args: { id: "q1" },
+    want: /missing answer, source, rationale/,
+  },
+  {
+    name: "park refuses a missing parked_by",
+    tool: "park",
+    args: { id: "q1", reason: "r" },
+    want: /missing required parameter parked_by/,
+  },
+  {
+    name: "park refuses a parked_by outside the list",
+    tool: "park",
+    args: { id: "q1", reason: "r", parked_by: "robot" },
+    want: /parked_by must be one of/,
+  },
+  {
+    name: "reopen refuses a missing reason",
+    tool: "reopen",
+    args: { id: "q1" },
+    want: /missing required parameter reason/,
+  },
+  {
+    name: "status refuses an unknown argument",
+    tool: "status",
+    args: { x: 1 },
+    want: "invalid arguments: unknown argument x",
+  },
+  {
+    name: "status refuses arguments that are not an object",
+    tool: "status",
+    args: "nope",
+    want: /arguments must be an object/,
+  },
+];
+for (const c of argumentRules) {
+  test(`argument validation: ${c.name}`, () => {
+    const app = started();
+    fails(app, c.tool, c.args, c.want);
+    assert.equal(call(app, "status", {})["items"].open, 0);
+  });
+}
 
 test("resolve, park, reopen and Stale through the tools", () => {
   const app = started();
@@ -317,22 +352,39 @@ test("unknown tool is not handled here", () => {
   assert.equal(new App().call("no_such_tool", {}, false), null);
 });
 
-test("hook-facing tools reject a model-style call and change nothing", () => {
-  const app = started();
-  q(app, "q1");
-  const before = call(app, "status", {});
-  for (const [name, args] of [
-    ["note_prompt", { session_id: "s", prompt: "p" }],
-    ["skill_started", { tool_schema: 7, session_id: "s", skill: "grill-me" }],
-    ["check_stop", { session_id: "s", last_assistant_message: "done" }],
-  ] as const) {
-    const r = app.call(name, args, true);
-    assert.ok(r !== null, `${name} must be an isError result, not unknown`);
+const hookFacingCalls: ReadonlyArray<{
+  name: string;
+  tool: string;
+  args: unknown;
+}> = [
+  {
+    name: "note_prompt",
+    tool: "note_prompt",
+    args: { session_id: "s", prompt: "p" },
+  },
+  {
+    name: "skill_started",
+    tool: "skill_started",
+    args: { tool_schema: 7, session_id: "s", skill: "grill-me" },
+  },
+  {
+    name: "check_stop",
+    tool: "check_stop",
+    args: { session_id: "s", last_assistant_message: "done" },
+  },
+];
+for (const c of hookFacingCalls) {
+  test(`hook-facing ${c.name} rejects a model-style call and changes nothing`, () => {
+    const app = started();
+    q(app, "q1");
+    const before = call(app, "status", {});
+    const r = app.call(c.tool, c.args, true);
+    assert.ok(r !== null, `${c.tool} must be an isError result, not unknown`);
     assert.equal(r.isError, true);
-    assert.match(r.text, new RegExp(`${name}.*hook-facing`));
-  }
-  assert.deepEqual(call(app, "status", {}), before);
-});
+    assert.match(r.text, new RegExp(`${c.tool}.*hook-facing`));
+    assert.deepEqual(call(app, "status", {}), before);
+  });
+}
 
 test("note_prompt counts only while an interview exists; start keeps one prompt", () => {
   const app = new App();
@@ -356,21 +408,53 @@ test("note_prompt counts only while an interview exists; start keeps one prompt"
   assert.equal(call(app, "status", {})["hook_health"].note_prompt, 3);
 });
 
-test("note_prompt: agent-message prefix is a complete no-op, other forms count", () => {
+test("note_prompt: an agent-message prefix while idle leaves prompt_seen false", () => {
   const app = new App();
-  const np = (prompt: string): R =>
-    call(app, "note_prompt", { session_id: "s1", prompt });
-  np('<agent-message from="a1">\n[Subagent hand-back] x');
+  call(app, "note_prompt", {
+    session_id: "s1",
+    prompt: '<agent-message from="a1">\n[Subagent hand-back] x',
+  });
   assert.equal(call(app, "status", {})["hook_health"].prompt_seen, false);
-  call(app, "begin_interview", BEGIN);
-  np('<agent-message from="a1">');
-  assert.equal(call(app, "status", {})["hook_health"].note_prompt, 0);
-  np('\n<agent-message from="a1">');
-  np('I read <agent-message from="x"> and agree');
-  assert.equal(call(app, "status", {})["hook_health"].note_prompt, 2);
 });
 
-test("note_prompt: task-notification prefix is a complete no-op, other forms count", () => {
+test("note_prompt: an agent-message prefix in an interview is not counted", () => {
+  const app = new App();
+  call(app, "begin_interview", BEGIN);
+  call(app, "note_prompt", {
+    session_id: "s1",
+    prompt: '<agent-message from="a1">',
+  });
+  assert.equal(call(app, "status", {})["hook_health"].note_prompt, 0);
+});
+
+// Prompts that only look like an agent message count as user prompts.
+const agentMessageLookalikes: ReadonlyArray<{ name: string; prompt: string }> =
+  [
+    {
+      name: "a tag after a leading newline",
+      prompt: '\n<agent-message from="a1">',
+    },
+    {
+      name: "a tag mentioned mid-sentence",
+      prompt: 'I read <agent-message from="x"> and agree',
+    },
+  ];
+for (const c of agentMessageLookalikes) {
+  test(`note_prompt: an agent-message ${c.name} is counted`, () => {
+    const app = new App();
+    call(app, "begin_interview", BEGIN);
+    call(app, "note_prompt", { session_id: "s1", prompt: c.prompt });
+    assert.equal(call(app, "status", {})["hook_health"].note_prompt, 1);
+  });
+}
+
+/** A started interview with one open item, the per-prompt Stop cap spent by two blocks. */
+function capSpent(): {
+  np: (prompt: string) => R;
+  stop: () => R;
+  count: () => number;
+  before: number;
+} {
   const app = started();
   q(app, "q1");
   const np = (prompt: string): R =>
@@ -380,35 +464,72 @@ test("note_prompt: task-notification prefix is a complete no-op, other forms cou
       session_id: "s1",
       last_assistant_message: "all done",
     });
-  const count = (): unknown =>
-    call(app, "status", {})["hook_health"].note_prompt;
-  const before = count() as number;
+  const count = (): number =>
+    call(app, "status", {})["hook_health"].note_prompt as number;
+  const before = count();
   // two blocks use the per-prompt cap; a notification must not reset it
   np("go on");
   assert.equal(stop()["decision"], "block");
   assert.equal(stop()["decision"], "block");
-  for (const n of [
-    "<task-notification>\n<task-id>b1</task-id>",
-    '<task-notification id="x">\n<task-id>b1</task-id>',
-    "<task-notification\n",
-    "<task-notification>",
-  ]) {
-    assert.deepEqual(np(n), {});
-    assert.deepEqual(stop(), {}, `cap not reset by ${JSON.stringify(n)}`);
-  }
-  assert.equal(count(), before + 1);
-  // shapes that still count as user prompts
-  for (const n of [
-    "<task-notificationX",
-    " <task-notification>",
-    "\n<task-notification>",
-    "I read <task-notification> and agree",
-  ]) {
-    np(n);
-    assert.equal(stop()["decision"], "block", `typed ${JSON.stringify(n)}`);
-  }
-  assert.equal(count(), before + 5);
-});
+  return { np, stop, count, before };
+}
+
+const notificationNoOps: ReadonlyArray<{ name: string; prompt: string }> = [
+  {
+    name: "a task-notification tag with a newline after it",
+    prompt: "<task-notification>\n<task-id>b1</task-id>",
+  },
+  {
+    name: "a task-notification tag with an attribute",
+    prompt: '<task-notification id="x">\n<task-id>b1</task-id>',
+  },
+  {
+    name: "a task-notification opener cut at a newline",
+    prompt: "<task-notification\n",
+  },
+  { name: "a bare task-notification tag", prompt: "<task-notification>" },
+];
+for (const c of notificationNoOps) {
+  test(`note_prompt: ${c.name} is a no-op that leaves the Stop cap spent`, () => {
+    const { np, stop, count, before } = capSpent();
+    assert.deepEqual(np(c.prompt), {});
+    assert.deepEqual(
+      stop(),
+      {},
+      `cap not reset by ${JSON.stringify(c.prompt)}`,
+    );
+    assert.equal(count(), before + 1);
+  });
+}
+
+const notificationLookalikes: ReadonlyArray<{ name: string; prompt: string }> =
+  [
+    {
+      name: "a tag name with a trailing letter",
+      prompt: "<task-notificationX",
+    },
+    { name: "a tag after a leading space", prompt: " <task-notification>" },
+    {
+      name: "a tag after a leading newline",
+      prompt: "\n<task-notification>",
+    },
+    {
+      name: "a tag mentioned mid-sentence",
+      prompt: "I read <task-notification> and agree",
+    },
+  ];
+for (const c of notificationLookalikes) {
+  test(`note_prompt: ${c.name} counts as a user prompt and resets the Stop cap`, () => {
+    const { np, stop, count, before } = capSpent();
+    np(c.prompt);
+    assert.equal(
+      stop()["decision"],
+      "block",
+      `typed ${JSON.stringify(c.prompt)}`,
+    );
+    assert.equal(count(), before + 2);
+  });
+}
 
 test("note_prompt validates its arguments", () => {
   const app = new App();
@@ -515,23 +636,27 @@ test("a user answer needs a prompt, then spends the per-prompt budget", () => {
   );
 });
 
-test("skill_started lists exactly grill-me and query-walkthrough", () => {
-  for (const name of [
-    "query-walkthrough-copy",
-    "Query-Walkthrough",
-    "query-walkthrough ",
-    " query-walkthrough",
-    "query_walkthrough",
-    "query",
-  ]) {
+const unlistedSkills: ReadonlyArray<{ name: string; skill: string }> = [
+  { name: "a suffixed name", skill: "query-walkthrough-copy" },
+  { name: "a different case", skill: "Query-Walkthrough" },
+  { name: "a trailing space", skill: "query-walkthrough " },
+  { name: "a leading space", skill: " query-walkthrough" },
+  { name: "underscores for hyphens", skill: "query_walkthrough" },
+  { name: "a prefix only", skill: "query" },
+];
+for (const c of unlistedSkills) {
+  test(`skill_started does not list ${c.name}`, () => {
     const app = new App();
     call(app, "skill_started", {
       tool_schema: 7,
       session_id: "s",
-      skill: name,
+      skill: c.skill,
     });
-    assert.equal(call(app, "status", {})["state"], "none", name);
-  }
+    assert.equal(call(app, "status", {})["state"], "none", c.skill);
+  });
+}
+
+test("skill_started with query-walkthrough starts a pending interview", () => {
   const app = new App();
   call(app, "skill_started", {
     tool_schema: 7,
@@ -811,57 +936,110 @@ test("guard: the stop gate does not list a user-resolved under-sized parent", ()
   assert.deepEqual(stop(app), {});
 });
 
-test("guard: begin_interview rejects a bad mode", () => {
-  for (const mode of [undefined, "plain", "Register", "", 1]) {
+const badModes: ReadonlyArray<{
+  name: string;
+  mode: unknown;
+  want: string;
+  label: string;
+}> = [
+  {
+    name: "a missing mode",
+    mode: undefined,
+    want: "invalid arguments: missing required parameter mode",
+    label: "missing",
+  },
+  {
+    name: "the mode plain",
+    mode: "plain",
+    want: "invalid arguments: mode must be register",
+    label: "plain",
+  },
+  {
+    name: "the mode Register in another case",
+    mode: "Register",
+    want: "invalid arguments: mode must be register",
+    label: "Register",
+  },
+  {
+    name: "an empty mode",
+    mode: "",
+    want: "invalid arguments: mode must be register",
+    label: "",
+  },
+  {
+    name: "a numeric mode",
+    mode: 1,
+    want: "invalid arguments: mode must be a string",
+    label: "number",
+  },
+];
+for (const c of badModes) {
+  test(`guard: begin_interview rejects ${c.name}`, () => {
     const app = new App();
     const args: R = { tool_schema: 7, skill: "grill-me" };
-    if (mode !== undefined) args["mode"] = mode;
-    const t = text(app, "begin_interview", args);
-    if (mode === undefined)
-      assert.equal(
-        t,
-        "invalid arguments: missing required parameter mode",
-        "missing",
-      );
-    else if (typeof mode === "number")
-      assert.equal(t, "invalid arguments: mode must be a string", "number");
-    else
-      assert.equal(t, "invalid arguments: mode must be register", String(mode));
+    if (c.mode !== undefined) args["mode"] = c.mode;
+    assert.equal(text(app, "begin_interview", args), c.want, c.label);
     assert.equal(call(app, "status", {})["state"], "none");
-  }
-});
+  });
+}
 
-test("guard: begin_interview rejects a blank or missing skill", () => {
-  for (const skill of [undefined, "", "   "]) {
+const badSkills: ReadonlyArray<{
+  name: string;
+  skill: string | undefined;
+  want: string;
+}> = [
+  {
+    name: "a missing skill",
+    skill: undefined,
+    want: "invalid arguments: missing required parameter skill",
+  },
+  {
+    name: "an empty skill",
+    skill: "",
+    want: "invalid arguments: skill must not be blank",
+  },
+  {
+    name: "a skill of only spaces",
+    skill: "   ",
+    want: "invalid arguments: skill must not be blank",
+  },
+];
+for (const c of badSkills) {
+  test(`guard: begin_interview rejects ${c.name}`, () => {
     const app = new App();
     const args: R = { tool_schema: 7, mode: "register" };
-    if (skill !== undefined) args["skill"] = skill;
+    if (c.skill !== undefined) args["skill"] = c.skill;
     const r = app.call("begin_interview", args, true);
-    assert.equal(r?.isError, true, String(skill));
-    assert.equal(
-      r?.text,
-      skill === undefined
-        ? "invalid arguments: missing required parameter skill"
-        : "invalid arguments: skill must not be blank",
-      String(skill),
-    );
+    assert.equal(r?.isError, true, String(c.skill));
+    assert.equal(r?.text, c.want, String(c.skill));
     assert.equal(call(app, "status", {})["state"], "none");
-  }
-});
+  });
+}
 
-test("guard: begin_interview rejects a non-integer or non-positive tool_schema", () => {
-  for (const ts of [1.5, -1, 0, "6", null]) {
+const badToolSchemas: ReadonlyArray<{ name: string; ts: unknown }> = [
+  { name: "a fractional number", ts: 1.5 },
+  { name: "a negative number", ts: -1 },
+  { name: "zero", ts: 0 },
+  { name: "a string", ts: "6" },
+  { name: "null", ts: null },
+];
+for (const c of badToolSchemas) {
+  test(`guard: begin_interview rejects a tool_schema of ${c.name}`, () => {
     const app = new App();
-    const r = app.call("begin_interview", { ...BEGIN, tool_schema: ts }, true);
-    assert.equal(r?.isError, true, String(ts));
+    const r = app.call(
+      "begin_interview",
+      { ...BEGIN, tool_schema: c.ts },
+      true,
+    );
+    assert.equal(r?.isError, true, String(c.ts));
     assert.equal(
       r?.text,
       "invalid arguments: tool_schema must be an integer >= 1",
-      String(ts),
+      String(c.ts),
     );
     assert.equal(call(app, "status", {})["state"], "none");
-  }
-});
+  });
+}
 
 test("guard: a model answer on a decision via log_item is refused", () => {
   const app = started();
