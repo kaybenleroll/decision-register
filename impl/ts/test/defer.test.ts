@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
 import { replay } from "../src/replay.ts";
 import { App, HOOK_FACING } from "../src/tools.ts";
-import { sandboxEach } from "./support.ts";
+import { sandboxEach, TOOL_SCHEMA } from "./support.ts";
 
 type R = Record<string, any>;
 
@@ -29,7 +29,13 @@ const events = (file: string): R[] =>
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l));
-const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
+// Session ids: the server only needs them distinct, so each names the role it plays.
+/** The session whose hook calls (note_prompt, check_stop, defer) drive most tests. */
+const SESSION_MAIN = "session-main";
+/** A different session, used to show that a call from another session suspends the interview. */
+const SESSION_OTHER = "session-other";
+
+const BEGIN = { tool_schema: TOOL_SCHEMA, skill: "grill-me", mode: "register" };
 const item = (id: string, extra: R = {}) => ({
   id,
   kind: "question",
@@ -37,9 +43,9 @@ const item = (id: string, extra: R = {}) => ({
   ...extra,
 });
 const prompt = (app: App, text = "p"): void => {
-  call(app, "note_prompt", { session_id: "a", prompt: text });
+  call(app, "note_prompt", { session_id: SESSION_MAIN, prompt: text });
 };
-const defer = (app: App, args: string, s = "a"): R =>
+const defer = (app: App, args: string, s = SESSION_MAIN): R =>
   call(app, "defer", { session_id: s, args });
 const last = (app: App): R => call(app, "status")["last_command"];
 const statusOf = (app: App, id: string): R =>
@@ -88,7 +94,7 @@ function open(app: App, ids: string[] = ["q1", "q2", "q3"]): string {
   return id;
 }
 
-test("defer: ids, commas and mixed separators park as user with prompts stamped; result {}", () => {
+test("defer parks every id given, whether separated by spaces or commas", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app, ["q1", "q2", "q3", "q4"]);
@@ -100,7 +106,10 @@ test("defer: ids, commas and mixed separators park as user with prompts stamped;
     errors: [],
   });
   defer(app, "q3,q4");
-  call(app, "check_stop", { session_id: "a", last_assistant_message: "hi" });
+  call(app, "check_stop", {
+    session_id: SESSION_MAIN,
+    last_assistant_message: "hi",
+  });
   for (const q of ["q1", "q2", "q3", "q4"]) {
     assert.equal(statusOf(app, q)["status"], "Parked");
     assert.equal(statusOf(app, q)["parked_by"], "user");
@@ -140,7 +149,7 @@ test("defer all with nothing left to defer is an error", () => {
   assert.deepEqual(last(app).errors, ["nothing to defer"]);
 });
 
-test("defer lists unknown, Resolved and already user-Parked ids as errors", () => {
+test("defer reports unknown, Resolved and already user-Parked ids as errors", () => {
   const app = new App();
   open(app);
   call(app, "resolve", { id: "q2", ...mark });
@@ -188,7 +197,10 @@ function completed(): App {
   const a = new App();
   open(a, ["q1"]);
   call(a, "resolve", { id: "q1", ...mark });
-  call(a, "check_stop", { session_id: "a", last_assistant_message: "Done." });
+  call(a, "check_stop", {
+    session_id: SESSION_MAIN,
+    last_assistant_message: "Done.",
+  });
   assert.equal(call(a, "status")["state"], "complete");
   return a;
 }
@@ -212,7 +224,7 @@ test("defer all in a complete interview says nothing to defer and leaves it comp
   assert.equal(call(a, "status")["state"], "complete");
 });
 
-test("defer spends no allowance: a user answer after a defer in the same prompt still works", () => {
+test("a user answer after a defer in the same prompt still works, because defer spends no allowance", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
@@ -232,7 +244,7 @@ test("defer spends no allowance: a user answer after a defer in the same prompt 
   assert.equal(statusOf(app, "q3")["status"], "Resolved");
 });
 
-test("a model park with parked_by user stays under the budget", () => {
+test("a park tool call with parked_by user is charged to the one-answer user budget, so a second one is refused", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
@@ -284,7 +296,7 @@ test("a command prompt after the park does not lift the reopen refusal", () => {
   );
 });
 
-test("a user prompt after the park lets reopen and model-source resolve succeed", () => {
+test("a user prompt after the park lifts the hold on a user-Parked item", () => {
   const app = deferredPair();
   prompt(app, "carry on");
   assert.deepEqual(call(app, "reopen", { id: "q1", reason: "r" }), {
@@ -361,18 +373,18 @@ test("reopen of a user-Parked item makes its Resolved dependants Stale", () => {
   assert.equal(statusOf(app, "d")["status"], "Stale");
 });
 
-test("the prompt count and stamps survive suspend and restore; a restored user park still needs a new prompt", () => {
+test("a user park restored after suspend still needs a new prompt before reopen", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app, ["q1", "q2"]);
   prompt(app);
   prompt(app, "/decision-register:defer q1");
   defer(app, "q1");
-  call(app, "suspend", { session_id: "a" });
+  call(app, "suspend", { session_id: SESSION_MAIN });
   const ev = events(join(dir, `${id}.jsonl`));
   assert.equal(ev.filter((e) => e["kind"] === "prompt").at(-1)?.["count"], 2);
   assert.equal(replay(readFileSync(join(dir, `${id}.jsonl`), "utf8")).ok, true);
-  call(app, "restore", { session_id: "a" });
+  call(app, "restore", { session_id: SESSION_MAIN });
   assert.equal(last(app).ok, true);
   assert.equal(
     fail(app, "reopen", { id: "q1", reason: "r" }),
@@ -385,24 +397,58 @@ test("the prompt count and stamps survive suspend and restore; a restored user p
   );
 });
 
-test("a v2 user park has no stamp and reads as 0: reopenable once a prompt has counted", () => {
+test("a v2 user park without a prompts stamp is reopenable once a prompt has counted", () => {
+  // A journal in journal_schema 2 form: every line is v 2, and the park line has no
+  // `prompts` stamp (added in v 3), which replay reads as 0. It is synthetic in one way: a
+  // v2 server would have written hook and prompt events before a user park (a user park
+  // needs a prompt); they are left out because replay of the park does not depend on them.
+  // It is crash-unfinished (no pid file), so resume replays it.
   const dir = projectDir();
-  const app = new App();
-  const id = open(app, ["q1", "q2"]);
-  call(app, "park", { id: "q1", reason: "r", parked_by: "user" });
-  call(app, "suspend", { session_id: "a" });
-  const file = join(dir, `${id}.jsonl`);
-  const out = events(file).map((e) => {
-    if (e["kind"] === "park") {
-      const { prompts: _p, ...rest } = e;
-      return { ...rest, v: 2 };
-    }
-    return e;
+  mkdirSync(dir, { recursive: true });
+  const id = "iv-v2";
+  const v2 = (seq: number, e: R): R => ({
+    v: 2,
+    ts: "2026-11-16T09:30:15Z",
+    seq,
+    ...e,
   });
-  writeFileSync(file, `${out.map((e) => JSON.stringify(e)).join("\n")}\n`);
-  call(app, "restore", { session_id: "a" });
-  assert.equal(last(app).ok, true);
+  const lines = [
+    v2(1, {
+      kind: "start",
+      interview_id: id,
+      route: "begin_interview",
+      skill: "grill-me",
+      session_id: SESSION_MAIN,
+      implicit: false,
+      prompt_count: 0,
+    }),
+    v2(2, {
+      kind: "item",
+      id: "q1",
+      item_kind: "question",
+      text: "t-q1",
+      parent: null,
+      depends_on: [],
+    }),
+    v2(3, {
+      kind: "item",
+      id: "q2",
+      item_kind: "question",
+      text: "t-q2",
+      parent: null,
+      depends_on: [],
+    }),
+    v2(4, { kind: "park", id: "q1", reason: "r", parked_by: "user" }),
+  ];
+  writeFileSync(
+    join(dir, `${id}.jsonl`),
+    `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+  );
+  const app = new App();
   prompt(app);
+  call(app, "resume", { id });
+  prompt(app);
+  assert.equal(statusOf(app, "q1")["parked_by"], "user");
   assert.equal(
     call(app, "reopen", { id: "q1", reason: "r" })["status"],
     "Open",
@@ -450,7 +496,7 @@ test("a real prompt after command prompts grants a fresh allowance and counts", 
   prompt(app, "/decision-register:pause");
   prompt(app, "go on");
   call(app, "resolve", userAnswer);
-  assert.equal(app.lastSeen, "a");
+  assert.equal(app.lastSeen, SESSION_MAIN);
   const after = eventsOf(app, file);
   assert.equal(after.length, before.length + 3);
   assert.deepEqual(
@@ -469,14 +515,14 @@ const REJECTIONS: ReadonlyArray<{
 }> = [
   {
     name: "a model-facing call carrying _meta is rejected as hook-facing",
-    args: { session_id: "a", args: "q1" },
+    args: { session_id: SESSION_MAIN, args: "q1" },
     modelFacing: true,
     message:
       "defer is hook-facing: a call carrying _meta claudecode/toolUseId is rejected",
   },
   {
     name: "missing args is a missing required parameter",
-    args: { session_id: "a" },
+    args: { session_id: SESSION_MAIN },
     modelFacing: false,
     message: "invalid arguments: missing required parameter args",
   },
@@ -488,14 +534,14 @@ const REJECTIONS: ReadonlyArray<{
   },
   {
     name: "an extra id argument is an unknown argument",
-    args: { session_id: "a", args: "q1", id: "q1" },
+    args: { session_id: SESSION_MAIN, args: "q1", id: "q1" },
     modelFacing: false,
     message: "invalid arguments: unknown argument id",
   },
 ];
 
 for (const c of REJECTIONS) {
-  test(`defer rejects: ${c.name}`, () => {
+  test(`defer argument validation: ${c.name}`, () => {
     const app = new App();
     const open1 = open(app, ["q1"]);
     assert.ok(open1);
@@ -508,12 +554,12 @@ for (const c of REJECTIONS) {
   });
 }
 
-test("defer with empty args (a bare command) records 'no item ids given' and parks nothing", () => {
+test("a bare defer command records 'no item ids given' and parks nothing", () => {
   const app = new App();
   prompt(app);
   call(app, "begin_interview", BEGIN);
   call(app, "log_item", item("q1"));
-  const r = app.call("defer", { session_id: "a", args: "" }, false);
+  const r = app.call("defer", { session_id: SESSION_MAIN, args: "" }, false);
   assert.equal(r?.isError, false);
   assert.deepEqual(last(app), {
     name: "defer",
@@ -524,7 +570,7 @@ test("defer with empty args (a bare command) records 'no item ids given' and par
   assert.equal(call(app, "status")["items"].parked, 0);
 });
 
-test("boundary: defer all parks a Stale item and a model-Parked item, with the user park reason", () => {
+test("boundary: defer all parks Stale and model-Parked items with the user park reason", () => {
   const app = new App();
   open(app, ["p", "m", "o"]);
   call(app, "log_item", item("d", { depends_on: ["p"] }));
@@ -543,6 +589,8 @@ test("boundary: defer all parks a Stale item and a model-Parked item, with the u
   }
 });
 
+// Item ids match ^[A-Za-z0-9_.-]{1,64}$ (contract/tools.json), so 64 characters is the longest
+// valid id and 65 the shortest invalid one.
 const BOUNDARY: {
   name: string;
   args: string;
@@ -629,13 +677,13 @@ for (const row of BOUNDARY) {
   });
 }
 
-test("defer with another session_id first suspends the interview, then finds none active", () => {
+test("defer from another session suspends the interview and finds none active", () => {
   const dir = projectDir();
   const app = new App();
   prompt(app);
   const id = call(app, "begin_interview", BEGIN)["interview_id"];
   call(app, "log_item", item("q1"));
-  assert.deepEqual(defer(app, "q1", "b"), {});
+  assert.deepEqual(defer(app, "q1", SESSION_OTHER), {});
   assert.deepEqual(last(app), {
     name: "defer",
     args: "q1",

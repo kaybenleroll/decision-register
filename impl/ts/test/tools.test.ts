@@ -6,7 +6,7 @@ import { test } from "node:test";
 import pkg from "../package.json" with { type: "json" };
 import { projectDir, projectKey } from "../src/journal.ts";
 import { App, HOOK_FACING } from "../src/tools.ts";
-import { sandboxEach } from "./support.ts";
+import { sandboxEach, TOOL_SCHEMA } from "./support.ts";
 
 // Journals and pid files go to fresh directories for every test, never the shared default
 // data root; the sandbox also unsets CLAUDE_CODE_SESSION_ID, so the start-up fallback
@@ -24,7 +24,7 @@ function userPrompt(app: App, name: string, args: unknown): void {
   ) {
     app.call(
       "note_prompt",
-      { session_id: app.lastSeen ?? "s", prompt: "p" },
+      { session_id: app.lastSeen ?? SESSION, prompt: "p" },
       false,
     );
   }
@@ -56,7 +56,18 @@ const fails = (
     typeof want === "string" ? { message: want } : want,
   );
 
-const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
+// Session ids are opaque labels: the hooks only compare them for equality. SESSION is the
+// one session most tests run in; the numbered ones are for tests that need distinct ids.
+const SESSION = "session-under-test";
+const SESSION_ONE = "session-one";
+const SESSION_TWO = "session-two";
+const SESSION_THREE = "session-three";
+
+// A tool_schema older than the server's, as a plugin built against an earlier contract
+// would send (any value other than TOOL_SCHEMA is a mismatch).
+const OLD_TOOL_SCHEMA = 3;
+
+const BEGIN = { tool_schema: TOOL_SCHEMA, skill: "grill-me", mode: "register" };
 
 function started(): App {
   const app = new App();
@@ -64,12 +75,16 @@ function started(): App {
   return app;
 }
 
+// Placeholder item: `id` is a short label chosen by the test and the text is derived from it,
+// so no test depends on what an item says.
 const q = (app: App, id: string, extra: R = {}): R =>
   call(app, "log_item", { id, kind: "question", text: `t ${id}`, ...extra });
 
+// A model's placeholder answer to an item: resolve and log_item both need the three fields
+// answer, source and rationale together; only the status-shape test asserts the answer text.
 const ANS = { answer: "a", source: "model", rationale: "because" };
 
-test("begin is idempotent: a repeat returns the existing interview", () => {
+test("a repeated begin_interview returns the existing interview", () => {
   const app = new App();
   const a = call(app, "begin_interview", BEGIN);
   const b = call(app, "begin_interview", BEGIN);
@@ -79,24 +94,24 @@ test("begin is idempotent: a repeat returns the existing interview", () => {
   assert.match(a["interview_id"], /^iv-\d{8}T\d{6}Z-[0-9a-f]{8}$/);
 });
 
-test("a begin with another tool_schema is refused and status reports the mismatch", () => {
+test("a begin with another tool_schema is refused as a mismatch", () => {
   const app = started();
   fails(
     app,
     "begin_interview",
-    { ...BEGIN, tool_schema: 3 },
-    "tool_schema mismatch: plugin 3, server 7",
+    { ...BEGIN, tool_schema: OLD_TOOL_SCHEMA },
+    `tool_schema mismatch: plugin ${OLD_TOOL_SCHEMA}, server ${TOOL_SCHEMA}`,
   );
   assert.equal(
     call(app, "status", {})["version_mismatch"].plugin_tool_schema,
-    3,
+    OLD_TOOL_SCHEMA,
   );
 });
 
 test("a begin with the right tool_schema clears a reported mismatch", () => {
   const app = started();
   assert.throws(() =>
-    call(app, "begin_interview", { ...BEGIN, tool_schema: 3 }),
+    call(app, "begin_interview", { ...BEGIN, tool_schema: OLD_TOOL_SCHEMA }),
   );
   assert.notEqual(call(app, "status", {})["version_mismatch"], null);
   call(app, "begin_interview", BEGIN);
@@ -215,7 +230,7 @@ for (const c of argumentRules) {
   });
 }
 
-test("resolve, park, reopen and Stale through the tools", () => {
+test("reopening a resolved item marks its dependents Stale", () => {
   const app = started();
   q(app, "a");
   q(app, "b", { depends_on: ["a"] });
@@ -242,7 +257,7 @@ test("resolve, park, reopen and Stale through the tools", () => {
   });
 });
 
-test("rejections name the id and status", () => {
+test("a rejected transition names the item id and its status", () => {
   const app = started();
   q(app, "a");
   call(app, "resolve", { id: "a", ...ANS });
@@ -281,7 +296,7 @@ test("rejections name the id and status", () => {
   );
 });
 
-test("status carries every contract field and a consistent tree", () => {
+test("status reports the full contract shape", () => {
   const app = new App();
   const id = call(app, "begin_interview", BEGIN)["interview_id"];
   q(app, "a");
@@ -290,10 +305,12 @@ test("status carries every contract field and a consistent tree", () => {
   call(app, "resolve", { id: "a", ...ANS });
   const s = call(app, "status", {});
   assert.equal(s["server_version"], pkg.version);
-  assert.equal(s["tool_schema"], 7);
-  assert.equal(s["journal_schema"], 3);
+  assert.equal(s["tool_schema"], TOOL_SCHEMA);
+  assert.equal(s["journal_schema"], 3); // the contract's journal schema version
   assert.equal(s["state"], "active");
   assert.equal(s["interview_id"], id);
+  // Seven journal events: start, items a and b, the hook and prompt events of the note_prompt
+  // the call helper sends before the user park, the park, and the resolve.
   assert.equal(s["last_event"], 7);
   assert.deepEqual(s["hook_health"], {
     note_prompt: 1,
@@ -317,27 +334,32 @@ test("status carries every contract field and a consistent tree", () => {
 });
 
 const notePrompt = (app: App, prompt: string): R =>
-  call(app, "note_prompt", { session_id: app.lastSeen ?? "s", prompt }, false);
+  call(
+    app,
+    "note_prompt",
+    { session_id: app.lastSeen ?? SESSION, prompt },
+    false,
+  );
 
-test("note_prompt is hook-facing only", () => {
+test("note_prompt: refuses a model-facing call", () => {
   const app = new App();
   fails(
     app,
     "note_prompt",
-    { session_id: "s", prompt: "x" },
+    { session_id: SESSION, prompt: "x" },
     /hook-facing/,
     true,
   );
 });
 
-test("note_prompt is a no-op while idle but marks the prompt as seen", () => {
+test("note_prompt: while idle marks the prompt as seen without counting it", () => {
   const app = new App();
   assert.deepEqual(notePrompt(app, "hello"), {});
   assert.equal(call(app, "status", {})["hook_health"].note_prompt, 0);
   assert.equal(call(app, "status", {})["hook_health"].prompt_seen, true);
 });
 
-test("note_prompt ignores agent messages", () => {
+test("note_prompt: does not count agent-message prompts", () => {
   const app = new App();
   notePrompt(app, "hello");
   call(app, "begin_interview", BEGIN);
@@ -345,10 +367,12 @@ test("note_prompt ignores agent messages", () => {
   notePrompt(app, '<agent-message from="a">\n[Subagent hand-back]');
   notePrompt(app, " <agent-message ");
   notePrompt(app, "text <agent-message ");
+  // 1 for the prompt kept at the start, plus the two prompts above that only look like an
+  // agent message (leading space, text before the tag); the real one at the top is skipped.
   assert.equal(call(app, "status", {})["hook_health"].note_prompt, 3);
 });
 
-test("unknown tool is not handled here", () => {
+test("call returns null for an unknown tool name", () => {
   assert.equal(new App().call("no_such_tool", {}, false), null);
 });
 
@@ -360,21 +384,21 @@ const hookFacingCalls: ReadonlyArray<{
   {
     name: "note_prompt",
     tool: "note_prompt",
-    args: { session_id: "s", prompt: "p" },
+    args: { session_id: SESSION, prompt: "p" },
   },
   {
     name: "skill_started",
     tool: "skill_started",
-    args: { tool_schema: 7, session_id: "s", skill: "grill-me" },
+    args: { tool_schema: TOOL_SCHEMA, session_id: SESSION, skill: "grill-me" },
   },
   {
     name: "check_stop",
     tool: "check_stop",
-    args: { session_id: "s", last_assistant_message: "done" },
+    args: { session_id: SESSION, last_assistant_message: "done" },
   },
 ];
 for (const c of hookFacingCalls) {
-  test(`hook-facing ${c.name} rejects a model-style call and changes nothing`, () => {
+  test(`hook-facing ${c.name} refuses a model-style call`, () => {
     const app = started();
     q(app, "q1");
     const before = call(app, "status", {});
@@ -386,10 +410,10 @@ for (const c of hookFacingCalls) {
   });
 }
 
-test("note_prompt counts only while an interview exists; start keeps one prompt", () => {
+test("note_prompt: counts prompts only once an interview has started", () => {
   const app = new App();
   const np = (prompt: string): R =>
-    call(app, "note_prompt", { session_id: "s1", prompt });
+    call(app, "note_prompt", { session_id: SESSION, prompt });
   assert.deepEqual(np("one"), {});
   assert.deepEqual(np("two"), {});
   let h = call(app, "status", {})["hook_health"];
@@ -405,13 +429,14 @@ test("note_prompt counts only while an interview exists; start keeps one prompt"
   assert.equal(h.prompt_seen, false);
   np("");
   np("   ");
+  // 1 for the prompt kept at the start, plus 1 each for the empty and the blank prompt.
   assert.equal(call(app, "status", {})["hook_health"].note_prompt, 3);
 });
 
 test("note_prompt: an agent-message prefix while idle leaves prompt_seen false", () => {
   const app = new App();
   call(app, "note_prompt", {
-    session_id: "s1",
+    session_id: SESSION,
     prompt: '<agent-message from="a1">\n[Subagent hand-back] x',
   });
   assert.equal(call(app, "status", {})["hook_health"].prompt_seen, false);
@@ -421,7 +446,7 @@ test("note_prompt: an agent-message prefix in an interview is not counted", () =
   const app = new App();
   call(app, "begin_interview", BEGIN);
   call(app, "note_prompt", {
-    session_id: "s1",
+    session_id: SESSION,
     prompt: '<agent-message from="a1">',
   });
   assert.equal(call(app, "status", {})["hook_health"].note_prompt, 0);
@@ -431,19 +456,20 @@ test("note_prompt: an agent-message prefix in an interview is not counted", () =
 const agentMessageLookalikes: ReadonlyArray<{ name: string; prompt: string }> =
   [
     {
-      name: "a tag after a leading newline",
+      name: "after a leading newline",
       prompt: '\n<agent-message from="a1">',
     },
     {
-      name: "a tag mentioned mid-sentence",
+      name: "mentioned mid-sentence",
       prompt: 'I read <agent-message from="x"> and agree',
     },
   ];
 for (const c of agentMessageLookalikes) {
-  test(`note_prompt: an agent-message ${c.name} is counted`, () => {
+  test(`note_prompt: an agent-message tag ${c.name} is counted as a user prompt`, () => {
     const app = new App();
     call(app, "begin_interview", BEGIN);
-    call(app, "note_prompt", { session_id: "s1", prompt: c.prompt });
+    call(app, "note_prompt", { session_id: SESSION, prompt: c.prompt });
+    // No prompt came before begin_interview, so only this lookalike is counted.
     assert.equal(call(app, "status", {})["hook_health"].note_prompt, 1);
   });
 }
@@ -458,10 +484,10 @@ function capSpent(): {
   const app = started();
   q(app, "q1");
   const np = (prompt: string): R =>
-    call(app, "note_prompt", { session_id: "s1", prompt });
+    call(app, "note_prompt", { session_id: SESSION, prompt });
   const stop = (): R =>
     call(app, "check_stop", {
-      session_id: "s1",
+      session_id: SESSION,
       last_assistant_message: "all done",
     });
   const count = (): number =>
@@ -490,7 +516,7 @@ const notificationNoOps: ReadonlyArray<{ name: string; prompt: string }> = [
   { name: "a bare task-notification tag", prompt: "<task-notification>" },
 ];
 for (const c of notificationNoOps) {
-  test(`note_prompt: ${c.name} is a no-op that leaves the Stop cap spent`, () => {
+  test(`note_prompt: ${c.name} is a no-op and does not reset the Stop cap`, () => {
     const { np, stop, count, before } = capSpent();
     assert.deepEqual(np(c.prompt), {});
     assert.deepEqual(
@@ -498,6 +524,7 @@ for (const c of notificationNoOps) {
       {},
       `cap not reset by ${JSON.stringify(c.prompt)}`,
     );
+    // The only prompt counted since `before` is capSpent's own "go on"; the notification adds none.
     assert.equal(count(), before + 1);
   });
 }
@@ -505,16 +532,19 @@ for (const c of notificationNoOps) {
 const notificationLookalikes: ReadonlyArray<{ name: string; prompt: string }> =
   [
     {
-      name: "a tag name with a trailing letter",
+      name: "a task-notification name with a trailing letter",
       prompt: "<task-notificationX",
     },
-    { name: "a tag after a leading space", prompt: " <task-notification>" },
     {
-      name: "a tag after a leading newline",
+      name: "a task-notification tag after a leading space",
+      prompt: " <task-notification>",
+    },
+    {
+      name: "a task-notification tag after a leading newline",
       prompt: "\n<task-notification>",
     },
     {
-      name: "a tag mentioned mid-sentence",
+      name: "a task-notification tag mentioned mid-sentence",
       prompt: "I read <task-notification> and agree",
     },
   ];
@@ -527,11 +557,12 @@ for (const c of notificationLookalikes) {
       "block",
       `typed ${JSON.stringify(c.prompt)}`,
     );
+    // Two counted prompts since `before`: capSpent's "go on" and the lookalike typed here.
     assert.equal(count(), before + 2);
   });
 }
 
-test("note_prompt validates its arguments", () => {
+test("note_prompt: a missing, blank or unknown argument is refused naming the parameter", () => {
   const app = new App();
   fails(
     app,
@@ -548,87 +579,113 @@ test("note_prompt validates its arguments", () => {
   fails(
     app,
     "note_prompt",
-    { session_id: "s" },
+    { session_id: SESSION },
     "invalid arguments: missing required parameter prompt",
   );
   fails(
     app,
     "note_prompt",
-    { session_id: "s", prompt: "p", x: 1 },
+    { session_id: SESSION, prompt: "p", x: 1 },
     "invalid arguments: unknown argument x",
   );
 });
 
-test("skill_started: returns {}, counts while an interview exists, flags mismatch", () => {
+test("skill_started: counts only the calls made while an interview exists", () => {
   const app = new App();
   const ss = (tool_schema: number, skill = "grill-me"): R =>
-    call(app, "skill_started", { tool_schema, session_id: "s1", skill });
-  assert.deepEqual(ss(7, "other-skill"), {});
+    call(app, "skill_started", { tool_schema, session_id: SESSION, skill });
+  assert.deepEqual(ss(TOOL_SCHEMA, "other-skill"), {});
   assert.equal(call(app, "status", {})["hook_health"].skill_started, 0);
   call(app, "begin_interview", BEGIN);
-  assert.deepEqual(ss(7), {});
-  assert.deepEqual(ss(3), {});
+  assert.deepEqual(ss(TOOL_SCHEMA), {});
+  assert.deepEqual(ss(OLD_TOOL_SCHEMA), {});
+  // Counted: the two calls made after begin_interview (the one before it is not).
+  assert.equal(call(app, "status", {})["hook_health"].skill_started, 2);
+});
+
+test("skill_started: flags a tool_schema mismatch until a matching call clears it", () => {
+  const app = new App();
+  const ss = (tool_schema: number, skill = "grill-me"): R =>
+    call(app, "skill_started", { tool_schema, session_id: SESSION, skill });
+  call(app, "begin_interview", BEGIN);
+  assert.deepEqual(ss(OLD_TOOL_SCHEMA), {});
   let st = call(app, "status", {});
-  assert.equal(st["hook_health"].skill_started, 2);
   assert.deepEqual(st["version_mismatch"], {
-    plugin_tool_schema: 3,
-    server_tool_schema: 7,
+    plugin_tool_schema: OLD_TOOL_SCHEMA,
+    server_tool_schema: TOOL_SCHEMA,
   });
-  ss(7);
+  ss(TOOL_SCHEMA);
   st = call(app, "status", {});
   assert.equal(st["version_mismatch"], null);
   assert.equal(st["state"], "active");
 });
 
-test("skill_started validates its arguments", () => {
+test("skill_started: a missing, blank or unknown argument is refused naming the parameter", () => {
   const app = new App();
   fails(
     app,
     "skill_started",
-    { session_id: "s", skill: "g" },
+    { session_id: SESSION, skill: "g" },
     "invalid arguments: missing required parameter tool_schema",
   );
   fails(
     app,
     "skill_started",
-    { tool_schema: 0, session_id: "s", skill: "g" },
+    { tool_schema: 0, session_id: SESSION, skill: "g" },
     "invalid arguments: tool_schema must be an integer >= 1",
   );
   fails(
     app,
     "skill_started",
-    { tool_schema: 7, skill: "g" },
+    { tool_schema: TOOL_SCHEMA, skill: "g" },
     "invalid arguments: missing required parameter session_id",
   );
   fails(
     app,
     "skill_started",
-    { tool_schema: 7, session_id: "s" },
+    { tool_schema: TOOL_SCHEMA, session_id: SESSION },
     "invalid arguments: missing required parameter skill",
   );
 });
 
-test("hook calls record the last seen session id; an agent-message does not", () => {
+test("hook calls record the last seen session id", () => {
   const app = new App();
   assert.equal(app.lastSeen, null);
-  call(app, "note_prompt", { session_id: "s1", prompt: "hi" });
-  assert.equal(app.lastSeen, "s1");
-  call(app, "note_prompt", { session_id: "s2", prompt: "<agent-message x" });
-  assert.equal(app.lastSeen, "s1");
-  call(app, "skill_started", { tool_schema: 7, session_id: "s3", skill: "g" });
-  assert.equal(app.lastSeen, "s3");
+  call(app, "note_prompt", { session_id: SESSION_ONE, prompt: "hi" });
+  assert.equal(app.lastSeen, SESSION_ONE);
+  call(app, "skill_started", {
+    tool_schema: TOOL_SCHEMA,
+    session_id: SESSION_THREE,
+    skill: "g",
+  });
+  assert.equal(app.lastSeen, SESSION_THREE);
 });
 
-test("a user answer needs a prompt, then spends the per-prompt budget", () => {
+test("an agent-message prompt does not update the last seen session id", () => {
+  const app = new App();
+  call(app, "note_prompt", { session_id: SESSION_ONE, prompt: "hi" });
+  call(app, "note_prompt", {
+    session_id: SESSION_TWO,
+    prompt: "<agent-message x",
+  });
+  assert.equal(app.lastSeen, SESSION_ONE);
+});
+
+test("a user answer is refused until the user has sent a prompt", () => {
+  const app = started();
+  q(app, "a");
+  assert.match(
+    String(app.call("resolve", { id: "a", ...USER }, true)?.text),
+    /hooks are not firing/,
+  );
+});
+
+test("a user answer spends the one-per-prompt budget", () => {
   const app = started();
   q(app, "a");
   q(app, "b");
-  const u = { source: "user", answer: "x", rationale: "r" };
-  assert.match(
-    String(app.call("resolve", { id: "a", ...u }, true)?.text),
-    /hooks are not firing/,
-  );
-  app.call("note_prompt", { session_id: "s", prompt: "p" }, false);
+  const u = USER;
+  app.call("note_prompt", { session_id: SESSION, prompt: "p" }, false);
   assert.equal(app.call("resolve", { id: "a", ...u }, true)?.isError, false);
   assert.match(
     String(app.call("resolve", { id: "b", ...u }, true)?.text),
@@ -645,41 +702,41 @@ const unlistedSkills: ReadonlyArray<{ name: string; skill: string }> = [
   { name: "a prefix only", skill: "query" },
 ];
 for (const c of unlistedSkills) {
-  test(`skill_started does not list ${c.name}`, () => {
+  test(`skill_started: does not list ${c.name}`, () => {
     const app = new App();
     call(app, "skill_started", {
-      tool_schema: 7,
-      session_id: "s",
+      tool_schema: TOOL_SCHEMA,
+      session_id: SESSION,
       skill: c.skill,
     });
     assert.equal(call(app, "status", {})["state"], "none", c.skill);
   });
 }
 
-test("skill_started with query-walkthrough starts a pending interview", () => {
+test("skill_started: query-walkthrough starts a pending interview", () => {
   const app = new App();
   call(app, "skill_started", {
-    tool_schema: 7,
-    session_id: "s",
+    tool_schema: TOOL_SCHEMA,
+    session_id: SESSION,
     skill: "query-walkthrough",
   });
   assert.equal(call(app, "status", {})["state"], "pending");
 });
 
-test("a listed skill starts a pending interview, even on a mismatch", () => {
+test("a listed skill starts a pending interview despite a tool_schema mismatch", () => {
   const app = new App();
   app.call(
     "skill_started",
-    { tool_schema: 3, session_id: "s", skill: "grill-me" },
+    { tool_schema: OLD_TOOL_SCHEMA, session_id: SESSION, skill: "grill-me" },
     false,
   );
   assert.equal(call(app, "status", {})["state"], "pending");
   assert.deepEqual(call(app, "status", {})["version_mismatch"], {
-    plugin_tool_schema: 3,
-    server_tool_schema: 7,
+    plugin_tool_schema: OLD_TOOL_SCHEMA,
+    server_tool_schema: TOOL_SCHEMA,
   });
   const r = call(app, "begin_interview", {
-    tool_schema: 7,
+    tool_schema: TOOL_SCHEMA,
     skill: "x",
     mode: "register",
   });
@@ -690,7 +747,7 @@ test("a listed skill starts a pending interview, even on a mismatch", () => {
 const skillStarted = (app: App, skill: string): R =>
   call(app, "skill_started", {
     tool_schema: BEGIN.tool_schema,
-    session_id: "s",
+    session_id: SESSION,
     skill,
   });
 const owner = (app: App): unknown => call(app, "status", {})["owner_skill"];
@@ -702,11 +759,14 @@ function implicitComplete(): App {
   const app = new App();
   q(app, "q1");
   call(app, "resolve", { id: "q1", ...ANS });
-  call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
+  call(app, "check_stop", {
+    session_id: SESSION,
+    last_assistant_message: "done",
+  });
   return app;
 }
 
-test("begin_interview by another skill claims a pending interview; the old owner is then a guest (REQ-15)", () => {
+test("begin_interview by another skill claims a pending interview", () => {
   const app = new App();
   skillStarted(app, "grill-me");
   const r = begin(app, "query-walkthrough");
@@ -717,14 +777,14 @@ test("begin_interview by another skill claims a pending interview; the old owner
   assert.equal(owner(app), "query-walkthrough");
 });
 
-test("the same skill engaging its own pending interview changes nothing (REQ-15)", () => {
+test("the same skill engaging its own pending interview changes nothing", () => {
   const app = new App();
   skillStarted(app, "grill-me");
   begin(app, "grill-me");
   assert.equal(owner(app), "grill-me");
 });
 
-test("an implicit (ownerless) active interview is claimed by the first begin_interview only (REQ-15)", () => {
+test("an implicit (ownerless) active interview is claimed by the first begin_interview only", () => {
   const app = new App();
   q(app, "q1");
   assert.equal(owner(app), null);
@@ -736,7 +796,7 @@ test("an implicit (ownerless) active interview is claimed by the first begin_int
   assert.equal(owner(app), "grill-me");
 });
 
-test("an ownerless interview that has become complete is claimed too, and stays complete (REQ-15)", () => {
+test("an ownerless complete interview is claimed by begin_interview and stays complete", () => {
   const app = implicitComplete();
   assert.equal(call(app, "status", {})["state"], "complete");
   assert.equal(owner(app), null);
@@ -748,12 +808,15 @@ test("an ownerless interview that has become complete is claimed too, and stays 
   assert.equal(owner(app), "grill-me");
 });
 
-test("complete to active through log_item keeps the owner (REQ-15)", () => {
+test("a complete interview that log_item reopens keeps its owner", () => {
   const app = new App();
   begin(app, "grill-me");
   q(app, "q1");
   call(app, "resolve", { id: "q1", ...ANS });
-  call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
+  call(app, "check_stop", {
+    session_id: SESSION,
+    last_assistant_message: "done",
+  });
   assert.equal(call(app, "status", {})["state"], "complete");
   assert.equal(owner(app), "grill-me");
   q(app, "q2");
@@ -761,18 +824,18 @@ test("complete to active through log_item keeps the owner (REQ-15)", () => {
   assert.equal(owner(app), "grill-me");
 });
 
-test("status.owner_skill is null with no interview (REQ-15)", () => {
+test("status.owner_skill is null with no interview", () => {
   assert.equal(owner(new App()), null);
 });
 
-test("status.owner_skill is the starting skill after a hook start (REQ-15)", () => {
+test("status.owner_skill is the starting skill after a hook start", () => {
   const app = new App();
   skillStarted(app, "grill-me");
   assert.equal(call(app, "status", {})["state"], "pending");
   assert.equal(owner(app), "grill-me");
 });
 
-test("status.owner_skill stays when the same skill is re-invoked (REQ-15)", () => {
+test("status.owner_skill stays when the same skill is re-invoked", () => {
   const app = new App();
   skillStarted(app, "grill-me");
   call(app, "begin_interview", BEGIN);
@@ -781,7 +844,7 @@ test("status.owner_skill stays when the same skill is re-invoked (REQ-15)", () =
   assert.equal(owner(app), "grill-me");
 });
 
-test("status.owner_skill is unchanged by a guest skill (REQ-15)", () => {
+test("status.owner_skill is unchanged by a guest skill", () => {
   const app = new App();
   skillStarted(app, "grill-me");
   begin(app, "grill-me");
@@ -790,7 +853,7 @@ test("status.owner_skill is unchanged by a guest skill (REQ-15)", () => {
   assert.equal(owner(app), "grill-me");
 });
 
-test("status.owner_skill is null after end (REQ-15)", () => {
+test("status.owner_skill is null after end", () => {
   const app = new App();
   skillStarted(app, "grill-me");
   begin(app, "grill-me");
@@ -798,13 +861,13 @@ test("status.owner_skill is null after end (REQ-15)", () => {
   assert.equal(owner(app), null);
 });
 
-test("status.owner_skill after a begin_interview start (no hook) is its own skill (REQ-15)", () => {
+test("status.owner_skill is the begin_interview skill when no hook started the interview", () => {
   const app = new App();
   begin(app, "query-walkthrough");
   assert.equal(owner(app), "query-walkthrough");
 });
 
-test("status.owner_skill is null for an implicit start although the interview is active (REQ-15)", () => {
+test("status.owner_skill is null for an implicit start although the interview is active", () => {
   const app = new App();
   q(app, "q1");
   assert.equal(call(app, "status", {})["state"], "active");
@@ -812,14 +875,17 @@ test("status.owner_skill is null for an implicit start although the interview is
 });
 
 const finish = (app: App): R =>
-  call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
+  call(app, "check_stop", {
+    session_id: SESSION,
+    last_assistant_message: "done",
+  });
 const unlogged = (app: App): R =>
   call(app, "check_stop", {
-    session_id: "s",
+    session_id: SESSION,
     last_assistant_message: "What colour should the door be?",
   });
 
-test("an allowed finish attempt with an empty register leaves the interview active (#223)", () => {
+test("an allowed finish attempt with an empty register leaves the interview active", () => {
   const app = new App();
   const { interview_id: id } = call(app, "begin_interview", BEGIN);
   assert.deepEqual(finish(app), {});
@@ -829,7 +895,7 @@ test("an allowed finish attempt with an empty register leaves the interview acti
   const block = unlogged(app);
   assert.equal(block["decision"], "block");
   assert.match(block["reason"], /end_interview/);
-  call(app, "pause", { session_id: "s" }, false);
+  call(app, "pause", { session_id: SESSION }, false);
   assert.equal(call(app, "status", {})["paused"], true);
   q(app, "q1");
   assert.equal(
@@ -851,13 +917,13 @@ test("an allowed finish attempt with an empty register leaves the interview acti
   assert.ok(!events.includes("complete"));
 });
 
-test("end_interview before the first item ends an empty interview as normal (#223)", () => {
+test("end_interview before the first item ends an empty interview as normal", () => {
   const app = started();
   finish(app);
   assert.equal(call(app, "end_interview", {})["end_kind"], "normal");
 });
 
-test("a finish attempt with every item resolved still completes (#223)", () => {
+test("a finish attempt with every item resolved still completes", () => {
   const app = started();
   q(app, "q1");
   call(app, "resolve", { id: "q1", ...ANS });
@@ -865,7 +931,7 @@ test("a finish attempt with every item resolved still completes (#223)", () => {
   assert.equal(call(app, "status", {})["state"], "complete");
 });
 
-test("an unlogged question with every item resolved keeps the 'Open items:' lead (#223)", () => {
+test("an unlogged question with every item resolved keeps the 'Open items:' lead", () => {
   const app = started();
   q(app, "q1");
   call(app, "resolve", { id: "q1", ...ANS });
@@ -877,15 +943,19 @@ test("an unlogged question with every item resolved keeps the 'Open items:' lead
 
 // Guard tests (#258): each asserts the specific message or state of one guard.
 
+// A placeholder answer given by the user (answers from the user are budgeted per prompt).
 const USER = { source: "user", answer: "x", rationale: "r" };
 const prompt = (app: App): unknown =>
-  app.call("note_prompt", { session_id: "s", prompt: "p" }, false);
+  app.call("note_prompt", { session_id: SESSION, prompt: "p" }, false);
 const stop = (app: App): R =>
-  call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
+  call(app, "check_stop", {
+    session_id: SESSION,
+    last_assistant_message: "done",
+  });
 const text = (app: App, name: string, args: unknown): string =>
   String(app.call(name, args, true)?.text);
 
-test("guard: a model resolve of a parent with one child is refused (REQ-35)", () => {
+test("guard: a model resolve of a parent with one child is refused", () => {
   const app = started();
   q(app, "p");
   q(app, "c1", { parent: "p" });
@@ -976,7 +1046,7 @@ const badModes: ReadonlyArray<{
 for (const c of badModes) {
   test(`guard: begin_interview rejects ${c.name}`, () => {
     const app = new App();
-    const args: R = { tool_schema: 7, skill: "grill-me" };
+    const args: R = { tool_schema: TOOL_SCHEMA, skill: "grill-me" };
     if (c.mode !== undefined) args["mode"] = c.mode;
     assert.equal(text(app, "begin_interview", args), c.want, c.label);
     assert.equal(call(app, "status", {})["state"], "none");
@@ -1007,7 +1077,7 @@ const badSkills: ReadonlyArray<{
 for (const c of badSkills) {
   test(`guard: begin_interview rejects ${c.name}`, () => {
     const app = new App();
-    const args: R = { tool_schema: 7, mode: "register" };
+    const args: R = { tool_schema: TOOL_SCHEMA, mode: "register" };
     if (c.skill !== undefined) args["skill"] = c.skill;
     const r = app.call("begin_interview", args, true);
     assert.equal(r?.isError, true, String(c.skill));
@@ -1063,6 +1133,7 @@ test("guard: a model answer on a decision via log_item is refused", () => {
   );
 });
 
+// The contract allows at most 4 volunteered user answers per user prompt.
 test("guard: a volunteered user answer is capped at 4 per prompt", () => {
   const app = started();
   prompt(app);
@@ -1120,13 +1191,21 @@ test("guard: a volunteered user answer before any prompt says the hooks are not 
   );
 });
 
-test("guard: a user park needs a prompt, then spends the per-prompt budget", () => {
+test("guard: a user park before any prompt says the hooks are not firing", () => {
+  const app = started();
+  q(app, "a");
+  assert.match(
+    text(app, "park", { id: "a", reason: "r", parked_by: "user" }),
+    /hooks are not firing/,
+  );
+});
+
+test("guard: a user park spends the per-prompt budget", () => {
   const app = started();
   q(app, "a");
   q(app, "b");
   const park = (id: string): string =>
     text(app, "park", { id, reason: "r", parked_by: "user" });
-  assert.match(park("a"), /hooks are not firing/);
   prompt(app);
   assert.equal(
     app.call("park", { id: "a", reason: "r", parked_by: "user" }, true)
@@ -1137,8 +1216,9 @@ test("guard: a user park needs a prompt, then spends the per-prompt budget", () 
   assert.equal(call(app, "status", {})["items"].parked, 1);
 });
 
-test("boundary: ids of 64 characters are valid, 65 and empty are not", () => {
+test("boundary: item ids are limited to 1 to 64 characters", () => {
   const app = started();
+  // 64 is the contract's maximum id length; 65 is one over it.
   const id64 = "a".repeat(64);
   assert.equal(q(app, id64)["id"], id64);
   const re = /id must match \^\[A-Za-z0-9_\.-\]\{1,64\}\$/;
@@ -1173,11 +1253,18 @@ test("boundary: ids of 64 characters are valid, 65 and empty are not", () => {
   assert.equal(q(app, "x", { depends_on: [id64] })["status"], "Open");
 });
 
-test("boundary: depends_on empty, duplicated, missing or malformed", () => {
+test("boundary: depends_on edge values that name logged items are accepted", () => {
   const app = started();
   q(app, "a");
   assert.equal(q(app, "e", { depends_on: [] })["status"], "Open");
   assert.equal(q(app, "d", { depends_on: ["a", "a"] })["status"], "Open");
+  // a, e and d: nothing was refused, so all three items are open.
+  assert.equal(call(app, "status", {})["items"].open, 3);
+});
+
+test("boundary: depends_on refuses a missing or malformed entry", () => {
+  const app = started();
+  q(app, "a");
   fails(
     app,
     "log_item",
@@ -1196,17 +1283,18 @@ test("boundary: depends_on empty, duplicated, missing or malformed", () => {
     { id: "m", kind: "question", text: "t", depends_on: [1] },
     /depends_on must be an array of ids/,
   );
-  assert.equal(call(app, "status", {})["items"].open, 3);
+  // Only item a exists: every refused call above left the register unchanged.
+  assert.equal(call(app, "status", {})["items"].open, 1);
 });
 
-test("status.classifier_error names a thrown classifier, without its message, until a classification succeeds", () => {
+test("status.classifier_error names the thrown error type until a classification succeeds", () => {
   const app = started();
   q(app, "q1");
   const good = app.classifier;
   app.classifier = () => {
     throw new TypeError("secret text");
   };
-  const stop = { session_id: "s", last_assistant_message: "done" };
+  const stop = { session_id: SESSION, last_assistant_message: "done" };
   call(app, "check_stop", stop);
   assert.equal(
     call(app, "status", {})["classifier_error"],
@@ -1217,7 +1305,7 @@ test("status.classifier_error names a thrown classifier, without its message, un
   assert.equal(call(app, "status", {})["classifier_error"], null);
 });
 
-test("status.claim_error reports a failed pid-file claim, without a path, until a claim succeeds", {
+test("status.claim_error reports a failed pid-file claim until a claim succeeds", {
   skip: process.getuid?.() === 0,
 }, () => {
   const app = new App();

@@ -5,12 +5,19 @@ import { test } from "node:test";
 
 import { projectDir } from "../src/journal.ts";
 import { App, HOOK_FACING } from "../src/tools.ts";
-import { sandboxEach } from "./support.ts";
+import { sandboxEach, TOOL_SCHEMA } from "./support.ts";
 
 // Every test gets fresh data and project directories, removed when it ends; the sandbox
 // also unsets CLAUDE_CODE_SESSION_ID, so the start-up fallback session id cannot leak in
 // from the environment running the tests.
 sandboxEach("life");
+
+// Session ids below are opaque labels: the hooks only compare them for equality, so each
+// test names the sessions it needs by role (first, second, ...). A different id from the
+// one an interview started under is a "session change".
+const SESSION_FIRST = "session-first";
+const SESSION_SECOND = "session-second";
+const SESSION_THIRD = "session-third";
 
 type R = Record<string, any>;
 
@@ -29,7 +36,7 @@ function call(
 const fails = (app: App, name: string, args: unknown, re: RegExp): void =>
   assert.throws(() => call(app, name, args), re);
 
-const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
+const BEGIN = { tool_schema: TOOL_SCHEMA, skill: "grill-me", mode: "register" };
 const hook = (app: App, name: string, args: Record<string, unknown>): R =>
   call(app, name, args, false);
 
@@ -143,7 +150,7 @@ test("end_interview with items open needs abandon and a reason", () => {
   );
 });
 
-test("abandon with nothing open and mode plain outside pending are refused", () => {
+test("abandon with nothing open is refused", () => {
   const app = new App();
   call(app, "begin_interview", BEGIN);
   fails(
@@ -152,12 +159,17 @@ test("abandon with nothing open and mode plain outside pending are refused", () 
     { abandon: true, reason: "r" },
     /nothing is open/,
   );
+});
+
+test("mode plain on an interview that is not pending is refused", () => {
+  const app = new App();
+  call(app, "begin_interview", BEGIN);
   fails(app, "end_interview", { mode: "plain" }, /only to a pending/);
 });
 
 test("a pending interview is stood down by mode plain only", () => {
   const app = new App();
-  startedBy(app, "s1");
+  startedBy(app, SESSION_FIRST);
   fails(app, "end_interview", {}, /pending interview: use mode plain/);
   fails(app, "end_interview", { abandon: true, reason: "r" }, /pending/);
   const id = call(app, "status", {})["interview_id"];
@@ -189,17 +201,20 @@ function completed(sid: string): App {
 
 test("status has no decision log before any Stop check", () => {
   const app = new App();
-  hook(app, "note_prompt", { session_id: "s2", prompt: "go" });
+  hook(app, "note_prompt", { session_id: SESSION_FIRST, prompt: "go" });
   call(app, "begin_interview", BEGIN);
   assert.equal(call(app, "status", {})["decision_log"], null);
 });
 
 test("a blocked finish attempt writes no decision log", () => {
   const app = new App();
-  hook(app, "note_prompt", { session_id: "s2", prompt: "go" });
+  hook(app, "note_prompt", { session_id: SESSION_FIRST, prompt: "go" });
   call(app, "begin_interview", BEGIN);
   call(app, "log_item", { id: "q1", kind: "question", text: "t" });
-  hook(app, "check_stop", { session_id: "s2", last_assistant_message: "done" });
+  hook(app, "check_stop", {
+    session_id: SESSION_FIRST,
+    last_assistant_message: "done",
+  });
   assert.equal(
     call(app, "status", {})["decision_log"],
     null,
@@ -207,8 +222,8 @@ test("a blocked finish attempt writes no decision log", () => {
   );
 });
 
-test("an allowed finish attempt completes the interview; status reports the log path", () => {
-  const app = completed("s2");
+test("an allowed finish attempt completes the interview and status reports the log path", () => {
+  const app = completed(SESSION_FIRST);
   const done = call(app, "status", {});
   assert.equal(done["state"], "complete");
   const lines = readFileSync(done["decision_log"], "utf8").split("\n");
@@ -217,27 +232,46 @@ test("an allowed finish attempt completes the interview; status reports the log 
 });
 
 test("ending a completed interview reports ended_after_completion", () => {
-  const app = completed("s2");
+  const app = completed(SESSION_FIRST);
   const r = call(app, "end_interview", {});
   assert.equal(r["end_kind"], "ended_after_completion");
 });
 
-test("resume and discard refuse: nothing unfinished, or the wrong state", () => {
+test("resume is refused while an interview is active", () => {
   const app = new App();
-  fails(app, "resume", {}, /no unfinished journal/);
-  fails(app, "discard", { id: "iv-1" }, /unknown interview id: iv-1/);
   call(app, "begin_interview", BEGIN);
   fails(app, "resume", {}, /wrong state: active/);
+});
+
+test("discard is refused while an interview is active", () => {
+  const app = new App();
+  call(app, "begin_interview", BEGIN);
   fails(app, "discard", {}, /wrong state: active/);
+});
+
+test("resume with no unfinished journal is refused", () => {
+  const app = new App();
+  fails(app, "resume", {}, /no unfinished journal/);
+});
+
+test("discard of an unknown interview id is refused naming the id", () => {
+  const app = new App();
+  fails(app, "discard", { id: "iv-1" }, /unknown interview id: iv-1/);
 });
 
 test("the second Stop check stands a pending interview down", () => {
   const app = new App();
-  startedBy(app, "s3");
+  startedBy(app, SESSION_FIRST);
   const id = call(app, "status", {})["interview_id"];
-  hook(app, "check_stop", { session_id: "s3", last_assistant_message: "hi" });
+  hook(app, "check_stop", {
+    session_id: SESSION_FIRST,
+    last_assistant_message: "hi",
+  });
   assert.equal(call(app, "status", {})["state"], "pending");
-  hook(app, "check_stop", { session_id: "s3", last_assistant_message: "hi" });
+  hook(app, "check_stop", {
+    session_id: SESSION_FIRST,
+    last_assistant_message: "hi",
+  });
   assert.equal(call(app, "status", {})["state"], "none");
   const end = archived(id)
     .map((l) => JSON.parse(l))
@@ -249,11 +283,17 @@ test("the second Stop check stands a pending interview down", () => {
 
 test("an engaged interview is not stood down by later Stop checks", () => {
   const app = new App();
-  startedBy(app, "s4");
-  hook(app, "check_stop", { session_id: "s4", last_assistant_message: "hi" });
+  startedBy(app, SESSION_FIRST);
+  hook(app, "check_stop", {
+    session_id: SESSION_FIRST,
+    last_assistant_message: "hi",
+  });
   call(app, "begin_interview", BEGIN);
   for (let i = 0; i < 3; i += 1) {
-    hook(app, "check_stop", { session_id: "s4", last_assistant_message: "x" });
+    hook(app, "check_stop", {
+      session_id: SESSION_FIRST,
+      last_assistant_message: "x",
+    });
   }
   const st = call(app, "status", {});
   assert.equal(st["hook_health"]["check_stop"], 4);
@@ -262,9 +302,9 @@ test("an engaged interview is not stood down by later Stop checks", () => {
 
 test("a session change stands a pending interview down", () => {
   const app = new App();
-  startedBy(app, "a");
+  startedBy(app, SESSION_FIRST);
   const pending = call(app, "status", {})["interview_id"];
-  hook(app, "note_prompt", { session_id: "b", prompt: "p" });
+  hook(app, "note_prompt", { session_id: SESSION_SECOND, prompt: "p" });
   assert.equal(call(app, "status", {})["state"], "none");
   const end = archived(pending)
     .map((l) => JSON.parse(l))
@@ -273,14 +313,20 @@ test("a session change stands a pending interview down", () => {
   assert.equal(end["mode"], "not_engaged");
 });
 
-test("a session change suspends an active interview that has open items and keeps its journal", () => {
+test("a session change with open items suspends the interview and keeps its journal", () => {
   const app = new App();
-  hook(app, "note_prompt", { session_id: "b", prompt: "p" });
+  hook(app, "note_prompt", { session_id: SESSION_SECOND, prompt: "p" });
   const { interview_id: act } = call(app, "begin_interview", BEGIN);
   call(app, "log_item", { id: "q1", kind: "question", text: "t" });
-  hook(app, "check_stop", { session_id: "b", last_assistant_message: "x" });
+  hook(app, "check_stop", {
+    session_id: SESSION_SECOND,
+    last_assistant_message: "x",
+  });
   assert.equal(call(app, "status", {})["state"], "active");
-  hook(app, "check_stop", { session_id: "c", last_assistant_message: "x" });
+  hook(app, "check_stop", {
+    session_id: SESSION_THIRD,
+    last_assistant_message: "x",
+  });
   assert.equal(call(app, "status", {})["state"], "none");
   // Open items at a session change suspend the interview: the journal is kept, no `end`.
   const kept = readFileSync(join(projectDir(), `${act}.jsonl`), "utf8")
@@ -295,47 +341,53 @@ test("a session change suspends an active interview that has open items and keep
 
 const owner = (app: App): unknown => call(app, "status", {})["owner_skill"];
 
-test("owner_skill is cleared by a session-change end (REQ-15)", () => {
+test("owner_skill is cleared when a session change suspends the interview", () => {
   const app = new App();
-  startedBy(app, "o1");
+  startedBy(app, SESSION_FIRST);
   call(app, "begin_interview", { ...BEGIN, skill: "query-walkthrough" });
   assert.equal(owner(app), "query-walkthrough");
   call(app, "log_item", { id: "q1", kind: "question", text: "t" });
-  hook(app, "note_prompt", { session_id: "o2", prompt: "p" });
+  hook(app, "note_prompt", { session_id: SESSION_SECOND, prompt: "p" });
   assert.equal(call(app, "status", {})["state"], "none");
   assert.equal(owner(app), null);
 });
 
-test("owner_skill is cleared by the second-Stop stand-down (REQ-15)", () => {
+test("owner_skill is cleared when the second Stop check stands the interview down", () => {
   const app = new App();
-  startedBy(app, "o3");
-  hook(app, "check_stop", { session_id: "o3", last_assistant_message: "hi" });
+  startedBy(app, SESSION_FIRST);
+  hook(app, "check_stop", {
+    session_id: SESSION_FIRST,
+    last_assistant_message: "hi",
+  });
   assert.equal(owner(app), "grill-me");
-  hook(app, "check_stop", { session_id: "o3", last_assistant_message: "hi" });
+  hook(app, "check_stop", {
+    session_id: SESSION_FIRST,
+    last_assistant_message: "hi",
+  });
   assert.equal(owner(app), null);
 });
 
-test("owner_skill is cleared by EOF (REQ-15)", () => {
+test("owner_skill is cleared when input reaches end of file", () => {
   const app = new App();
-  startedBy(app, "o4");
+  startedBy(app, SESSION_FIRST);
   app.onEof();
   assert.equal(owner(app), null);
 });
 
 test("a session change with nothing open ends the interview normally", () => {
   const app = new App();
-  hook(app, "note_prompt", { session_id: "a", prompt: "p" });
+  hook(app, "note_prompt", { session_id: SESSION_FIRST, prompt: "p" });
   const { interview_id: one } = call(app, "begin_interview", BEGIN);
-  startedBy(app, "z", "other");
+  startedBy(app, SESSION_SECOND, "other");
   const first = archived(one)
     .map((l) => JSON.parse(l))
     .at(-1);
   assert.equal(first["end_kind"], "normal");
 });
 
-test("a session change after completion ends it as ended_after_completion, not downgraded", () => {
+test("a session change after completion ends the interview as ended_after_completion", () => {
   const app = new App();
-  hook(app, "note_prompt", { session_id: "a", prompt: "p" });
+  hook(app, "note_prompt", { session_id: SESSION_FIRST, prompt: "p" });
   const { interview_id: two } = call(app, "begin_interview", BEGIN);
   call(app, "log_item", { id: "q1", kind: "question", text: "t" });
   call(app, "resolve", {
@@ -344,9 +396,12 @@ test("a session change after completion ends it as ended_after_completion, not d
     source: "model",
     rationale: "r",
   });
-  hook(app, "check_stop", { session_id: "a", last_assistant_message: "done" });
+  hook(app, "check_stop", {
+    session_id: SESSION_FIRST,
+    last_assistant_message: "done",
+  });
   assert.equal(call(app, "status", {})["state"], "complete");
-  hook(app, "note_prompt", { session_id: "y", prompt: "p" });
+  hook(app, "note_prompt", { session_id: SESSION_SECOND, prompt: "p" });
   const second = archived(two)
     .map((l) => JSON.parse(l))
     .at(-1);

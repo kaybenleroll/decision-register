@@ -22,7 +22,7 @@ import {
   scanUnfinished,
 } from "../src/store.ts";
 import { App, HOOK_FACING } from "../src/tools.ts";
-import { ev, sandboxEach, writeJournal } from "./support.ts";
+import { ev, sandboxEach, TOOL_SCHEMA, writeJournal } from "./support.ts";
 
 type R = Record<string, any>;
 
@@ -44,24 +44,29 @@ const lines = (file: string): R[] =>
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l));
-const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
+const BEGIN = { tool_schema: TOOL_SCHEMA, skill: "grill-me", mode: "register" };
+// Opaque session ids: the session that runs the interview, a later one (what a
+// /clear or a restart produces) and a third one for a further change.
+const SESSION_FIRST = "session-first";
+const SESSION_SECOND = "session-second";
+const SESSION_THIRD = "session-third";
 const sid = (s: string) => ({ session_id: s });
 const item = (id: string) => ({ id, kind: "question", text: `t-${id}` });
 const lastCommand = (app: App): R => call(app, "status")["last_command"];
 
-/** An active interview bound to session `a` with one open item. */
+/** An active interview bound to the first session with one open item. */
 function open(app: App, ids: string[] = ["q1"]): string {
-  call(app, "note_prompt", { session_id: "a", prompt: "p" });
+  call(app, "note_prompt", { session_id: SESSION_FIRST, prompt: "p" });
   const id = call(app, "begin_interview", BEGIN)["interview_id"];
   for (const i of ids) call(app, "log_item", item(i));
   return id;
 }
 
-test("suspend (user): event, journal kept, pid removed, log marked suspended, state none", () => {
+test("suspend: a user suspend keeps the journal and leaves no interview open", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
-  assert.deepEqual(call(app, "suspend", sid("a")), {});
+  assert.deepEqual(call(app, "suspend", sid(SESSION_FIRST)), {});
   assert.deepEqual(lastCommand(app), {
     name: "suspend",
     args: "",
@@ -97,26 +102,26 @@ test("suspend (user): event, journal kept, pid removed, log marked suspended, st
   assert.ok(log.some((l) => l.includes("suspended by the user")));
 });
 
-test("suspend with no interview is refused and the result stays {}", () => {
+test("suspend: with no interview is refused and the result stays {}", () => {
   const app = new App();
-  assert.deepEqual(call(app, "suspend", sid("a")), {});
+  assert.deepEqual(call(app, "suspend", sid(SESSION_FIRST)), {});
   assert.deepEqual(lastCommand(app).errors, ["nothing to suspend"]);
   assert.equal(lastCommand(app).ok, false);
 });
 
-test("suspend of a pending interview is refused and it stays pending", () => {
+test("suspend: a pending interview is refused and stays pending", () => {
   const app = new App();
   call(app, "skill_started", {
-    tool_schema: 7,
-    session_id: "a",
+    tool_schema: TOOL_SCHEMA,
+    session_id: SESSION_FIRST,
     skill: "grill-me",
   });
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   assert.equal(lastCommand(app).ok, false);
   assert.equal(call(app, "status")["state"], "pending");
 });
 
-test("suspend of an interview with every item Resolved is refused and it stays active", () => {
+test("suspend: an interview with every item Resolved is refused and stays active", () => {
   const app = new App();
   call(app, "begin_interview", BEGIN);
   call(app, "log_item", {
@@ -125,66 +130,69 @@ test("suspend of an interview with every item Resolved is refused and it stays a
     source: "model",
     rationale: "r",
   });
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   assert.equal(lastCommand(app).ok, false);
   assert.equal(call(app, "status")["state"], "active");
   assert.deepEqual(call(app, "status")["suspended"], []);
 });
 
-test("suspend accepts a complete interview that holds a user-Parked item", () => {
+test("suspend: a complete interview that holds a user-Parked item is accepted", () => {
   const app = new App();
   open(app);
-  call(app, "note_prompt", { session_id: "a", prompt: "go" });
+  call(app, "note_prompt", { session_id: SESSION_FIRST, prompt: "go" });
   call(app, "park", { id: "q1", reason: "later", parked_by: "user" });
   call(app, "check_stop", {
-    session_id: "a",
+    session_id: SESSION_FIRST,
     last_assistant_message: "All done.",
   });
   // arrange guard: the interview really is complete before the suspend
   assert.equal(call(app, "status")["state"], "complete");
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   assert.equal(lastCommand(app).ok, true);
   assert.equal(call(app, "status")["state"], "none");
 });
 
-test("suspend rejects a call carrying _meta as an error", () => {
+test("suspend: a call carrying _meta is an error", () => {
   const a = new App();
-  assert.equal(a.call("suspend", sid("a"), true)?.isError, true);
+  assert.equal(a.call("suspend", sid(SESSION_FIRST), true)?.isError, true);
 });
 
-test("restore rejects a call carrying _meta as an error", () => {
+test("restore: a call carrying _meta is an error", () => {
   const a = new App();
-  assert.equal(a.call("restore", sid("a"), true)?.isError, true);
+  assert.equal(a.call("restore", sid(SESSION_FIRST), true)?.isError, true);
 });
 
-test("suspend without session_id is an invalid-arguments error", () => {
+test("suspend: without session_id is an invalid-arguments error", () => {
   assert.equal(
     raw(new App(), "suspend", {}).text,
     "invalid arguments: missing required parameter session_id",
   );
 });
 
-test("restore with an unknown argument is an invalid-arguments error", () => {
+test("restore: an unknown argument is an invalid-arguments error", () => {
   assert.equal(
-    raw(new App(), "restore", { session_id: "a", x: 1 }).text,
+    raw(new App(), "restore", { session_id: SESSION_FIRST, x: 1 }).text,
     "invalid arguments: unknown argument x",
   );
 });
 
-test("suspend with an unknown argument is an invalid-arguments error", () => {
+test("suspend: an unknown argument is an invalid-arguments error", () => {
   assert.equal(
-    raw(new App(), "suspend", { session_id: "a", x: 1 }).text,
+    raw(new App(), "suspend", { session_id: SESSION_FIRST, x: 1 }).text,
     "invalid arguments: unknown argument x",
   );
 });
 
-test("session change with only a user-Parked item suspends by session_change", () => {
+test("session change: with only a user-Parked item suspends by session_change", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
-  call(app, "note_prompt", { session_id: "a", prompt: "go" });
+  call(app, "note_prompt", { session_id: SESSION_FIRST, prompt: "go" });
   call(app, "park", { id: "q1", reason: "later", parked_by: "user" });
-  call(app, "note_prompt", { session_id: "b", prompt: "after clear" });
+  call(app, "note_prompt", {
+    session_id: SESSION_SECOND,
+    prompt: "after clear",
+  });
   assert.equal(call(app, "status")["state"], "none");
   const ev = lines(join(dir, `${id}.jsonl`));
   assert.equal(ev.at(-1)?.["kind"], "suspend");
@@ -195,7 +203,7 @@ test("session change with only a user-Parked item suspends by session_change", (
   );
 });
 
-test("session change with every item Resolved ends the interview normally", () => {
+test("session change: with every item Resolved ends the interview normally", () => {
   const dir = projectDir();
   const app2 = new App();
   const id2 = open(app2);
@@ -205,14 +213,14 @@ test("session change with every item Resolved ends the interview normally", () =
     source: "model",
     rationale: "r",
   });
-  call(app2, "note_prompt", { session_id: "b", prompt: "p" });
+  call(app2, "note_prompt", { session_id: SESSION_SECOND, prompt: "p" });
   assert.equal(call(app2, "status")["state"], "none");
   assert.ok(existsSync(join(dir, "archive", `${id2}.jsonl`)));
   const end = lines(join(dir, "archive", `${id2}.jsonl`)).at(-1);
   assert.equal(end?.["end_kind"], "normal");
 });
 
-test("a stale item also suspends on session change (Stale counts as unresolved)", () => {
+test("session change: a Stale item still suspends the interview (Stale counts as unresolved)", () => {
   const app = new App();
   open(app, ["q1", "q2"]);
   call(app, "log_item", {
@@ -246,7 +254,10 @@ test("a stale item also suspends on session change (Stale counts as unresolved)"
     source: "model",
     rationale: "r",
   });
-  call(app, "check_stop", { session_id: "b", last_assistant_message: "x" });
+  call(app, "check_stop", {
+    session_id: SESSION_SECOND,
+    last_assistant_message: "x",
+  });
   assert.equal(call(app, "status")["state"], "none");
   assert.equal(call(app, "status")["suspended"].length, 1);
 });
@@ -262,16 +273,16 @@ function suspendedTwoItems(): {
   const app = new App();
   const id = open(app, ["q1", "q2"]);
   call(app, "check_stop", {
-    session_id: "a",
+    session_id: SESSION_FIRST,
     last_assistant_message: "which?",
   });
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   return { dir, app, id, before: lines(join(dir, `${id}.jsonl`)) };
 }
 
-test("restore replays the suspended journal and binds the interview to the call's session", () => {
+test("restore: replays the suspended journal and binds the interview to the call's session", () => {
   const { dir, app, id } = suspendedTwoItems();
-  call(app, "restore", sid("b"));
+  call(app, "restore", sid(SESSION_SECOND));
   assert.deepEqual(lastCommand(app), {
     name: "restore",
     args: "",
@@ -287,27 +298,33 @@ test("restore replays the suspended journal and binds the interview to the call'
   assert.ok(existsSync(join(dir, `${id}.pid`)));
 });
 
-test("restore writes a v3 restore event naming the session and the suspended seq", () => {
+test("restore: writes a v3 restore event naming the session and the suspended seq", () => {
   const { dir, app, id, before } = suspendedTwoItems();
-  call(app, "restore", sid("b"));
+  call(app, "restore", sid(SESSION_SECOND));
   const rest = lines(join(dir, `${id}.jsonl`)).at(-1);
   assert.equal(rest?.["kind"], "restore");
-  assert.equal(rest?.["session_id"], "b");
+  assert.equal(rest?.["session_id"], SESSION_SECOND);
   assert.equal(rest?.["from_seq"], before.at(-1)?.["seq"]);
   assert.equal(rest?.["v"], 3);
 });
 
-test("after restore a hook call from the bound session is no session change", () => {
+test("restore: a hook call from the bound session is no session change", () => {
   const { app } = suspendedTwoItems();
-  call(app, "restore", sid("b"));
-  call(app, "check_stop", { session_id: "b", last_assistant_message: "x" });
+  call(app, "restore", sid(SESSION_SECOND));
+  call(app, "check_stop", {
+    session_id: SESSION_SECOND,
+    last_assistant_message: "x",
+  });
   assert.equal(call(app, "status")["state"], "active");
 });
 
-test("after restore a hook call from another session suspends again", () => {
+test("restore: a hook call from another session suspends the interview again", () => {
   const { app } = suspendedTwoItems();
-  call(app, "restore", sid("b"));
-  call(app, "check_stop", { session_id: "c", last_assistant_message: "x" });
+  call(app, "restore", sid(SESSION_SECOND));
+  call(app, "check_stop", {
+    session_id: SESSION_THIRD,
+    last_assistant_message: "x",
+  });
   assert.equal(call(app, "status")["state"], "none");
   assert.equal(call(app, "status")["suspended"].length, 1);
 });
@@ -315,9 +332,9 @@ test("after restore a hook call from another session suspends again", () => {
 /** Two suspended journals, the older first; returns both ids. */
 function twoSuspended(app: App): [string, string] {
   const id1 = open(app);
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   const id2 = open(app);
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   return [id1, id2];
 }
 
@@ -328,22 +345,22 @@ const RESTORE_REFUSALS: ReadonlyArray<{
   check: (message: string, ids: string[], app: App) => void;
 }> = [
   {
-    name: "no suspended journal",
+    name: "there is no suspended journal",
     arrange: () => ({ ids: [] }),
     check: (m) => assert.equal(m, "no suspended journal"),
   },
   {
-    name: "an unknown id",
+    name: "the id is unknown",
     arrange: () => ({ id: "nope", ids: [] }),
     check: (m) => assert.equal(m, "unknown suspended id: nope"),
   },
   {
-    name: "an active interview must be suspended or ended first",
+    name: "an interview is active (it must be suspended or ended first)",
     arrange: (app) => ({ ids: [open(app)] }),
     check: (m) => assert.equal(m, "interview active: suspend or end it first"),
   },
   {
-    name: "several suspended journals and no id",
+    name: "several journals are suspended and no id is given",
     arrange: (app) => ({ ids: twoSuspended(app) }),
     check: (m, ids) => {
       assert.match(m, /^several suspended journals: /);
@@ -351,7 +368,7 @@ const RESTORE_REFUSALS: ReadonlyArray<{
     },
   },
   {
-    name: "an unfinished (not suspended) journal is not restorable",
+    name: "the journal is unfinished, not suspended",
     arrange: (_app, dir) => {
       mkdirSync(dir, { recursive: true });
       writeFileSync(
@@ -363,10 +380,10 @@ const RESTORE_REFUSALS: ReadonlyArray<{
     check: (m) => assert.equal(m, "unknown suspended id: iv-crash"),
   },
   {
-    name: "a replay failure keeps the journal suspended and removes the pid file",
+    name: "replay of the journal fails (it stays suspended and the pid file is removed)",
     arrange: (app, dir) => {
       const id1 = open(app);
-      call(app, "suspend", sid("a"));
+      call(app, "suspend", sid(SESSION_FIRST));
       appendFileSync(
         join(dir, `${id1}.jsonl`),
         `${ev(99, "hook", { v: 4, ts: undefined })}\n`,
@@ -381,7 +398,7 @@ const RESTORE_REFUSALS: ReadonlyArray<{
 ];
 
 for (const c of RESTORE_REFUSALS) {
-  test(`restore refusal goes to last_command and changes nothing: ${c.name}`, () => {
+  test(`restore: is refused through last_command and changes nothing when ${c.name}`, () => {
     const dir = projectDir();
     const app = new App();
     const { id, ids } = c.arrange(app, dir);
@@ -389,7 +406,7 @@ for (const c of RESTORE_REFUSALS) {
     const r = raw(
       app,
       "restore",
-      id === undefined ? sid("a") : { ...sid("a"), id },
+      id === undefined ? sid(SESSION_FIRST) : { ...sid(SESSION_FIRST), id },
     );
     assert.equal(r.isError, false);
     assert.equal(r.text, "{}");
@@ -405,19 +422,19 @@ for (const c of RESTORE_REFUSALS) {
   });
 }
 
-test("restore from pending replaces the pending interview (stood_down, replaced by restore)", () => {
+test("restore: from pending replaces the pending interview, ending it as stood_down", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   call(app, "skill_started", {
-    tool_schema: 7,
-    session_id: "a",
+    tool_schema: TOOL_SCHEMA,
+    session_id: SESSION_FIRST,
     skill: "grill-me",
   });
   const pend = call(app, "status")["interview_id"];
   assert.equal(call(app, "status")["state"], "pending");
-  call(app, "restore", sid("a"));
+  call(app, "restore", sid(SESSION_FIRST));
   assert.equal(lastCommand(app).ok, true);
   assert.equal(call(app, "status")["interview_id"], id);
   const end = lines(join(dir, "archive", `${pend}.jsonl`)).at(-1);
@@ -425,20 +442,20 @@ test("restore from pending replaces the pending interview (stood_down, replaced 
   assert.equal(end?.["reason"], "replaced by restore");
 });
 
-test("restore as the first command after a session change works", () => {
+test("restore: as the first command after a session change succeeds", () => {
   const app = new App();
   const id = open(app);
-  // session b: the session-change check suspends the old interview first
-  call(app, "restore", sid("b"));
+  // the second session: the session-change check suspends the old interview first
+  call(app, "restore", sid(SESSION_SECOND));
   assert.equal(lastCommand(app).ok, true);
   assert.equal(call(app, "status")["interview_id"], id);
 });
 
-test("a suspended journal is not unfinished: no refusal, not resumable, a new interview starts", () => {
+test("suspend: a suspended journal is not unfinished, so a new interview can start", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   assert.deepEqual(scanUnfinished(dir, null), []);
   const id2 = call(app, "begin_interview", BEGIN)["interview_id"];
   assert.notEqual(id2, id);
@@ -452,28 +469,28 @@ function suspendedOne(): { dir: string; app: App; id: string } {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   return { dir, app, id };
 }
 
-test("resume of a suspended id is an error naming restore", () => {
+test("resume: a suspended id is an error naming restore", () => {
   const { app, id } = suspendedOne();
   const r = raw(app, "resume", { id });
   assert.match(r.text, new RegExp(`suspended journal: call restore: ${id}`));
   assert.equal(r.isError, true);
 });
 
-test("resume without an id, with only a suspended journal, finds no unfinished journal", () => {
+test("resume: without an id and with only a suspended journal finds no unfinished journal", () => {
   const { app } = suspendedOne();
   assert.match(raw(app, "resume").text, /no unfinished journal/);
 });
 
-test("discard without an id, with only a suspended journal, finds no unfinished journal", () => {
+test("discard: without an id and with only a suspended journal finds no unfinished journal", () => {
   const { app } = suspendedOne();
   assert.match(raw(app, "discard").text, /no unfinished journal/);
 });
 
-test("discard of a suspended id archives it", () => {
+test("discard: a suspended id is archived", () => {
   const { dir, app, id } = suspendedOne();
   assert.deepEqual(call(app, "discard", { id }), {
     interview_id: id,
@@ -484,31 +501,46 @@ test("discard of a suspended id archives it", () => {
   assert.deepEqual(call(app, "status")["suspended"], []);
 });
 
-test("discard of an already discarded suspended id is unknown", () => {
+test("discard: an already discarded suspended id is unknown", () => {
   const { app, id } = suspendedOne();
   call(app, "discard", { id });
   assert.match(raw(app, "discard", { id }).text, /unknown interview id/);
 });
 
-test("classification: suspend-restore-crash is unfinished; suspend-restore-suspend is suspended", () => {
-  // each event a day after the one before: day `seq` of December
-  const day = (seq: number, kind: string, extra: object = {}) =>
-    ev(seq, kind, { ts: `2026-12-0${seq}T00:00:00.000Z`, ...extra });
-  const a =
-    [day(1, "start"), day(2, "suspend", { by: "user" })].join("\n") + "\n";
-  assert.equal(scanText(a).suspended, true);
-  const b = `${a}${day(3, "restore", { session_id: "s", from_seq: 2 })}\n`;
+// each event a day after the one before: day `seq` of December
+const day = (seq: number, kind: string, extra: object = {}) =>
+  ev(seq, kind, { ts: `2026-12-0${seq}T00:00:00.000Z`, ...extra });
+const SUSPENDED_TEXT = `${[day(1, "start"), day(2, "suspend", { by: "user" })].join("\n")}\n`;
+
+test("scan: text ending in a suspend is classified as suspended", () => {
+  assert.equal(scanText(SUSPENDED_TEXT).suspended, true);
+});
+
+test("scan: a restore after a suspend makes the journal unfinished, not suspended or ended", () => {
+  const b = `${SUSPENDED_TEXT}${day(3, "restore", { session_id: SESSION_FIRST, from_seq: 2 })}\n`;
   assert.equal(scanText(b).suspended, false);
   assert.equal(scanText(b).ended, false);
+});
+
+test("scan: a second suspend after a restore is suspended again, by the latest suspend", () => {
+  const b = `${SUSPENDED_TEXT}${day(3, "restore", { session_id: SESSION_FIRST, from_seq: 2 })}\n`;
   const c = `${b}${day(4, "suspend", { by: "session_change" })}\n`;
   const sc = scanText(c);
   assert.equal(sc.suspended, true);
   assert.equal(sc.suspendedBy, "session_change");
   assert.equal(sc.suspendedAt, "2026-12-04T00:00:00.000Z");
   assert.equal(sc.lastEvent, 4);
-  // item events after a suspend do not change the lifecycle classification
-  assert.equal(scanText(`${a}${day(3, "item")}\n`).suspended, true);
-  // an unreadable suspend line counts as a suspend by the user
+});
+
+test("scan: an item event after a suspend does not change the classification", () => {
+  assert.equal(
+    scanText(`${SUSPENDED_TEXT}${day(3, "item")}\n`).suspended,
+    true,
+  );
+});
+
+test("scan: an unreadable suspend line counts as a suspend by the user", () => {
+  // the last line is cut off mid-record, as a crash during the write would leave it
   const torn = `${day(1, "start")}\n{"v":3,"ts":"2026-12-02","seq":2,"kind":"suspend","by":"sess`;
   const t = scanText(torn);
   assert.equal(t.suspended, true);
@@ -516,7 +548,7 @@ test("classification: suspend-restore-crash is unfinished; suspend-restore-suspe
   assert.equal(t.suspendedAt, null);
 });
 
-test("scanUnfinished and scanSuspended on disk: suspend-restore-crash is unfinished", () => {
+test("scan: on disk, each journal is classified by its latest suspend or restore event", () => {
   const dir = projectDir();
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -525,7 +557,7 @@ test("scanUnfinished and scanSuspended on disk: suspend-restore-crash is unfinis
   );
   writeFileSync(
     join(dir, "iv-c.jsonl"),
-    `${ev(1, "start")}\n${ev(2, "suspend", { by: "user" })}\n${ev(3, "restore", { session_id: "s", from_seq: 2 })}\n`,
+    `${ev(1, "start")}\n${ev(2, "suspend", { by: "user" })}\n${ev(3, "restore", { session_id: SESSION_FIRST, from_seq: 2 })}\n`,
   );
   assert.deepEqual(
     scanUnfinished(dir, null).map((j) => j.id),
@@ -537,52 +569,55 @@ test("scanUnfinished and scanSuspended on disk: suspend-restore-crash is unfinis
   );
 });
 
-test("replay accepts v 1-3, the kinds suspend and restore, and rejects v above 3", () => {
-  const line = (
-    seq: number,
-    kind: string,
-    v: number | undefined,
-    extra: object = {},
-  ) => ev(seq, kind, { v, ...extra });
-  const start = line(1, "start", 2, {
-    interview_id: "iv",
-    route: "begin_interview",
-    skill: "x",
-    session_id: "s",
-    implicit: false,
-    prompt_count: 0,
-  });
+const REPLAY_START = {
+  interview_id: "iv",
+  route: "begin_interview",
+  skill: "x",
+  session_id: SESSION_FIRST,
+  implicit: false,
+  prompt_count: 0,
+};
+const REPLAY_ITEM = {
+  id: "q1",
+  item_kind: "question",
+  text: "t",
+  parent: null,
+  depends_on: [],
+};
+const vLine = (seq: number, kind: string, v: number, extra: object = {}) =>
+  ev(seq, kind, { v, ...extra });
+
+test("replay: suspend and restore events are accepted and the open item survives them", () => {
   const r = replay(
-    [
-      start,
-      line(2, "item", 3, {
-        id: "q1",
-        item_kind: "question",
-        text: "t",
-        parent: null,
-        depends_on: [],
-      }),
-      line(3, "suspend", 3, { by: "user" }),
-      line(4, "restore", 3, { session_id: "s", from_seq: 3 }),
-    ].join("\n") + "\n",
+    `${[
+      vLine(1, "start", 2, REPLAY_START),
+      vLine(2, "item", 3, REPLAY_ITEM),
+      vLine(3, "suspend", 3, { by: "user" }),
+      vLine(4, "restore", 3, { session_id: SESSION_FIRST, from_seq: 3 }),
+    ].join("\n")}\n`,
   );
   if (!r.ok) assert.fail(`replay failed: ${JSON.stringify(r)}`);
   assert.equal(r.state.lastSeq, 4);
   assert.equal(r.state.register.counts().open, 1);
-  assert.deepEqual(replay(`${start}\n${line(2, "hook", 4)}\n`), {
-    ok: false,
-    line: 2,
-    why: "unsupported v",
-  });
 });
 
-test("prune: user suspend never expires, session_change after 30 days by its event ts, unreadable kept, crash-unfinished by mtime", () => {
+test("replay: a line of v above 3 is rejected as unsupported v", () => {
+  assert.deepEqual(
+    replay(
+      `${vLine(1, "start", 2, REPLAY_START)}\n${ev(2, "hook", { v: 4 })}\n`,
+    ),
+    { ok: false, line: 2, why: "unsupported v" },
+  );
+});
+
+// A journal whose last event is `days` old. Suspended (and torn) journals are
+// old by mtime (400 days, far beyond any retention window): expiry must not use
+// it for them. An unfinished (not suspended) journal takes its mtime from its age.
+const DAY = 24 * 3600 * 1000;
+function pruneFixture(): Record<string, string> & { dir: string } {
   const dir = projectDir();
   mkdirSync(dir, { recursive: true });
-  const DAY = 24 * 3600 * 1000;
   const now = Date.now();
-  // suspended (and torn) journals are old by mtime: expiry must not use it for them;
-  // an unfinished (not suspended) journal takes its mtime from its age
   const aged = (name: string, by: string | null, days: number, torn = false) =>
     writeJournal(dir, name, {
       by,
@@ -591,20 +626,42 @@ test("prune: user suspend never expires, session_change after 30 days by its eve
       mtimeAgeMs: (by === null && !torn ? days : 400) * DAY,
       torn,
     });
-  const user = aged("iv-user", "user", 100);
-  const scOld = aged("iv-sc-old", "session_change", 31);
-  const scNew = aged("iv-sc-new", "session_change", 29);
-  const torn = aged("iv-torn", null, 100, true);
-  const crash = aged("iv-crash", null, 31);
-  const recent = aged("iv-recent", null, 5);
+  // 31 and 29 days straddle the 30-day retention window of a session_change suspend
+  const paths = {
+    dir,
+    user: aged("iv-user", "user", 100),
+    scOld: aged("iv-sc-old", "session_change", 31),
+    scNew: aged("iv-sc-new", "session_change", 29),
+    torn: aged("iv-torn", null, 100, true),
+    crash: aged("iv-crash", null, 31),
+    recent: aged("iv-recent", null, 5),
+  };
   prune(dir, now);
-  assert.ok(existsSync(recent));
-  assert.ok(existsSync(user));
-  assert.ok(existsSync(scNew));
-  assert.ok(existsSync(torn));
-  assert.ok(!existsSync(scOld));
-  assert.ok(!existsSync(crash));
-  assert.deepEqual(readdirSync(dir).sort(), [
+  return paths;
+}
+
+test("prune: a user suspend never expires", () => {
+  assert.ok(existsSync(pruneFixture()["user"] ?? ""));
+});
+
+test("prune: a session_change suspend expires after 30 days by its event ts", () => {
+  const f = pruneFixture();
+  assert.ok(existsSync(f["scNew"] ?? ""));
+  assert.ok(!existsSync(f["scOld"] ?? ""));
+});
+
+test("prune: a suspended journal with an unreadable last line is kept", () => {
+  assert.ok(existsSync(pruneFixture()["torn"] ?? ""));
+});
+
+test("prune: a crash-unfinished journal expires by mtime", () => {
+  const f = pruneFixture();
+  assert.ok(existsSync(f["recent"] ?? ""));
+  assert.ok(!existsSync(f["crash"] ?? ""));
+});
+
+test("prune: only the expired journals are removed from the directory", () => {
+  assert.deepEqual(readdirSync(pruneFixture()["dir"] ?? "").sort(), [
     "iv-recent.jsonl",
     "iv-sc-new.jsonl",
     "iv-torn.jsonl",
@@ -612,13 +669,21 @@ test("prune: user suspend never expires, session_change after 30 days by its eve
   ]);
 });
 
-test("status.last_command is null until a typed command runs and is not journalled", () => {
-  const dir = projectDir();
+test("status: last_command is null until a typed command runs", () => {
   const app = new App();
   assert.equal(call(app, "status")["last_command"], null);
+  open(app);
+  call(app, "suspend", sid(SESSION_FIRST));
+  assert.equal(lastCommand(app).ok, true);
+  assert.equal(call(new App(), "status")["last_command"], null);
+});
+
+test("status: a typed command, even a refused one, is not journalled", () => {
+  const dir = projectDir();
+  const app = new App();
   const id = open(app);
-  call(app, "suspend", sid("a"));
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
+  call(app, "suspend", sid(SESSION_FIRST));
   assert.equal(lastCommand(app).ok, false);
   assert.equal(
     lines(join(dir, `${id}.jsonl`)).filter((e) => e["kind"] === "suspend")
@@ -629,26 +694,32 @@ test("status.last_command is null until a typed command runs and is not journall
     lines(join(dir, `${id}.jsonl`)).some((e) => e["kind"] === "hook"),
     false,
   );
-  assert.equal(call(new App(), "status")["last_command"], null);
 });
 
-test("restore treats an empty or blank id as absent (what a bare hook command sends); other tools stay strict", () => {
+test("restore: an empty id is treated as absent (what a bare hook command sends)", () => {
   const app = new App();
   const id1 = open(app);
-  call(app, "suspend", sid("a"));
-  call(app, "restore", { ...sid("a"), id: "" });
+  call(app, "suspend", sid(SESSION_FIRST));
+  call(app, "restore", { ...sid(SESSION_FIRST), id: "" });
   assert.equal(lastCommand(app).ok, true);
   assert.equal(call(app, "status")["interview_id"], id1);
-  call(app, "suspend", sid("a"));
+});
+
+test("restore: a malformed non-blank id is a refusal in last_command, not an error", () => {
+  const app = new App();
   open(app);
-  call(app, "suspend", sid("a"));
-  // a malformed non-blank id is a refusal in last_command, not an error; model-facing tools stay strict
-  const bad = raw(app, "restore", { ...sid("a"), id: "bad id!" });
+  call(app, "suspend", sid(SESSION_FIRST));
+  open(app);
+  call(app, "suspend", sid(SESSION_FIRST));
+  const bad = raw(app, "restore", { ...sid(SESSION_FIRST), id: "bad id!" });
   assert.equal(bad.isError, false);
   assert.equal(bad.text, "{}");
   assert.match(lastCommand(app).errors[0], /id must match/);
   assert.equal(lastCommand(app).ok, false);
-  assert.equal(raw(app, "discard", { id: "" }).isError, true);
+});
+
+test("discard: an empty id stays an error (only restore treats it as absent)", () => {
+  assert.equal(raw(new App(), "discard", { id: "" }).isError, true);
 });
 
 const BLANK_IDS: ReadonlyArray<{ name: string; blank: string }> = [
@@ -657,10 +728,10 @@ const BLANK_IDS: ReadonlyArray<{ name: string; blank: string }> = [
 ];
 
 for (const c of BLANK_IDS) {
-  test(`restore treats ${c.name} as absent: several suspended journals are refused`, () => {
+  test(`restore: ${c.name} counts as no id, so several suspended journals are refused`, () => {
     const app = new App();
     const [id1, id2] = twoSuspended(app);
-    const r = raw(app, "restore", { ...sid("a"), id: c.blank });
+    const r = raw(app, "restore", { ...sid(SESSION_FIRST), id: c.blank });
     assert.equal(r.isError, false);
     assert.equal(r.text, "{}");
     const cmd = lastCommand(app);
@@ -694,16 +765,15 @@ function livePid(dir: string, id: string, child: ChildProcess): string {
   return path;
 }
 
-test("restore claims against a live pid file that appeared after the scan: journal already claimed, file kept", () => {
+test("restore: a live pid file that appeared after the scan means journal already claimed, and the file is kept", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   const child = liveChild();
   const other = new App() as any;
-  let pid: string;
   try {
-    pid = livePid(dir, id, child);
+    const pid = livePid(dir, id, child);
     const before = readFileSync(pid, "utf8");
     assert.throws(
       () => other.claimAndReplay(id, true),
@@ -713,29 +783,40 @@ test("restore claims against a live pid file that appeared after the scan: journ
   } finally {
     child.kill("SIGKILL");
   }
-  // a dead owner's stale file is still taken over
-  writeFileSync(pid, encode({ pid: deadPid(), start: 1, interview_id: id }));
-  call(other as App, "restore", { session_id: "b", id });
-  assert.equal(lastCommand(other as App).ok, true);
 });
 
-test("restore without an id: a journal live-owned by another server is not a choice", () => {
+test("restore: a dead owner's stale pid file is taken over", () => {
+  const dir = projectDir();
+  const app = new App();
+  const id = open(app);
+  call(app, "suspend", sid(SESSION_FIRST));
+  const other = new App();
+  // start time 1 is not the dead process's start time, so the file is stale
+  writeFileSync(
+    join(dir, `${id}.pid`),
+    encode({ pid: deadPid(), start: 1, interview_id: id }),
+  );
+  call(other, "restore", { session_id: SESSION_SECOND, id });
+  assert.equal(lastCommand(other).ok, true);
+});
+
+test("restore: without an id, a journal live-owned by another server is not a choice", () => {
   const dir = projectDir();
   const app = new App();
   const id1 = open(app);
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   const id2 = open(app, ["q2"]);
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   const child = liveChild();
   try {
     livePid(dir, id1, child);
-    call(app, "restore", sid("a"));
+    call(app, "restore", sid(SESSION_FIRST));
     assert.equal(lastCommand(app).ok, true);
     assert.equal(call(app, "status")["interview_id"], id2);
-    call(app, "suspend", sid("a"));
+    call(app, "suspend", sid(SESSION_FIRST));
     // only the live-owned one remains restorable-looking: refused as live-owned
     rmSync(join(dir, `${id2}.jsonl`));
-    call(app, "restore", sid("a"));
+    call(app, "restore", sid(SESSION_FIRST));
     assert.deepEqual(lastCommand(app).errors, [
       `journal is live-owned: ${id1}`,
     ]);
@@ -744,11 +825,11 @@ test("restore without an id: a journal live-owned by another server is not a cho
   }
 });
 
-test("a malformed restore id still runs the session-change check and is recorded as a refusal", () => {
+test("restore: a malformed id still runs the session-change check and is recorded as a refusal", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
-  const r = raw(app, "restore", { session_id: "b", id: "bad id!" });
+  const r = raw(app, "restore", { session_id: SESSION_SECOND, id: "bad id!" });
   assert.equal(r.isError, false);
   assert.equal(r.text, "{}");
   const st = call(app, "status");
@@ -757,11 +838,11 @@ test("a malformed restore id still runs the session-change check and is recorded
   assert.equal(st["last_command"].name, "restore");
   assert.equal(st["last_command"].ok, false);
   assert.match(st["last_command"].errors[0], /id must match/);
-  assert.equal(app.lastSeen, "b");
+  assert.equal(app.lastSeen, SESSION_SECOND);
   assert.ok(existsSync(join(dir, `${id}.jsonl`)));
 });
 
-test("a journal write failure while suspending is a refusal and the interview stays live", () => {
+test("suspend: a journal write failure is a refusal and the interview stays live", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
@@ -769,7 +850,7 @@ test("a journal write failure while suspending is a refusal and the interview st
   const saved = readFileSync(file, "utf8");
   rmSync(file);
   mkdirSync(file); // appending to a directory fails
-  assert.deepEqual(call(app, "suspend", sid("a")), {});
+  assert.deepEqual(call(app, "suspend", sid(SESSION_FIRST)), {});
   assert.deepEqual(lastCommand(app), {
     name: "suspend",
     args: "",
@@ -783,7 +864,7 @@ test("a journal write failure while suspending is a refusal and the interview st
   // once the disk recovers the queued events and a fresh suspend are written, in order
   rmSync(file, { recursive: true });
   writeFileSync(file, saved);
-  call(app, "suspend", sid("a"));
+  call(app, "suspend", sid(SESSION_FIRST));
   assert.equal(lastCommand(app).ok, true);
   const ev = lines(file);
   assert.equal(ev.filter((e) => e["kind"] === "suspend").length, 1);
@@ -793,25 +874,31 @@ test("a journal write failure while suspending is a refusal and the interview st
   assert.ok(!existsSync(join(dir, `${id}.pid`)));
 });
 
-test("prune: a session_change suspend exactly 30 days old is kept and one millisecond older is removed; user never", () => {
+// An arbitrary fixed instant; the retention window (30 days) is added to it.
+const PRUNE_AT = Date.parse("2026-11-01T00:00:00.000Z");
+
+test("prune: a session_change suspend exactly 30 days old is kept and one millisecond older is removed", () => {
   const dir = projectDir();
   mkdirSync(dir, { recursive: true });
-  const DAY = 24 * 3600 * 1000;
-  const at = Date.parse("2026-11-01T00:00:00.000Z");
   const sc = writeJournal(dir, "iv-sc", {
     by: "session_change",
-    now: at,
+    now: PRUNE_AT,
     eventAgeMs: 0,
   });
+  prune(dir, PRUNE_AT + 30 * DAY);
+  assert.ok(existsSync(sc));
+  prune(dir, PRUNE_AT + 30 * DAY + 1);
+  assert.ok(!existsSync(sc));
+});
+
+test("prune: a user suspend is still kept ten years later", () => {
+  const dir = projectDir();
+  mkdirSync(dir, { recursive: true });
   const user = writeJournal(dir, "iv-user", {
     by: "user",
-    now: at,
+    now: PRUNE_AT,
     eventAgeMs: 0,
   });
-  prune(dir, at + 30 * DAY);
-  assert.ok(existsSync(sc));
-  prune(dir, at + 30 * DAY + 1);
-  assert.ok(!existsSync(sc));
-  prune(dir, at + 3650 * DAY);
+  prune(dir, PRUNE_AT + 3650 * DAY);
   assert.ok(existsSync(user));
 });

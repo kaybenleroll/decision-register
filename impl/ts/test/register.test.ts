@@ -12,8 +12,10 @@ import {
   RegisterError,
 } from "../src/register.ts";
 
-function ans(): Answer {
-  const r = makeAnswer("a", "model", "because");
+// An answer whose text is derived from `text` (usually the item id), so that
+// assertions can tell which item's answer a status holds.
+function ans(text: string): Answer {
+  const r = makeAnswer(`answer ${text}`, "model", "because");
   assert.ok(r.ok);
   return r.answer;
 }
@@ -114,7 +116,7 @@ test("log grows the register length by one", () => {
 
 test("log gives an item logged with an answer the status Resolved", () => {
   const r = reg([["q1", []]]);
-  assert.deepEqual(r.log({ ...item("y"), answer: ans() }), {
+  assert.deepEqual(r.log({ ...item("y"), answer: ans("y") }), {
     id: "y",
     status: "Resolved",
   });
@@ -130,12 +132,12 @@ function inStatus(status: Status): Register {
     ["x", ["b"]],
   ]);
   if (status === "Stale") {
-    r.resolve("b", ans());
-    r.resolve("x", ans());
+    r.resolve("b", ans("b"));
+    r.resolve("x", ans("x"));
     r.reopen("b");
   } else if (status === "ParkedModel") r.park("x", "model", "r");
   else if (status === "ParkedUser") r.park("x", "user", "r");
-  else if (status === "Resolved") r.resolve("x", ans());
+  else if (status === "Resolved") r.resolve("x", ans("x"));
   return r;
 }
 
@@ -176,7 +178,7 @@ const ACT: Record<
   (typeof TRANSITIONS)[number]["action"],
   (r: Register) => unknown
 > = {
-  resolve: (r) => r.resolve("x", ans()),
+  resolve: (r) => r.resolve("x", ans("x")),
   park: (r) => r.park("x", "model", "r"),
   reopen: (r) => r.reopen("x", 0),
 };
@@ -191,17 +193,23 @@ for (const c of TRANSITIONS) {
   });
 }
 
-test("rejection changes nothing and names id and status", () => {
+test("a refused park leaves the item Resolved and names its id and status", () => {
   const r = reg([["q", []]]);
-  r.resolve("q", ans());
+  r.resolve("q", ans("q"));
   assert.throws(() => r.park("q", "model", "r"), {
     message: "cannot park q: item is Resolved",
   });
   assert.equal(kindOf(r, "q"), "Resolved");
-  assert.throws(() => r.resolve("zz", ans()), /no such item: zz/);
 });
 
-test("reopen marks transitive resolved dependants stale", () => {
+test("a resolve of an unknown id is refused naming the id", () => {
+  const r = reg([["q", []]]);
+  assert.throws(() => r.resolve("zz", ans("zz")), /no such item: zz/);
+});
+
+// a <- b <- c, a <- d, a <- e: reopening a reaches b, c, d through the dependency
+// edges; e is left Open because it was never resolved.
+function resolvedChain(): Register {
   const r = reg([
     ["a", []],
     ["b", ["a"]],
@@ -209,14 +217,35 @@ test("reopen marks transitive resolved dependants stale", () => {
     ["d", ["a"]],
     ["e", ["a"]],
   ]);
-  for (const id of ["a", "b", "c", "d"]) r.resolve(id, ans());
+  for (const id of ["a", "b", "c", "d"]) r.resolve(id, ans(id));
+  return r;
+}
+
+test("reopen of a Resolved item returns its transitive Resolved dependants", () => {
+  const r = resolvedChain();
   assert.deepEqual(r.reopen("a"), ["b", "c", "d"]);
   assert.equal(kindOf(r, "a"), "Open");
+});
+
+test("reopen makes only the Resolved dependants Stale", () => {
+  const r = resolvedChain();
+  r.reopen("a");
   assert.equal(kindOf(r, "c"), "Stale");
   assert.equal(kindOf(r, "e"), "Open");
+});
+
+test("a Stale dependant keeps its own previous answer", () => {
+  const r = resolvedChain();
+  r.reopen("a");
   const b = r.get("b")?.status;
-  assert.ok(b?.kind === "Stale" && b.answer.text === "a");
-  // A Stale item can be resolved again, and takes the new answer.
+  assert.ok(b?.kind === "Stale" && b.answer.text === ans("b").text);
+  const c = r.get("c")?.status;
+  assert.ok(c?.kind === "Stale" && c.answer.text === ans("c").text);
+});
+
+test("a Stale item resolved again takes the new answer", () => {
+  const r = resolvedChain();
+  r.reopen("a");
   const fresh = makeAnswer("b2", "user", "new evidence");
   assert.ok(fresh.ok);
   r.resolve("b", fresh.answer);
@@ -226,44 +255,81 @@ test("reopen marks transitive resolved dependants stale", () => {
   });
 });
 
-test("transitive Stale passes through a Parked intermediate; parents never propagate", () => {
+// a <- b <- c <- d, with b Parked: reopening a still reaches c and d through b.
+function chainWithParkedMiddle(): Register {
   const r = reg([
     ["a", []],
     ["b", ["a"]],
     ["c", ["b"]],
     ["d", ["c"]],
   ]);
-  r.log({ ...item("kid"), kind: "subquestion", parent: "a", answer: ans() });
-  r.resolve("a", ans());
+  r.log({
+    ...item("kid"),
+    kind: "subquestion",
+    parent: "a",
+    answer: ans("kid"),
+  });
+  r.resolve("a", ans("a"));
   r.park("b", "model", "later");
-  r.resolve("c", ans());
-  r.resolve("d", ans());
+  r.resolve("c", ans("c"));
+  r.resolve("d", ans("d"));
+  return r;
+}
+
+test("reopen makes dependants Stale through a Parked intermediate", () => {
+  const r = chainWithParkedMiddle();
   assert.deepEqual(r.reopen("a"), ["c", "d"]);
   assert.equal(kindOf(r, "b"), "Parked");
+});
+
+test("reopen does not make a subquestion Stale when its parent is reopened", () => {
+  const r = chainWithParkedMiddle();
+  r.reopen("a");
   assert.equal(kindOf(r, "kid"), "Resolved");
-  r.resolve("c", ans());
-  r.resolve("a", ans());
+});
+
+test("a second reopen does not list an already Stale dependant again", () => {
+  const r = chainWithParkedMiddle();
+  r.reopen("a");
+  r.resolve("c", ans("c"));
+  r.resolve("a", ans("a"));
   assert.deepEqual(r.reopen("a"), ["c"]); // d is already Stale, not listed again
   assert.equal(kindOf(r, "d"), "Stale");
 });
 
-test("ordering and counts", () => {
+// a Open (reopened), b Stale (its dependency a was reopened), c Parked, d Resolved:
+// one item in each status.
+function oneOfEachStatus(): Register {
   const r = reg([
     ["a", []],
     ["b", ["a"]],
     ["c", []],
     ["d", []],
   ]);
-  r.resolve("a", ans());
-  r.resolve("b", ans());
+  r.resolve("a", ans("a"));
+  r.resolve("b", ans("b"));
   r.reopen("a");
   r.park("c", "user" satisfies Actor, "x");
-  r.resolve("d", ans());
+  r.resolve("d", ans("d"));
+  return r;
+}
+
+test("ordered() lists one item of each status as Open, Stale, Parked, Resolved", () => {
   assert.deepEqual(
-    r.ordered().map((i) => i.id),
+    oneOfEachStatus()
+      .ordered()
+      .map((i) => i.id),
     ["a", "b", "c", "d"],
   );
-  assert.deepEqual(r.counts(), { open: 1, resolved: 1, parked: 1, stale: 1 });
+});
+
+test("counts() tallies one item in each status", () => {
+  assert.deepEqual(oneOfEachStatus().counts(), {
+    open: 1,
+    resolved: 1,
+    parked: 1,
+    stale: 1,
+  });
 });
 
 test("ordered() sorts Open, Stale, Parked, Resolved whatever the creation order", () => {
@@ -275,10 +341,10 @@ test("ordered() sorts Open, Stale, Parked, Resolved whatever the creation order"
     ["open", []],
     ["stale", ["open"]],
   ]);
-  r.resolve("res", ans());
+  r.resolve("res", ans("res"));
   r.park("park", "model", "later");
-  r.resolve("open", ans());
-  r.resolve("stale", ans());
+  r.resolve("open", ans("open"));
+  r.resolve("stale", ans("stale"));
   r.reopen("open");
   assert.deepEqual(
     r.ordered().map((i) => [i.id, i.status.kind]),
@@ -320,7 +386,7 @@ for (const [name, prompts, count, accepted] of [
       ["a", []],
       ["b", ["a"]],
     ]);
-    r.resolve("b", ans());
+    r.resolve("b", ans("b"));
     r.park("a", "user", "r", prompts);
     if (accepted) {
       assert.deepEqual(r.reopen("a", count), ["b"]);
@@ -334,7 +400,7 @@ for (const [name, prompts, count, accepted] of [
   });
 }
 
-test("boundary: isValidId accepts exactly 64 characters and refuses 65", () => {
+test("boundary: isValidId limits an id to 64 characters", () => {
   assert.ok(isValidId("a".repeat(64)));
   assert.ok(!isValidId("a".repeat(65)));
 });
