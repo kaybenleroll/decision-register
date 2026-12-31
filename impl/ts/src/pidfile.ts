@@ -6,17 +6,10 @@
 // rename-aside, verify, exclusive create.
 
 import { randomBytes } from "node:crypto";
-import {
-  closeSync,
-  existsSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  unlinkSync,
-  writeSync,
-} from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { type Fs, realFs } from "./io.ts";
 import { describeError, log } from "./log.ts";
 
 export interface PidRecord {
@@ -26,16 +19,27 @@ export interface PidRecord {
 }
 
 /**
- * Interview ids whose pid file this process currently holds. A pid file naming this
- * process is alive only if it is one of these (a leftover from an earlier run that
- * reused the pid is not).
+ * Interview ids whose pid file the owner of this object currently holds. A pid file
+ * naming this process is alive only if it is one of these (a leftover from an earlier run
+ * that reused the pid is not). One per App, so no state outlives it.
  */
-const heldClaims = new Set<string>();
-export const holdsClaim = (id: string): boolean => heldClaims.has(id);
-export const noteClaim = (id: string): void => void heldClaims.add(id);
-export const dropClaim = (id: string): void => void heldClaims.delete(id);
-/** Forgets every claim (test teardown: a test's App may end without releasing its claim). */
-export const clearClaims = (): void => heldClaims.clear();
+export interface Claims {
+  holds(id: string): boolean;
+  note(id: string): void;
+  drop(id: string): void;
+  /** Forgets every claim. */
+  clear(): void;
+}
+
+export function newClaims(): Claims {
+  const held = new Set<string>();
+  return {
+    holds: (id) => held.has(id),
+    note: (id) => void held.add(id),
+    drop: (id) => void held.delete(id),
+    clear: () => held.clear(),
+  };
+}
 
 /**
  * Raised when another claimer wins (message starts `journal already claimed`; the
@@ -148,9 +152,9 @@ export function ownerAlive(content: string | null, ownClaim: boolean): boolean {
 }
 
 /** The file's content, or null if it cannot be read. */
-export function readPid(path: string): string | null {
+export function readPid(path: string, fs: Fs = realFs): string | null {
   try {
-    return readFileSync(path, "utf8");
+    return fs.readFileSync(path, "utf8");
   } catch {
     return null;
   }
@@ -160,23 +164,23 @@ export function readPid(path: string): string | null {
  * Exclusive create (`O_CREAT|O_EXCL|O_WRONLY`, mode 0600); any failure propagates (EEXIST
  * when the file exists). A failed write removes the file this call created.
  */
-export function createPid(path: string, rec: PidRecord): void {
-  const fd = openSync(path, "wx", 0o600);
+export function createPid(path: string, rec: PidRecord, fs: Fs = realFs): void {
+  const fd = fs.openSync(path, "wx", 0o600);
   try {
-    writeSync(fd, encode(rec));
+    fs.writeSync(fd, encode(rec));
   } catch (e) {
     // The file is ours (the exclusive open succeeded): do not leave it empty or partial.
-    closeSync(fd);
-    removeFile(path);
+    fs.closeSync(fd);
+    removeFile(path, fs);
     throw e;
   }
-  closeSync(fd);
+  fs.closeSync(fd);
 }
 
 /** Removes a file, ignoring one that is already gone. */
-export function removeFile(path: string): void {
+export function removeFile(path: string, fs: Fs = realFs): void {
   try {
-    unlinkSync(path);
+    fs.unlinkSync(path);
   } catch {
     // already gone, or not removable: fail open
   }
@@ -187,21 +191,23 @@ export function removeFile(path: string): void {
  * the caller saw no file): rename aside, verify, exclusive create, delete the aside.
  * Throws `ClaimError` when another claimer won and `ClaimFsError` when a file-system
  * failure stopped the claim. `between` runs after the rename-aside, for tests of the
- * race; `rename` replaces `renameSync`, so tests can fail the restore.
+ * race; `rename` replaces `fs.renameSync`, so tests can fail the restore.
  */
 export function claim(
   dir: string,
   id: string,
   expected: string | null,
   between?: () => void,
-  rename: (from: string, to: string) => void = renameSync,
+  rename?: (from: string, to: string) => void,
+  fs: Fs = realFs,
 ): void {
+  const mv = rename ?? ((a: string, b: string) => fs.renameSync(a, b));
   const path = pidPath(dir, id);
   let aside: string | null = null;
-  if (expected !== null || existsSync(path)) {
+  if (expected !== null || fs.existsSync(path)) {
     const target = `${path}.stale-${process.pid}-${randomBytes(4).toString("hex")}`;
     try {
-      rename(path, target);
+      mv(path, target);
       aside = target;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -210,12 +216,12 @@ export function claim(
     }
   }
   between?.();
-  if (aside !== null && readPid(aside) !== expected) {
+  if (aside !== null && readPid(aside, fs) !== expected) {
     // Another claimer's live file: put it back unless a new one exists, then fail.
     let left = "";
-    if (!existsSync(path)) {
+    if (!fs.existsSync(path)) {
       try {
-        rename(aside, path);
+        mv(aside, path);
       } catch (e) {
         log("restoring the pid file failed", e);
         left = ` (pid file left aside: ${describeError(e)})`;
@@ -224,7 +230,7 @@ export function claim(
     throw new ClaimError(`journal already claimed${left}`);
   }
   try {
-    createPid(path, ownRecord(id));
+    createPid(path, ownRecord(id), fs);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "EEXIST") {
       throw new ClaimError("journal already claimed");
@@ -234,5 +240,5 @@ export function claim(
     // could overwrite a winning claimer's live file. createPid removed any partial file.
     throw new ClaimFsError(e);
   }
-  if (aside !== null) removeFile(aside);
+  if (aside !== null) removeFile(aside, fs);
 }

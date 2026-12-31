@@ -208,52 +208,68 @@ const MIN_SHARED_WORDS = 3;
 const unresolved = (i: ItemView): boolean =>
   i.status === "Open" || i.status === "Stale";
 
+/** Whether `message` cites the label of `item` (mid-message, or at the start of a line). */
+function cites(message: string, item: ItemView): boolean {
+  const d = labelDigits(item.id);
+  if (d === null) return false;
+  return (
+    midLabel(d).test(message) ||
+    message.split("\n").some((l) => startsWithLabel(l, d))
+  );
+}
+
+/**
+ * Citation step: a single labelled request is one non-blank line (fences and URLs removed)
+ * that starts with the label of an Open or Stale item. Returns that item's id, or null.
+ */
+function labelledRequest(
+  message: string,
+  live: readonly ItemView[],
+): string | null {
+  const lines = stripFencesAndUrls(message)
+    .split("\n")
+    .filter((l) => l.trim() !== "");
+  if (lines.length !== 1) return null;
+  const line = lines[0] as string;
+  const hit = live.find((i) => {
+    const d = labelDigits(i.id);
+    return d !== null && startsWithLabel(line, d);
+  });
+  return hit === undefined ? null : hit.id;
+}
+
+/**
+ * Relevance step: the Open or Stale items the message concerns, each cited by label or
+ * sharing at least MIN_SHARED_WORDS content words with it.
+ */
+function concerned(message: string, live: readonly ItemView[]): string[] {
+  const words = contentWords(message);
+  const shares = (i: ItemView): boolean => {
+    let shared = 0;
+    for (const w of contentWords(i.text)) if (words.has(w)) shared += 1;
+    return shared >= MIN_SHARED_WORDS;
+  };
+  return live.filter((i) => cites(message, i) || shares(i)).map((i) => i.id);
+}
+
 /** Classifies `message` against the register; `items` are in creation order. */
 export function classify(
   message: string,
   items: readonly ItemView[],
 ): Classification {
   if (message.trim() === "") return { kind: "empty" };
-  const u = message;
-  const stripped = stripForQuestionMark(u);
+  const stripped = stripForQuestionMark(message);
   const asks = stripped.includes("?");
   const live = items.filter(unresolved);
-
-  const cited = (i: ItemView): boolean => {
-    const d = labelDigits(i.id);
-    if (d === null) return false;
-    return (
-      midLabel(d).test(u) || u.split("\n").some((l) => startsWithLabel(l, d))
-    );
-  };
-
-  // A single labelled request: one non-blank line (fences and URLs removed) that starts
-  // with the label of an Open or Stale item.
-  const lines = stripFencesAndUrls(u)
-    .split("\n")
-    .filter((l) => l.trim() !== "");
-  if (!asks && lines.length === 1) {
-    for (const i of live) {
-      const d = labelDigits(i.id);
-      if (d !== null && startsWithLabel(lines[0] as string, d)) {
-        return { kind: "question", presented: [i.id] };
-      }
-    }
+  if (!asks) {
+    const labelled = labelledRequest(message, live);
+    if (labelled !== null) return { kind: "question", presented: [labelled] };
+    // No `?`: a reply request is a question turn (sections 5 and 7); anything else finishes.
+    if (!isReplyRequest(stripped)) return { kind: "finish" };
   }
-  // No `?`: a reply request is a question turn (sections 5 and 7); anything else finishes.
-  if (!asks && !isReplyRequest(stripped)) return { kind: "finish" };
-
-  const words = contentWords(u);
-  const presented = live
-    .filter((i) => {
-      if (cited(i)) return true;
-      let shared = 0;
-      for (const w of contentWords(i.text)) if (words.has(w)) shared += 1;
-      return shared >= MIN_SHARED_WORDS;
-    })
-    .map((i) => i.id);
-  // Closing replay (section 4): a message that concerns no Open/Stale item and offers a
-  // closed next step after a closure sentence is a finish attempt, not a question turn.
+  const presented = concerned(message, live);
+  // Finish step, closing replay (section 4): a message that concerns no Open/Stale item and
+  // offers a closed next step after a closure sentence is a finish attempt, not a question turn.
   if (presented.length === 0 && asks && isClosingReplay(stripped)) {
     return { kind: "finish" };
   }

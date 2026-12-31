@@ -1,19 +1,15 @@
 // The project folder as a store of journals: finding the unfinished ones and archiving.
 // An unfinished journal has no `end` event and no live owner (journal.md, runtime.md).
 
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-} from "node:fs";
 import { join } from "node:path";
 
+import { clockOffsetMs } from "./config.ts";
+import { type Fs, realFs } from "./io.ts";
 import { log } from "./log.ts";
 
 import {
-  holdsClaim,
+  type Claims,
+  newClaims,
   ownerAlive,
   pidPath,
   readPid,
@@ -103,9 +99,9 @@ export function scanText(text: string): TextScan {
   };
 }
 
-function journalNames(dir: string): string[] {
+function journalNames(dir: string, fs: Fs): string[] {
   try {
-    return readdirSync(dir).filter((n) => n.endsWith(".jsonl"));
+    return fs.readdirSync(dir).filter((n) => n.endsWith(".jsonl"));
   } catch {
     return [];
   }
@@ -127,17 +123,19 @@ function scanJournals(
   dir: string,
   ownId: string | null,
   keep: (scan: TextScan) => boolean,
+  fs: Fs,
+  claims: Claims,
 ): Scanned[] {
   const found: Scanned[] = [];
-  for (const name of journalNames(dir)) {
+  for (const name of journalNames(dir, fs)) {
     const id = name.slice(0, -".jsonl".length);
     if (id === ownId) continue;
     try {
       const file = join(dir, name);
-      const scan = scanText(readFileSync(file, "utf8"));
+      const scan = scanText(fs.readFileSync(file, "utf8"));
       if (!keep(scan)) continue;
-      const mtimeMs = statSync(file).mtimeMs;
-      const alive = ownerAlive(readPid(pidPath(dir, id)), holdsClaim(id));
+      const mtimeMs = fs.statSync(file).mtimeMs;
+      const alive = ownerAlive(readPid(pidPath(dir, id), fs), claims.holds(id));
       found.push({ id, scan, mtimeMs, alive });
     } catch {
       // unreadable: not offered or listed
@@ -154,11 +152,15 @@ function scanJournals(
 export function scanUnfinished(
   dir: string,
   ownId: string | null,
+  fs: Fs = realFs,
+  claims: Claims = newClaims(),
 ): JournalInfo[] {
   const found: JournalInfo[] = scanJournals(
     dir,
     ownId,
     (scan) => !scan.ended && !scan.suspended,
+    fs,
+    claims,
   ).map(({ id, scan, mtimeMs, alive }) => ({
     id,
     lastEvent: scan.lastEvent,
@@ -184,11 +186,15 @@ export interface SuspendedInfo extends JournalInfo {
 export function scanSuspended(
   dir: string,
   ownId: string | null,
+  fs: Fs = realFs,
+  claims: Claims = newClaims(),
 ): SuspendedInfo[] {
   const found: SuspendedInfo[] = scanJournals(
     dir,
     ownId,
     (scan) => !scan.ended && scan.suspended,
+    fs,
+    claims,
   ).map(({ id, scan, mtimeMs, alive }) => ({
     id,
     lastEvent: scan.lastEvent,
@@ -207,28 +213,33 @@ export function scanSuspended(
 }
 
 /** Moves `<id>.jsonl` to `archive/` and removes its pid file; throws on a failed move. */
-export function archiveJournal(dir: string, id: string): void {
+export function archiveJournal(dir: string, id: string, fs: Fs = realFs): void {
   const archive = join(dir, "archive");
-  mkdirSync(archive, { recursive: true, mode: 0o700 });
-  renameSync(join(dir, `${id}.jsonl`), join(archive, `${id}.jsonl`));
-  removeFile(pidPath(dir, id));
+  fs.mkdirSync(archive, { recursive: true, mode: 0o700 });
+  fs.renameSync(join(dir, `${id}.jsonl`), join(archive, `${id}.jsonl`));
+  removeFile(pidPath(dir, id), fs);
 }
 
+/**
+ * How old an archive, unfinished journal or orphan pid file must be before start-up prune removes it
+ * (REQ-61, REQ-99: 30 days). No override: the age is part of the contract, and tests age files
+ * with utimes or REGISTER_CLOCK_OFFSET_SECONDS instead.
+ */
 export const PRUNE_AGE_MS = 30 * 24 * 3600 * 1000;
+/**
+ * How old a `.stale-*` pid file left by an interrupted claim must be before prune removes it (one
+ * hour, contract/runtime.md). No override, for the same reason as PRUNE_AGE_MS.
+ */
 export const STALE_AGE_MS = 3600 * 1000;
 
 /** The server clock in ms: the real clock plus `REGISTER_CLOCK_OFFSET_SECONDS` (test-only). */
 export function clockMs(): number {
-  const n = Number.parseInt(
-    process.env["REGISTER_CLOCK_OFFSET_SECONDS"] ?? "",
-    10,
-  );
-  return Date.now() + (Number.isFinite(n) ? n * 1000 : 0);
+  return Date.now() + clockOffsetMs();
 }
 
-function ageMs(file: string, nowMs: number): number | null {
+function ageMs(file: string, nowMs: number, fs: Fs): number | null {
   try {
-    return nowMs - statSync(file).mtimeMs;
+    return nowMs - fs.statSync(file).mtimeMs;
   } catch {
     return null;
   }
@@ -245,10 +256,14 @@ export type SuspendedFate = "keep" | "expired" | "byMtime";
  * than 30 days by its event, to be removed. "byMtime": unreadable, ended or not
  * suspended, so the ordinary mtime rule applies.
  */
-export function suspendedFate(file: string, nowMs: number): SuspendedFate {
+export function suspendedFate(
+  file: string,
+  nowMs: number,
+  fs: Fs = realFs,
+): SuspendedFate {
   let scan: TextScan;
   try {
-    scan = scanText(readFileSync(file, "utf8"));
+    scan = scanText(fs.readFileSync(file, "utf8"));
   } catch {
     return "byMtime";
   }
@@ -279,14 +294,14 @@ export function safePrune(run: () => void): void {
  * modification time (suspended journals by their suspend event, REQ-99); `<id>.pid` and `<id>.pid.stale-*` older than 30 days whose journal is
  * gone; any `.stale-*` older than one hour. Fails open: errors are ignored.
  */
-export function prune(dir: string, nowMs: number): void {
+export function prune(dir: string, nowMs: number, fs: Fs = realFs): void {
   const remove = (file: string, limit: number): void => {
-    const age = ageMs(file, nowMs);
-    if (age !== null && age > limit) removeFile(file);
+    const age = ageMs(file, nowMs, fs);
+    if (age !== null && age > limit) removeFile(file, fs);
   };
   const list = (d: string): string[] => {
     try {
-      return readdirSync(d);
+      return fs.readdirSync(d);
     } catch {
       return [];
     }
@@ -301,8 +316,8 @@ export function prune(dir: string, nowMs: number): void {
   for (const name of names) {
     const file = join(dir, name);
     if (name.endsWith(".jsonl")) {
-      const fate = suspendedFate(file, nowMs);
-      if (fate === "expired") removeFile(file);
+      const fate = suspendedFate(file, nowMs, fs);
+      if (fate === "expired") removeFile(file, fs);
       else if (fate === "byMtime") remove(file, PRUNE_AGE_MS);
       continue;
     }

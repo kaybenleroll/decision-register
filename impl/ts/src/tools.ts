@@ -4,24 +4,26 @@
 // the App method that serves it; IMPLEMENTED and HOOK_FACING are derived from that table.
 
 import { randomBytes } from "node:crypto";
-import { readFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 
 import contract from "../../../contract/tools.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
 import { type Classification, classify } from "./classifier.ts";
+import { type Env, envSessionId, processEnv, projectDir } from "./config.ts";
 import {
   DecisionLog,
   type LogMode,
   type LogState,
   type ReopenRecord,
 } from "./declog.ts";
-import { Journal, projectDir } from "./journal.ts";
+import { type Clock, type Fs, realClock, realFs } from "./io.ts";
+import { Journal } from "./journal.ts";
 import { describeError, log } from "./log.ts";
 import {
   ClaimError,
+  type Claims,
   claim,
-  holdsClaim,
+  newClaims,
   ownerAlive,
   pidPath,
   readPid,
@@ -225,19 +227,9 @@ function itemJson(i: Item): JsonObject {
   };
 }
 
-/** The session a journal is bound to after replay; null if none or unreadable. */
-function boundTo(id: string): string | null {
-  try {
-    const r = replay(readFileSync(join(projectDir(), `${id}.jsonl`), "utf8"));
-    return r.ok ? r.state.sessionId : null;
-  } catch {
-    return null;
-  }
-}
-
 /** `iv-YYYYMMDDTHHMMSSZ-<8 hex>`. */
-function newInterviewId(): string {
-  const stamp = new Date()
+function newInterviewId(clock: Clock): string {
+  const stamp = new Date(clock())
     .toISOString()
     .replace(/[-:]/g, "")
     .replace(/\.\d+/, "");
@@ -280,6 +272,39 @@ const model = (run: Run): ToolHandler => ({ audience: "model", run });
 const hook = (run: Run): ToolHandler => ({ audience: "hook", run });
 
 export class App {
+  private readonly fs: Fs;
+  private readonly env: Env;
+  private readonly clock: Clock;
+  private readonly claims: Claims;
+
+  /** Stores the seams only: no I/O, nothing that can throw (the start-up path relies on it). */
+  constructor(
+    deps: { fs?: Fs; env?: Env; clock?: Clock; claims?: Claims } = {},
+  ) {
+    this.fs = deps.fs ?? realFs;
+    this.env = deps.env ?? processEnv();
+    this.clock = deps.clock ?? realClock;
+    this.claims = deps.claims ?? newClaims();
+  }
+
+  /** The project folder, computed at the call: the working directory may be gone by then. */
+  private projectDir(): string {
+    return projectDir(this.env);
+  }
+
+  /** The session a journal is bound to after replay; null if none or unreadable. */
+  private boundTo(id: string): string | null {
+    try {
+      const text = this.fs.readFileSync(
+        join(this.projectDir(), `${id}.jsonl`),
+        "utf8",
+      );
+      const r = replay(text);
+      return r.ok ? r.state.sessionId : null;
+    } catch {
+      return null;
+    }
+  }
   /** The Stop-message classifier; a field only so a test can make it throw. */
   classifier: typeof classify = classify;
   private register = new Register();
@@ -381,9 +406,27 @@ export class App {
     defer: hook((app, args) => app.deferCommand(args)),
   };
 
+  private newJournal(id: string, seq = 0): Journal {
+    return new Journal(id, seq, {
+      dir: this.projectDir(),
+      fs: this.fs,
+      clock: this.clock,
+      claims: this.claims,
+    });
+  }
+
+  private newDecisionLog(id: string): DecisionLog {
+    return new DecisionLog(id, { env: this.env, fs: this.fs });
+  }
+
   /** Unfinished journals with no live owner, most recently modified first. */
   private resumable(): { interview_id: string; last_event: number }[] {
-    return scanUnfinished(projectDir(), this.interviewId)
+    return scanUnfinished(
+      this.projectDir(),
+      this.interviewId,
+      this.fs,
+      this.claims,
+    )
       .filter((j) => !j.alive)
       .map((j) => ({ interview_id: j.id, last_event: j.lastEvent }));
   }
@@ -418,8 +461,8 @@ export class App {
     skill: string | null,
     sessionId: string | null,
   ): string {
-    let id = newInterviewId();
-    let journal = new Journal(id);
+    let id = newInterviewId(this.clock);
+    let journal = this.newJournal(id);
     // The pid file is created exclusively before the first event; a clash draws a new id.
     for (;;) {
       const made = journal.createPidFile();
@@ -431,15 +474,15 @@ export class App {
         log("creating the pid file failed", made.failed);
         this.claimError = describeError(made.failed);
       } else {
-        id = newInterviewId();
-        journal = new Journal(id);
+        id = newInterviewId(this.clock);
+        journal = this.newJournal(id);
         continue;
       }
       break;
     }
     this.interviewId = id;
     this.journal = journal;
-    this.declog = new DecisionLog(id);
+    this.declog = this.newDecisionLog(id);
     this.implicitStart = route === "implicit";
     this.ownerSkill = skill;
     this.state = route === "hook" ? "pending" : "active";
@@ -452,11 +495,8 @@ export class App {
     this.promptSeen = false;
     this.blocks = { prompt: 0, finish: 0, unlogged: 0 };
     this.paused = false;
-    const envSession = process.env["CLAUDE_CODE_SESSION_ID"];
     const session =
-      sessionId ??
-      this.lastSeenSessionId ??
-      (envSession === undefined || envSession === "" ? null : envSession);
+      sessionId ?? this.lastSeenSessionId ?? envSessionId(this.env);
     this.boundSession = session;
     this.emit("start", {
       interview_id: id,
@@ -723,11 +763,19 @@ export class App {
     if (this.state === "active" || this.state === "complete") {
       throw new ToolError(`wrong state: ${this.state}`);
     }
-    const all = scanUnfinished(projectDir(), this.interviewId);
+    const all = scanUnfinished(
+      this.projectDir(),
+      this.interviewId,
+      this.fs,
+      this.claims,
+    );
     if (id !== null) {
-      const sus = scanSuspended(projectDir(), this.interviewId).find(
-        (j) => j.id === id,
-      );
+      const sus = scanSuspended(
+        this.projectDir(),
+        this.interviewId,
+        this.fs,
+        this.claims,
+      ).find((j) => j.id === id);
       if (sus !== undefined) {
         if (!forDiscard) {
           throw new ToolError(`suspended journal: call restore: ${id}`);
@@ -758,7 +806,7 @@ export class App {
   private discard(args: JsonObject): JsonObject {
     const id = this.pickUnfinished(args, ["id"], { forDiscard: true });
     try {
-      archiveJournal(projectDir(), id);
+      archiveJournal(this.projectDir(), id, this.fs);
     } catch (e) {
       log("archive failed", e);
       throw new ToolError(`cannot archive ${id}: ${describeError(e)}`);
@@ -817,16 +865,16 @@ export class App {
    * `restore`.
    */
   private claimAndReplay(id: string, recheckOwner = false): Replayed {
-    const dir = projectDir();
+    const dir = this.projectDir();
     const pid = pidPath(dir, id);
     try {
-      const seen = readPid(pid);
+      const seen = readPid(pid, this.fs);
       // A suspended journal has no pid file, so a live owner's file now there is a competitor
       // that won since the scan: refuse (a dead owner's stale file is still taken over).
-      if (recheckOwner && ownerAlive(seen, holdsClaim(id))) {
+      if (recheckOwner && ownerAlive(seen, this.claims.holds(id))) {
         throw new ClaimError("journal already claimed");
       }
-      claim(dir, id, seen);
+      claim(dir, id, seen, undefined, undefined, this.fs);
       this.claimError = null;
     } catch (e) {
       if (e instanceof ClaimError) throw new ToolError(e.message);
@@ -839,21 +887,21 @@ export class App {
     let result: ReturnType<typeof replay>;
     let text = "";
     try {
-      text = readFileSync(file, "utf8");
+      text = this.fs.readFileSync(file, "utf8");
       result = replay(text);
     } catch (e) {
-      removeFile(pid);
+      removeFile(pid, this.fs);
       throw new ToolError(`cannot read ${id}: ${describeError(e)}`);
     }
     if (!result.ok) {
-      removeFile(pid);
+      removeFile(pid, this.fs);
       throw new ToolError(
         `replay failed at line ${result.line}: ${result.why}`,
       );
     }
     try {
       if (text !== "" && !text.endsWith("\n")) {
-        truncateSync(
+        this.fs.truncateSync(
           file,
           Buffer.byteLength(text.slice(0, text.lastIndexOf("\n") + 1)),
         );
@@ -884,10 +932,10 @@ export class App {
     this.register = s.register;
     this.reopens = s.reopens;
     this.interviewId = id;
-    const journal = new Journal(id, s.lastSeq);
+    const journal = this.newJournal(id, s.lastSeq);
     journal.adoptPidFile();
     this.journal = journal;
-    this.declog = new DecisionLog(id);
+    this.declog = this.newDecisionLog(id);
     this.state = "active";
     this.implicitStart = s.implicit;
     // The skill the caller names is the owner; else the journal's last recorded owner.
@@ -1044,7 +1092,12 @@ export class App {
     if (this.state === "active" || this.state === "complete") {
       return refuse("interview active: suspend or end it first");
     }
-    const all = scanSuspended(projectDir(), this.interviewId);
+    const all = scanSuspended(
+      this.projectDir(),
+      this.interviewId,
+      this.fs,
+      this.claims,
+    );
     let id: string;
     if (wanted !== null) {
       const found = all.find((j) => j.id === wanted);
@@ -1344,7 +1397,12 @@ export class App {
             },
       decision_log: this.declog?.written ? this.declog.path : null,
       write_error: this.journal?.writeError ?? this.declog?.writeError ?? null,
-      suspended: scanSuspended(projectDir(), this.interviewId).map((j) => ({
+      suspended: scanSuspended(
+        this.projectDir(),
+        this.interviewId,
+        this.fs,
+        this.claims,
+      ).map((j) => ({
         interview_id: j.id,
         last_event: j.lastEvent,
         suspended_by: j.by,
@@ -1407,7 +1465,9 @@ export class App {
   private restartNotice(sessionId: string): JsonObject {
     const found = this.resumable()
       .map((j) => j.interview_id)
-      .filter((id) => !this.announced.has(id) && boundTo(id) === sessionId);
+      .filter(
+        (id) => !this.announced.has(id) && this.boundTo(id) === sessionId,
+      );
     if (found.length === 0) return {};
     for (const id of found) this.announced.add(id);
     return {

@@ -15,11 +15,9 @@ import {
   ClaimError,
   ClaimFsError,
   claim,
-  clearClaims,
   createPid,
   encode,
-  holdsClaim,
-  noteClaim,
+  newClaims,
   ownerAlive,
   ownRecord,
   parsePid,
@@ -392,10 +390,11 @@ test("claim with expected content when the file has gone creates it for this pro
 });
 
 test("clearClaims forgets every claim this process holds", () => {
-  noteClaim("iv-c1");
-  noteClaim("iv-c2");
-  assert.equal(holdsClaim("iv-c1"), true);
-  clearClaims();
-  assert.equal(holdsClaim("iv-c1"), false);
-  assert.equal(holdsClaim("iv-c2"), false);
+  const claims = newClaims();
+  claims.note("iv-c1");
+  claims.note("iv-c2");
+  assert.equal(claims.holds("iv-c1"), true);
+  claims.clear();
+  assert.equal(claims.holds("iv-c1"), false);
+  assert.equal(claims.holds("iv-c2"), false);
 });

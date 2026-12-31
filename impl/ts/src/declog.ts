@@ -5,16 +5,10 @@
 // `<project>/.scratch/` if that directory exists at the interview's first log, else
 // `<project>/decision-logs/` (created with a `.gitignore` holding `*`).
 
-import {
-  mkdirSync,
-  renameSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
 import { join } from "node:path";
 
-import { projectPath } from "./journal.ts";
+import { type Env, projectPath } from "./config.ts";
+import { type Fs, realFs } from "./io.ts";
 import { describeError, log } from "./log.ts";
 import type { Item } from "./register.ts";
 
@@ -47,9 +41,9 @@ export interface LogSnapshot {
 /** Keeps a server-created `decision-logs/` folder out of version control (REQ-62). */
 const IGNORE_FILE = ".gitignore";
 
-const isDir = (p: string): boolean => {
+const isDir = (fs: Fs, p: string): boolean => {
   try {
-    return statSync(p).isDirectory();
+    return fs.statSync(p).isDirectory();
   } catch {
     return false;
   }
@@ -120,8 +114,14 @@ export class DecisionLog {
   private dir: string | null = null;
   private readonly interviewId: string;
 
-  constructor(interviewId: string) {
+  private readonly fs: Fs;
+  private readonly env: Env | undefined;
+
+  /** The project path comes from `env` (default: the real one), read at the first write. */
+  constructor(interviewId: string, deps: { env?: Env; fs?: Fs } = {}) {
     this.interviewId = interviewId;
+    this.fs = deps.fs ?? realFs;
+    this.env = deps.env;
   }
 
   /** Writes (replaces) the log atomically. Fails open: a failure sets `writeError`. */
@@ -130,20 +130,20 @@ export class DecisionLog {
     const file = join(dir, `decision-${this.interviewId}.md`);
     this.path = file;
     try {
-      if (!isDir(dir)) {
-        mkdirSync(dir, { recursive: true, mode: 0o700 });
-        writeFileSync(join(dir, IGNORE_FILE), "*\n", { mode: 0o600 });
+      if (!isDir(this.fs, dir)) {
+        this.fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        this.fs.writeFileSync(join(dir, IGNORE_FILE), "*\n", { mode: 0o600 });
       }
       const tmp = `${file}.tmp`;
-      writeFileSync(tmp, render(snap), { mode: 0o600 });
-      renameSync(tmp, file);
+      this.fs.writeFileSync(tmp, render(snap), { mode: 0o600 });
+      this.fs.renameSync(tmp, file);
       this.written = true;
       this.writeError = null;
     } catch (e) {
       log("decision log write failed", e);
       this.writeError = describeError(e);
       try {
-        unlinkSync(`${file}.tmp`);
+        this.fs.unlinkSync(`${file}.tmp`);
       } catch {
         // no temp file to remove, or not removable: fail open
       }
@@ -153,9 +153,11 @@ export class DecisionLog {
   /** `.scratch/` if it exists at the first write, else `decision-logs/`; then kept. */
   private chooseDir(): string {
     if (this.dir !== null) return this.dir;
-    const project = projectPath();
+    const project = projectPath(this.env);
     const scratch = join(project, ".scratch");
-    this.dir = isDir(scratch) ? scratch : join(project, "decision-logs");
+    this.dir = isDir(this.fs, scratch)
+      ? scratch
+      : join(project, "decision-logs");
     return this.dir;
   }
 }

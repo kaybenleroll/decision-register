@@ -4,20 +4,21 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { Journal, projectDir } from "../src/journal.ts";
-import { holdsClaim, pidPath } from "../src/pidfile.ts";
+import { newClaims, pidPath } from "../src/pidfile.ts";
 import { sandboxEach } from "./support.ts";
 
 // Every test gets fresh data and project directories, removed when it ends.
 sandboxEach("jr");
 
 test("createPidFile returns created, taken or failed, with no side effects", () => {
-  const j = new Journal("iv-j1");
+  const claims = newClaims();
+  const j = new Journal("iv-j1", 0, { claims });
   assert.equal(j.createPidFile(), "created");
   assert.equal(j.hasPid, false);
-  assert.equal(holdsClaim("iv-j1"), false);
+  assert.equal(claims.holds("iv-j1"), false);
   j.adoptPidFile();
   assert.equal(j.hasPid, true);
-  assert.equal(holdsClaim("iv-j1"), true);
+  assert.equal(claims.holds("iv-j1"), true);
   assert.equal(new Journal("iv-j1").createPidFile(), "taken");
   j.removePidFile();
   assert.equal(existsSync(pidPath(projectDir(), "iv-j1")), false);

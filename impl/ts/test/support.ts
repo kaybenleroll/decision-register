@@ -17,7 +17,6 @@ import { beforeEach, type TestContext } from "node:test";
 
 import contract from "../../../contract/tools.json" with { type: "json" };
 import { projectDir } from "../src/journal.ts";
-import { clearClaims } from "../src/pidfile.ts";
 
 const envKept = new WeakSet<TestContext>();
 
@@ -64,16 +63,14 @@ export function tempDir(t: TestContext, prefix: string): string {
 /**
  * Gives this test its own data and project directories under os.tmpdir() (as
  * CLAUDE_PLUGIN_DATA and CLAUDE_PROJECT_DIR), unsets CLAUDE_CODE_SESSION_ID, and when the
- * test ends restores process.env, forgets the pid-file claims this process made and
- * removes both directories. Returns the journal directory, projectDir(). Calling it
- * again in the same test gives a second, separate pair.
+ * test ends restores process.env and removes both directories. Returns the journal
+ * directory, projectDir(). Calling it again in the same test gives a second, separate pair.
  */
 export function sandbox(t: TestContext, prefix = "reg"): string {
   keepEnv(t);
   process.env["CLAUDE_PLUGIN_DATA"] = tempDir(t, `${prefix}-data-`);
   process.env["CLAUDE_PROJECT_DIR"] = tempDir(t, `${prefix}-proj-`);
   delete process.env["CLAUDE_CODE_SESSION_ID"];
-  t.after(clearClaims);
   return projectDir();
 }
 
