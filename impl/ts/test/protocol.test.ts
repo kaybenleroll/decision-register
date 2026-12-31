@@ -40,16 +40,28 @@ test("a notification gets no reply", () => {
   );
 });
 
-test("malformed input is a protocol error", () => {
-  const s = new Server();
-  assert.equal(rpc(s, "{nope")["error"].code, -32700);
-  assert.equal(rpc(s, '{"id":2,"method":"x"}')["error"].code, -32601);
+test("unparseable JSON is a -32700 parse error", () => {
+  assert.equal(rpc(new Server(), "{nope")["error"].code, -32700);
+});
+
+test("an unknown method is a -32601 error", () => {
   assert.equal(
-    rpc(s, '{"id":3,"method":"tools/call","params":{"name":"zzz"}}')["error"]
-      .code,
+    rpc(new Server(), '{"id":2,"method":"x"}')["error"].code,
+    -32601,
+  );
+});
+
+test("tools/call with an unknown tool is a -32602 error", () => {
+  assert.equal(
+    rpc(new Server(), '{"id":3,"method":"tools/call","params":{"name":"zzz"}}')[
+      "error"
+    ].code,
     -32602,
   );
-  assert.equal(rpc(s, "[1]")["error"].code, -32600);
+});
+
+test("a non-object request is a -32600 error", () => {
+  assert.equal(rpc(new Server(), "[1]")["error"].code, -32600);
 });
 
 test("a Server given a stub App runs tools/call and EOF through it", () => {
@@ -147,37 +159,79 @@ const hasBannedKey = (v: unknown): boolean => {
   );
 };
 
-test("tools/list serves the contract tools with refs inlined, no $defs, within the size ceilings", () => {
-  const doc = contract as unknown as ContractDoc;
-  const r = rpc(new Server(), '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
-  const tools = r["result"].tools as {
-    name: string;
-    inputSchema: { type?: unknown };
-  }[];
-  const want = Object.keys(doc.tools).sort();
+type ServedTool = { name: string; inputSchema: { type?: unknown } };
+
+const servedTools = (): ServedTool[] =>
+  rpc(new Server(), '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')["result"]
+    .tools as ServedTool[];
+
+test("tools/list serves exactly the contract tools", () => {
+  const want = Object.keys((contract as unknown as ContractDoc).tools).sort();
   assert.equal(want.length, 17);
-  assert.deepEqual(tools.map((t) => t.name).sort(), want);
-  for (const t of tools) {
+  assert.deepEqual(
+    servedTools()
+      .map((t) => t.name)
+      .sort(),
+    want,
+  );
+});
+
+test("tools/list serves no $defs, definitions or $ref", () => {
+  for (const t of servedTools()) {
     assert.ok(!hasBannedKey(t.inputSchema), `${t.name} has $defs or $ref`);
+  }
+});
+
+test("tools/list serves a top-level object type for every contract tool", () => {
+  for (const t of servedTools()) {
     assert.equal(t.inputSchema.type, "object", `${t.name} top-level type`);
+  }
+});
+
+test("tools/list serves each contract input with its refs resolved", () => {
+  const doc = contract as unknown as ContractDoc;
+  for (const t of servedTools()) {
     assert.deepEqual(
       t.inputSchema,
       resolveExpected(doc.tools[t.name]?.input, doc.$defs),
       `${t.name} inputSchema differs from the resolved contract input`,
     );
   }
-  const model = tools.filter((t) => doc.tools[t.name]?.audience === "model");
+});
+
+test("tools/list serves nine model-facing tools", () => {
+  const doc = contract as unknown as ContractDoc;
+  const model = servedTools().filter(
+    (t) => doc.tools[t.name]?.audience === "model",
+  );
   assert.equal(model.length, 9);
-  const allChars = JSON.stringify(tools).length;
-  const modelChars = JSON.stringify(model).length;
+});
+
+test("tools/list stays within the all-tools size ceiling", () => {
+  const allChars = JSON.stringify(servedTools()).length;
   assert.ok(
     allChars <= ceilings.all_tools_chars,
     `all tools ${allChars} chars`,
   );
+});
+
+test("tools/list stays within the model-tools size ceiling", () => {
+  const doc = contract as unknown as ContractDoc;
+  const model = servedTools().filter(
+    (t) => doc.tools[t.name]?.audience === "model",
+  );
+  const modelChars = JSON.stringify(model).length;
   assert.ok(
     modelChars <= ceilings.model_tools_chars,
     `model tools ${modelChars} chars`,
   );
+});
+
+test("inlineRefs inlines a $defs reference", () => {
+  const defs = { a: { type: "string" } };
+  assert.deepEqual(inlineRefs({ p: { $ref: "#/$defs/a" } }, defs), {
+    p: { type: "string" },
+  });
 });
 
 test("inlineRefs rejects bad refs", () => {
@@ -186,9 +240,6 @@ test("inlineRefs rejects bad refs", () => {
     loop: { $ref: "#/$defs/loop" },
     n: { x: { y: 1 } },
   };
-  assert.deepEqual(inlineRefs({ p: { $ref: "#/$defs/a" } }, defs), {
-    p: { type: "string" },
-  });
   for (const [bad, message] of [
     [{ $ref: "#/$defs/missing" }, "unknown $ref #/$defs/missing"],
     [{ $ref: "#/definitions/a" }, "unsupported $ref #/definitions/a"],

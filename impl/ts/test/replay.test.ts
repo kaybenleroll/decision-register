@@ -87,19 +87,28 @@ test("a torn final line is ignored, a bad middle line fails", () => {
   });
 });
 
-test("seq gaps, repeats, unknown kinds and v above 3 fail naming the line", () => {
+test("a seq gap fails naming the line", () => {
   assert.deepEqual(failLine(`${start}\n${item(3, "q1")}\n`), {
     line: 2,
     why: "seq out of sequence",
   });
+});
+
+test("a repeated seq fails naming the line", () => {
   assert.deepEqual(failLine(`${start}\n${item(1, "q1")}\n`), {
     line: 2,
     why: "seq out of sequence",
   });
+});
+
+test("an unknown kind fails naming the line", () => {
   assert.deepEqual(failLine(`${start}\n${v2(2, "bogus")}\n`), {
     line: 2,
     why: "unknown kind",
   });
+});
+
+test("v above 3 fails naming the line", () => {
   assert.deepEqual(
     failLine(`${start}\n${JSON.stringify({ v: 4, seq: 2, kind: "hook" })}\n`),
     { line: 2, why: "unsupported v" },

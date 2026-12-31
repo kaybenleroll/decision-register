@@ -59,19 +59,40 @@ test("id pattern", () => {
     assert.ok(!isValidId(bad), bad);
 });
 
-test("log rules", () => {
+test("log rejects a duplicate id", () => {
   const r = reg([["q1", []]]);
   assert.throws(() => r.log(item("q1")), /duplicate id: q1/);
+});
+
+test("log rejects a subquestion without a parent", () => {
+  const r = reg([["q1", []]]);
   assert.throws(
     () => r.log({ ...item("s"), kind: "subquestion" }),
     /subquestion needs a parent/,
   );
+});
+
+test("log rejects a dependency on a missing item", () => {
+  const r = reg([["q1", []]]);
   assert.throws(() => r.log(item("d", ["nope"])), /missing item: nope/);
+});
+
+test("log assigns the next id to an item without one", () => {
+  const r = reg([["q1", []]]);
   assert.deepEqual(r.log({ ...item("x"), id: null }), {
     id: "Q1",
     status: "Open",
   });
+});
+
+test("log grows the register length by one", () => {
+  const r = reg([["q1", []]]);
+  r.log({ ...item("x"), id: null });
   assert.equal(r.length, 2);
+});
+
+test("log gives an item logged with an answer the status Resolved", () => {
+  const r = reg([["q1", []]]);
   assert.deepEqual(r.log({ ...item("y"), answer: ans() }), {
     id: "y",
     status: "Resolved",

@@ -29,22 +29,48 @@ test("events are queued until flush, in order, with seq counting queued events",
   assert.deepEqual(seqs(file), [1, 2, 3]);
 });
 
-test("a failed flush keeps the queue and sets writeError; a later flush writes in order", () => {
-  const j = new Journal("iv-q2");
+/** A journal with two queued events whose file path is blocked by a directory, after one failed flush. */
+function failedFlush(id: string): { j: Journal; dir: string; blocker: string } {
+  const j = new Journal(id);
   const dir = projectDir();
   // A directory where the journal file goes makes the append fail for any user.
-  const blocker = join(dir, "iv-q2.jsonl");
+  const blocker = join(dir, `${id}.jsonl`);
   mkdirSync(blocker, { recursive: true });
   j.append("start", {});
   j.append("hook", {});
   j.flush();
+  return { j, dir, blocker };
+}
+
+test("a failed flush sets writeError", () => {
+  const { j } = failedFlush("iv-q2");
   assert.equal(j.writeError, "EISDIR (open)");
+});
+
+test("archive with queued events attempts no rename", () => {
+  const { j, dir } = failedFlush("iv-q2");
   j.archive(); // queued events: no rename attempted
   assert.ok(!existsSync(join(dir, "archive", "iv-q2.jsonl")));
+});
+
+test("a flush after a failed flush clears writeError", () => {
+  const { j, blocker } = failedFlush("iv-q2");
   rmdirSync(blocker);
   j.flush();
   assert.equal(j.writeError, null);
+});
+
+test("a flush after a failed flush writes the kept events in order", () => {
+  const { j, dir, blocker } = failedFlush("iv-q2");
+  rmdirSync(blocker);
+  j.flush();
   assert.deepEqual(seqs(join(dir, "iv-q2.jsonl")), [1, 2]);
+});
+
+test("archive after a recovered flush moves the journal", () => {
+  const { j, dir, blocker } = failedFlush("iv-q2");
+  rmdirSync(blocker);
+  j.flush();
   j.archive();
   assert.ok(existsSync(join(dir, "archive", "iv-q2.jsonl")));
 });

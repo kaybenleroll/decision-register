@@ -27,25 +27,70 @@ function seed(file: string, ageS: number): string {
   return file;
 }
 
-test("prune removes old archives, journals, orphans and old stale files only", (t) => {
+test("prune removes an archive older than the age limit", (t) => {
   const dir = tempDir(t, "prune-");
   mkdirSync(join(dir, "archive"));
-  const oldArc = seed(join(dir, "archive", "a.jsonl"), 31 * DAY);
-  const newArc = seed(join(dir, "archive", "b.jsonl"), 29 * DAY);
-  const oldJ = seed(join(dir, "c.jsonl"), 31 * DAY);
-  const newJ = seed(join(dir, "d.jsonl"), 5 * DAY);
-  const orphan = seed(join(dir, "e.pid"), 31 * DAY);
-  const young = seed(join(dir, "f.pid"), 29 * DAY);
-  const oldStale = seed(join(dir, "f.pid.stale-1-aa"), 7200);
-  const newStale = seed(join(dir, "f.pid.stale-2-aa"), 600);
-  const keptPid = seed(join(dir, "d.pid"), 31 * DAY);
+  const f = seed(join(dir, "archive", "a.jsonl"), 31 * DAY);
   prune(dir, Date.now());
-  for (const f of [oldArc, oldJ, orphan, oldStale]) {
-    assert.ok(!existsSync(f), f);
-  }
-  for (const f of [newArc, newJ, young, newStale, keptPid]) {
-    assert.ok(existsSync(f), f);
-  }
+  assert.ok(!existsSync(f));
+});
+
+test("prune keeps an archive younger than the age limit", (t) => {
+  const dir = tempDir(t, "prune-");
+  mkdirSync(join(dir, "archive"));
+  const f = seed(join(dir, "archive", "b.jsonl"), 29 * DAY);
+  prune(dir, Date.now());
+  assert.ok(existsSync(f));
+});
+
+test("prune removes a journal older than the age limit", (t) => {
+  const dir = tempDir(t, "prune-");
+  const f = seed(join(dir, "c.jsonl"), 31 * DAY);
+  prune(dir, Date.now());
+  assert.ok(!existsSync(f));
+});
+
+test("prune keeps a journal younger than the age limit", (t) => {
+  const dir = tempDir(t, "prune-");
+  const f = seed(join(dir, "d.jsonl"), 5 * DAY);
+  prune(dir, Date.now());
+  assert.ok(existsSync(f));
+});
+
+test("prune removes an old pid file with no journal", (t) => {
+  const dir = tempDir(t, "prune-");
+  const f = seed(join(dir, "e.pid"), 31 * DAY);
+  prune(dir, Date.now());
+  assert.ok(!existsSync(f));
+});
+
+test("prune keeps a young pid file with no journal", (t) => {
+  const dir = tempDir(t, "prune-");
+  const f = seed(join(dir, "f.pid"), 29 * DAY);
+  prune(dir, Date.now());
+  assert.ok(existsSync(f));
+});
+
+test("prune removes a stale pid file older than the stale age limit", (t) => {
+  const dir = tempDir(t, "prune-");
+  const f = seed(join(dir, "f.pid.stale-1-aa"), 7200);
+  prune(dir, Date.now());
+  assert.ok(!existsSync(f));
+});
+
+test("prune keeps a stale pid file younger than the stale age limit", (t) => {
+  const dir = tempDir(t, "prune-");
+  const f = seed(join(dir, "f.pid.stale-2-aa"), 600);
+  prune(dir, Date.now());
+  assert.ok(existsSync(f));
+});
+
+test("prune keeps an old pid file whose journal exists", (t) => {
+  const dir = tempDir(t, "prune-");
+  seed(join(dir, "d.jsonl"), 5 * DAY);
+  const f = seed(join(dir, "d.pid"), 31 * DAY);
+  prune(dir, Date.now());
+  assert.ok(existsSync(f));
 });
 
 test("prune on a missing directory does nothing", (t) => {

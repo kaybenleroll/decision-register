@@ -28,15 +28,21 @@ test("a question mark inside code or a quote does not ask", () => {
   });
 });
 
-test("a label cites an open item; resolved items are not concerned", () => {
+test("a label citing an open item presents it", () => {
   assert.deepEqual(classify("Q1: which one?", items), {
     kind: "question",
     presented: ["Q1"],
   });
+});
+
+test("a label citing a resolved item presents nothing", () => {
   assert.deepEqual(classify("Q2: which one?", items), {
     kind: "question",
     presented: [],
   });
+});
+
+test("a zero-padded label does not match an item", () => {
   assert.deepEqual(classify("Q01: which one?", items), {
     kind: "question",
     presented: [],
@@ -129,16 +135,25 @@ test("closing replay: other openers are rejected", () => {
   }
 });
 
-test("closing replay: exactly one question mark, only trailing characters after it", () => {
+test("closing replay accepts trailing whitespace and closing marks after the question mark", () => {
   assert.equal(isClosingReplay(`${CLOSURE} ${OFFER}`), true);
   assert.equal(isClosingReplay(`${CLOSURE} ${OFFER}  \n`), true);
   assert.equal(isClosingReplay(`${CLOSURE} **${OFFER}**`), true);
   assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up?**`), true);
   assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up?_)"'`), true);
+});
+
+test("closing replay rejects other characters or words after the question mark", () => {
   assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up?!`), false);
   assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up? Yes.`), false);
+});
+
+test("closing replay rejects a second question mark", () => {
   assert.equal(isClosingReplay(`Done? ${CLOSURE} ${OFFER}`), false);
   assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up??`), false);
+});
+
+test("closing replay rejects an offer with no question mark", () => {
   assert.equal(isClosingReplay(`${CLOSURE} Shall I wrap up`), false);
 });
 
