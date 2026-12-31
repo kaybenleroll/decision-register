@@ -3,9 +3,7 @@
 // Events are queued and written by `flush` (write-behind); a write failure never fails a
 // call (it sets `writeError`) and keeps the events queued.
 
-import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 import { describeError, log } from "./log.ts";
@@ -18,24 +16,9 @@ import {
   removeFile,
 } from "./pidfile.ts";
 
-const nonEmpty = (v: string | undefined): string | undefined =>
-  v === undefined || v === "" ? undefined : v;
+export { dataRoot, projectDir, projectKey, projectPath } from "./config.ts";
 
-/** The data root: CLAUDE_PLUGIN_DATA, else `<temp>/decision-register-data`. */
-export const dataRoot = (): string =>
-  nonEmpty(process.env["CLAUDE_PLUGIN_DATA"]) ??
-  join(tmpdir(), "decision-register-data");
-
-/** The project path, verbatim: CLAUDE_PROJECT_DIR, else the working directory. */
-export const projectPath = (): string =>
-  nonEmpty(process.env["CLAUDE_PROJECT_DIR"]) ?? process.cwd();
-
-/** First 16 hex digits of the SHA-256 of the UTF-8 project path. */
-export const projectKey = (): string =>
-  createHash("sha256").update(projectPath(), "utf8").digest("hex").slice(0, 16);
-
-/** The project folder `<data root>/<project key>` that holds journals and pid files. */
-export const projectDir = (): string => join(dataRoot(), projectKey());
+import { projectDir } from "./config.ts";
 
 export type JournalFields = Record<string, unknown>;
 

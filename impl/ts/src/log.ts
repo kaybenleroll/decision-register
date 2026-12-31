@@ -4,9 +4,11 @@
 // `REGISTER_LOG` is non-empty. Raw error text (which may hold file paths) appears only
 // in these lines, never in a tool result or in `status`.
 
+import { logEnabled } from "./config.ts";
+
 /** Writes one line to stderr when `REGISTER_LOG` is non-empty; otherwise does nothing. */
 export function log(event: string, err?: unknown): void {
-  if ((process.env["REGISTER_LOG"] ?? "") === "") return;
+  if (!logEnabled()) return;
   const detail =
     err === undefined
       ? ""

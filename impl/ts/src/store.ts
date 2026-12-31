@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { clockOffsetMs } from "./config.ts";
 import { log } from "./log.ts";
 
 import {
@@ -214,16 +215,21 @@ export function archiveJournal(dir: string, id: string): void {
   removeFile(pidPath(dir, id));
 }
 
+/**
+ * How old an archive, unfinished journal or orphan pid file must be before start-up prune removes it
+ * (REQ-61, REQ-99: 30 days). No override: the age is part of the contract, and tests age files
+ * with utimes or REGISTER_CLOCK_OFFSET_SECONDS instead.
+ */
 export const PRUNE_AGE_MS = 30 * 24 * 3600 * 1000;
+/**
+ * How old a `.stale-*` pid file left by an interrupted claim must be before prune removes it (one
+ * hour, contract/runtime.md). No override, for the same reason as PRUNE_AGE_MS.
+ */
 export const STALE_AGE_MS = 3600 * 1000;
 
 /** The server clock in ms: the real clock plus `REGISTER_CLOCK_OFFSET_SECONDS` (test-only). */
 export function clockMs(): number {
-  const n = Number.parseInt(
-    process.env["REGISTER_CLOCK_OFFSET_SECONDS"] ?? "",
-    10,
-  );
-  return Date.now() + (Number.isFinite(n) ? n * 1000 : 0);
+  return Date.now() + clockOffsetMs();
 }
 
 function ageMs(file: string, nowMs: number): number | null {

@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 
-import { projectDir } from "./journal.ts";
+import { projectDir } from "./config.ts";
 import { Server } from "./protocol.ts";
 import { Shutdown, SIGNALS } from "./shutdown.ts";
 import { clockMs, prune, safePrune } from "./store.ts";

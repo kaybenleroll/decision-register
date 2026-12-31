@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { projectPath } from "./journal.ts";
+import { projectPath } from "./config.ts";
 import { describeError, log } from "./log.ts";
 import type { Item } from "./register.ts";
 

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import contract from "../../../contract/tools.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
 import { type Classification, classify } from "./classifier.ts";
+import { envSessionId } from "./config.ts";
 import {
   DecisionLog,
   type LogMode,
@@ -452,11 +453,7 @@ export class App {
     this.promptSeen = false;
     this.blocks = { prompt: 0, finish: 0, unlogged: 0 };
     this.paused = false;
-    const envSession = process.env["CLAUDE_CODE_SESSION_ID"];
-    const session =
-      sessionId ??
-      this.lastSeenSessionId ??
-      (envSession === undefined || envSession === "" ? null : envSession);
+    const session = sessionId ?? this.lastSeenSessionId ?? envSessionId();
     this.boundSession = session;
     this.emit("start", {
       interview_id: id,
