@@ -87,52 +87,63 @@ test("a torn final line is ignored, a bad middle line fails", () => {
   });
 });
 
-test("a seq gap fails naming the line", () => {
-  assert.deepEqual(failLine(`${start}\n${item(3, "q1")}\n`), {
+const resolveWith = (extra: object): string =>
+  `${start}\n${item(2, "q1")}\n${v2(3, "resolve", { id: "q1", source: "user", ...extra })}\n`;
+
+const failLineCases: ReadonlyArray<{
+  name: string;
+  text: string;
+  line: number;
+  why: string;
+}> = [
+  {
+    name: "a seq gap fails naming the line",
+    text: `${start}\n${item(3, "q1")}\n`,
     line: 2,
     why: "seq out of sequence",
-  });
-});
-
-test("a repeated seq fails naming the line", () => {
-  assert.deepEqual(failLine(`${start}\n${item(1, "q1")}\n`), {
+  },
+  {
+    name: "a repeated seq fails naming the line",
+    text: `${start}\n${item(1, "q1")}\n`,
     line: 2,
     why: "seq out of sequence",
-  });
-});
-
-test("an unknown kind fails naming the line", () => {
-  assert.deepEqual(failLine(`${start}\n${v2(2, "bogus")}\n`), {
+  },
+  {
+    name: "an unknown kind fails naming the line",
+    text: `${start}\n${v2(2, "bogus")}\n`,
     line: 2,
     why: "unknown kind",
-  });
-});
-
-test("v above 3 fails naming the line", () => {
-  assert.deepEqual(
-    failLine(`${start}\n${JSON.stringify({ v: 4, seq: 2, kind: "hook" })}\n`),
-    { line: 2, why: "unsupported v" },
-  );
-});
-
-test("REQ-31 checks apply to resolve and park lines", () => {
-  const bad = (extra: object) =>
-    `${start}\n${item(2, "q1")}\n${v2(3, "resolve", { id: "q1", source: "user", ...extra })}\n`;
-  assert.deepEqual(failLine(bad({ answer: " ", rationale: "r" })), {
+  },
+  {
+    name: "v above 3 fails naming the line",
+    text: `${start}\n${JSON.stringify({ v: 4, seq: 2, kind: "hook" })}\n`,
+    line: 2,
+    why: "unsupported v",
+  },
+  {
+    name: "a blank resolve answer fails naming the line",
+    text: resolveWith({ answer: " ", rationale: "r" }),
     line: 3,
     why: "answer must not be blank",
-  });
-  assert.deepEqual(failLine(bad({ answer: "a", rationale: "two\nlines" })), {
+  },
+  {
+    name: "a multi-line resolve rationale fails naming the line",
+    text: resolveWith({ answer: "a", rationale: "two\nlines" }),
     line: 3,
     why: "rationale must be a single non-blank line",
+  },
+  {
+    name: "a blank park reason fails naming the line",
+    text: `${start}\n${item(2, "q1")}\n${v2(3, "park", { id: "q1", reason: " ", parked_by: "user" })}\n`,
+    line: 3,
+    why: "reason must not be blank",
+  },
+];
+for (const c of failLineCases) {
+  test(`replay failLine: ${c.name}`, () => {
+    assert.deepEqual(failLine(c.text), { line: c.line, why: c.why });
   });
-  assert.deepEqual(
-    failLine(
-      `${start}\n${item(2, "q1")}\n${v2(3, "park", { id: "q1", reason: " ", parked_by: "user" })}\n`,
-    ),
-    { line: 3, why: "reason must not be blank" },
-  );
-});
+}
 
 test("v1 lines take the line number as seq and only four kinds", () => {
   const v1 = JSON.stringify({

@@ -125,54 +125,77 @@ test("status lists unfinished journals with dead owners and leaves out live-owne
   assert.equal(call(app, "status")["resumable"][0].last_event, 2);
 });
 
-test("the item tools refuse while an unfinished journal waits, and the state stays none", () => {
-  seedThree(projectDir());
-  const app = new App();
-  for (const [name, args] of [
-    ["begin_interview", begin],
-    ["log_item", { kind: "question", text: "x" }],
-    ["resolve", { id: "q1", answer: "a", source: "model", rationale: "r" }],
-    ["park", { id: "q1", reason: "r", parked_by: "model" }],
-    ["reopen", { id: "q1", reason: "r" }],
-  ] as const) {
-    const r = app.call(name, args, true);
-    assert.equal(r?.isError, true, name);
+const ITEM_TOOL_REFUSALS: ReadonlyArray<{
+  name: string;
+  tool: string;
+  args: R;
+}> = [
+  { name: "begin_interview", tool: "begin_interview", args: begin },
+  { name: "log_item", tool: "log_item", args: { kind: "question", text: "x" } },
+  {
+    name: "resolve",
+    tool: "resolve",
+    args: { id: "q1", answer: "a", source: "model", rationale: "r" },
+  },
+  {
+    name: "park",
+    tool: "park",
+    args: { id: "q1", reason: "r", parked_by: "model" },
+  },
+  { name: "reopen", tool: "reopen", args: { id: "q1", reason: "r" } },
+];
+
+for (const c of ITEM_TOOL_REFUSALS) {
+  test(`${c.name} refuses while an unfinished journal waits, and the state stays none`, () => {
+    seedThree(projectDir());
+    const app = new App();
+    const r = app.call(c.tool, c.args, true);
+    assert.equal(r?.isError, true, c.tool);
     assert.match(r?.text ?? "", /unfinished journal: call resume or discard/);
-  }
-  assert.equal(call(app, "status")["state"], "none");
-});
+    assert.equal(call(app, "status")["state"], "none");
+  });
+}
 
-test("discard with nothing unfinished is refused", () => {
-  const app = new App();
-  assert.match(err(app, "discard"), /no unfinished journal/);
-});
+const DISCARD_REFUSALS: ReadonlyArray<{
+  name: string;
+  setup: (dir: string) => void;
+  args: R;
+  expected: RegExp;
+}> = [
+  {
+    name: "discard with nothing unfinished is refused",
+    setup: () => {},
+    args: {},
+    expected: /no unfinished journal/,
+  },
+  {
+    name: "discard of an unknown id is refused",
+    setup: seedThree,
+    args: { id: "iv-zzz" },
+    expected: /unknown interview id: iv-zzz/,
+  },
+  {
+    name: "discard of a live-owned journal is refused",
+    setup: seedThree,
+    args: { id: "iv-c" },
+    expected: /journal is live-owned: iv-c/,
+  },
+  {
+    name: "discard without an id is refused when several journals are unfinished",
+    setup: seedThree,
+    args: {},
+    expected:
+      /several unfinished journals: .*iv-a.*iv-b|several unfinished journals: .*iv-b.*iv-a/,
+  },
+];
 
-test("discard of an unknown id is refused", () => {
-  seedThree(projectDir());
-  const app = new App();
-  assert.match(
-    err(app, "discard", { id: "iv-zzz" }),
-    /unknown interview id: iv-zzz/,
-  );
-});
-
-test("discard of a live-owned journal is refused", () => {
-  seedThree(projectDir());
-  const app = new App();
-  assert.match(
-    err(app, "discard", { id: "iv-c" }),
-    /journal is live-owned: iv-c/,
-  );
-});
-
-test("discard without an id is refused when several journals are unfinished", () => {
-  seedThree(projectDir());
-  const app = new App();
-  assert.match(
-    err(app, "discard"),
-    /several unfinished journals: .*iv-a.*iv-b|several unfinished journals: .*iv-b.*iv-a/,
-  );
-});
+for (const c of DISCARD_REFUSALS) {
+  test(c.name, () => {
+    c.setup(projectDir());
+    const app = new App();
+    assert.match(err(app, "discard", c.args), c.expected);
+  });
+}
 
 test("discard by id archives that journal and drops its pid file", () => {
   const dir = projectDir();
@@ -481,15 +504,15 @@ for (const [name, text] of NO_EVENTS) {
   });
 }
 
-test("resume and discard of an id that fails the pattern give the id-pattern error", () => {
-  const app = new App();
-  for (const name of ["resume", "discard"]) {
+for (const name of ["resume", "discard"]) {
+  test(`${name} of an id that fails the pattern gives the id-pattern error`, () => {
+    const app = new App();
     assert.deepEqual(app.call(name, { id: "bad id" }, true), {
       text: "invalid arguments: id must match ^[A-Za-z0-9_.-]{1,64}$",
       isError: true,
     });
-  }
-});
+  });
+}
 
 test("discard reports 'cannot archive' when the journal cannot be moved, and leaves it", () => {
   const dir = projectDir();

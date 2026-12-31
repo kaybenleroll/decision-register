@@ -40,29 +40,37 @@ test("a notification gets no reply", () => {
   );
 });
 
-test("unparseable JSON is a -32700 parse error", () => {
-  assert.equal(rpc(new Server(), "{nope")["error"].code, -32700);
-});
-
-test("an unknown method is a -32601 error", () => {
-  assert.equal(
-    rpc(new Server(), '{"id":2,"method":"x"}')["error"].code,
-    -32601,
-  );
-});
-
-test("tools/call with an unknown tool is a -32602 error", () => {
-  assert.equal(
-    rpc(new Server(), '{"id":3,"method":"tools/call","params":{"name":"zzz"}}')[
-      "error"
-    ].code,
-    -32602,
-  );
-});
-
-test("a non-object request is a -32600 error", () => {
-  assert.equal(rpc(new Server(), "[1]")["error"].code, -32600);
-});
+const errorCodeCases: ReadonlyArray<{
+  name: string;
+  input: string;
+  code: number;
+}> = [
+  {
+    name: "unparseable JSON is a -32700 parse error",
+    input: "{nope",
+    code: -32700,
+  },
+  {
+    name: "an unknown method is a -32601 error",
+    input: '{"id":2,"method":"x"}',
+    code: -32601,
+  },
+  {
+    name: "tools/call with an unknown tool is a -32602 error",
+    input: '{"id":3,"method":"tools/call","params":{"name":"zzz"}}',
+    code: -32602,
+  },
+  {
+    name: "a non-object request is a -32600 error",
+    input: "[1]",
+    code: -32600,
+  },
+];
+for (const c of errorCodeCases) {
+  test(c.name, () => {
+    assert.equal(rpc(new Server(), c.input)["error"].code, c.code);
+  });
+}
 
 test("a Server given a stub App runs tools/call and EOF through it", () => {
   const calls: [string, unknown, boolean][] = [];
@@ -108,25 +116,20 @@ test("a Server given a stub App runs tools/call and EOF through it", () => {
   assert.equal(eofs, 1);
 });
 
-test("tools/list serves an object-typed inputSchema for every implemented tool", () => {
-  const r = rpc(new Server(), '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
-  const tools = r["result"].tools as { inputSchema: { type?: unknown } }[];
-  assert.ok(tools.length > 0);
-  for (const t of tools) assert.equal(t.inputSchema.type, "object");
-});
-
 // Claude Code rejects a tool whose inputSchema has no top-level type object, and one
 // rejection hides every tool of the server; this covers the tools this build does not
 // serve yet too (end_interview is a oneOf).
-test("every contract tool input schema has a top-level object type", () => {
-  const tools = Object.entries(
-    contract.tools as unknown as Record<string, { input: { type?: unknown } }>,
-  );
-  assert.equal(tools.length, 17);
-  for (const [name, tool] of tools) {
-    assert.equal(tool.input.type, "object", `${name} input type`);
-  }
+test("the contract has 17 tools", () => {
+  assert.equal(Object.keys(contract.tools).length, 17);
 });
+
+for (const [name, tool] of Object.entries(
+  contract.tools as unknown as Record<string, { input: { type?: unknown } }>,
+)) {
+  test(`contract tool ${name}: input schema has a top-level object type`, () => {
+    assert.equal(tool.input.type, "object", `${name} input type`);
+  });
+}
 
 // Issue #114: the served list inlines the shared $defs instead of repeating them per tool.
 type ContractDoc = {
@@ -176,28 +179,42 @@ test("tools/list serves exactly the contract tools", () => {
   );
 });
 
-test("tools/list serves no $defs, definitions or $ref", () => {
-  for (const t of servedTools()) {
+const contractToolNames = Object.keys(
+  (contract as unknown as ContractDoc).tools,
+);
+
+const servedTool = (name: string): ServedTool => {
+  const t = servedTools().find((x) => x.name === name);
+  assert.ok(t, `${name} is served`);
+  return t;
+};
+
+test("tools/list serves a non-empty tool list", () => {
+  const r = rpc(new Server(), '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+  assert.ok((r["result"].tools as unknown[]).length > 0);
+});
+
+for (const name of contractToolNames) {
+  test(`tools/list ${name}: serves no $defs, definitions or $ref`, () => {
+    const t = servedTool(name);
     assert.ok(!hasBannedKey(t.inputSchema), `${t.name} has $defs or $ref`);
-  }
-});
+  });
 
-test("tools/list serves a top-level object type for every contract tool", () => {
-  for (const t of servedTools()) {
+  test(`tools/list ${name}: serves a top-level object type`, () => {
+    const t = servedTool(name);
     assert.equal(t.inputSchema.type, "object", `${t.name} top-level type`);
-  }
-});
+  });
 
-test("tools/list serves each contract input with its refs resolved", () => {
-  const doc = contract as unknown as ContractDoc;
-  for (const t of servedTools()) {
+  test(`tools/list ${name}: serves the contract input with its refs resolved`, () => {
+    const doc = contract as unknown as ContractDoc;
+    const t = servedTool(name);
     assert.deepEqual(
       t.inputSchema,
       resolveExpected(doc.tools[t.name]?.input, doc.$defs),
       `${t.name} inputSchema differs from the resolved contract input`,
     );
-  }
-});
+  });
+}
 
 test("tools/list serves nine model-facing tools", () => {
   const doc = contract as unknown as ContractDoc;
@@ -234,27 +251,52 @@ test("inlineRefs inlines a $defs reference", () => {
   });
 });
 
-test("inlineRefs rejects bad refs", () => {
-  const defs = {
-    a: { type: "string" },
-    loop: { $ref: "#/$defs/loop" },
-    n: { x: { y: 1 } },
-  };
-  for (const [bad, message] of [
-    [{ $ref: "#/$defs/missing" }, "unknown $ref #/$defs/missing"],
-    [{ $ref: "#/definitions/a" }, "unsupported $ref #/definitions/a"],
-    [{ $ref: "#/$defs/a", description: "x" }, "$ref object has sibling keys"],
-    [{ $ref: "#/$defs/n/x" }, "unsupported $ref #/$defs/n/x"],
-    [{ $ref: "#/$defs/loop" }, "more than 8 $ref resolutions at #/$defs/loop"],
-  ] as const) {
+const badRefDefs = {
+  a: { type: "string" },
+  loop: { $ref: "#/$defs/loop" },
+  n: { x: { y: 1 } },
+};
+const badRefCases: ReadonlyArray<{
+  name: string;
+  bad: unknown;
+  message: string;
+}> = [
+  {
+    name: "a ref to a missing def",
+    bad: { $ref: "#/$defs/missing" },
+    message: "unknown $ref #/$defs/missing",
+  },
+  {
+    name: "a ref outside $defs",
+    bad: { $ref: "#/definitions/a" },
+    message: "unsupported $ref #/definitions/a",
+  },
+  {
+    name: "a ref object with sibling keys",
+    bad: { $ref: "#/$defs/a", description: "x" },
+    message: "$ref object has sibling keys",
+  },
+  {
+    name: "a ref into a nested path",
+    bad: { $ref: "#/$defs/n/x" },
+    message: "unsupported $ref #/$defs/n/x",
+  },
+  {
+    name: "a self-referencing ref loop",
+    bad: { $ref: "#/$defs/loop" },
+    message: "more than 8 $ref resolutions at #/$defs/loop",
+  },
+];
+for (const c of badRefCases) {
+  test(`inlineRefs rejects ${c.name}`, () => {
     // `name: "Error"` pins the class: a RangeError (such as a stack overflow) fails.
     assert.throws(
-      () => inlineRefs(bad, defs),
-      { name: "Error", message },
-      JSON.stringify(bad),
+      () => inlineRefs(c.bad, badRefDefs),
+      { name: "Error", message: c.message },
+      JSON.stringify(c.bad),
     );
-  }
-});
+  });
+}
 
 const callLine = (id: number, params: unknown): string =>
   JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params });

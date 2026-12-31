@@ -35,29 +35,50 @@ function reg(specs: [string, string[]][]): Register {
 
 const kindOf = (r: Register, id: string) => r.get(id)?.status.kind;
 
-test("answer rejects blank and multiline", () => {
+test("answer refuses a blank answer text, naming the answer parameter", () => {
   const blank = makeAnswer(" \t", "user", "r");
   assert.ok(!blank.ok && blank.param === "answer");
-  for (const bad of [
-    "",
-    "  ",
-    "a\nb",
-    "a\r\nb",
-    "a\n",
-    "a\u2028b",
-    "a\u0085b",
-  ]) {
-    const r = makeAnswer("x", "user", bad);
-    assert.ok(!r.ok && r.param === "rationale", JSON.stringify(bad));
-  }
+});
+
+// Each rationale that is blank or spans more than one line is refused, naming the
+// rationale parameter.
+const BAD_RATIONALES: ReadonlyArray<{ name: string; rationale: string }> = [
+  { name: "empty", rationale: "" },
+  { name: "blank", rationale: "  " },
+  { name: "with a line feed", rationale: "a\nb" },
+  { name: "with a CR LF", rationale: "a\r\nb" },
+  { name: "with a trailing line feed", rationale: "a\n" },
+  { name: "with a line separator U+2028", rationale: "a\u2028b" },
+  { name: "with a next-line U+0085", rationale: "a\u0085b" },
+];
+
+for (const c of BAD_RATIONALES) {
+  test(`answer refuses a rationale ${c.name}`, () => {
+    const r = makeAnswer("x", "user", c.rationale);
+    assert.ok(!r.ok && r.param === "rationale", JSON.stringify(c.rationale));
+  });
+}
+
+test("answer accepts a one-line rationale with punctuation", () => {
   assert.ok(makeAnswer("x", "user", "one line; fine.").ok);
 });
 
-test("id pattern", () => {
+test("isValidId accepts letters, digits, hyphen, dot and underscore", () => {
   assert.ok(isValidId("n-resolve.Open_1"));
-  for (const bad of ["", "bad id", "q1\n", "a".repeat(65)])
-    assert.ok(!isValidId(bad), bad);
 });
+
+const BAD_IDS: ReadonlyArray<{ name: string; id: string }> = [
+  { name: "an empty id", id: "" },
+  { name: "an id with a space", id: "bad id" },
+  { name: "an id with a line feed", id: "q1\n" },
+  { name: "an id of 65 characters", id: "a".repeat(65) },
+];
+
+for (const c of BAD_IDS) {
+  test(`isValidId refuses ${c.name}`, () => {
+    assert.ok(!isValidId(c.id), c.id);
+  });
+}
 
 test("log rejects a duplicate id", () => {
   const r = reg([["q1", []]]);
@@ -99,56 +120,76 @@ test("log gives an item logged with an answer the status Resolved", () => {
   });
 });
 
-test("transition table is exhaustive", () => {
-  // [status, resolve allowed, park allowed, reopen allowed]
-  const cases: [string, boolean, boolean, boolean][] = [
-    ["Open", true, true, false],
-    ["Stale", true, true, false],
-    ["ParkedModel", true, true, false],
-    ["ParkedUser", true, false, false],
-    ["Resolved", false, false, true],
-  ];
-  for (const [name, canResolve, canPark, canReopen] of cases) {
-    const build = (): Register => {
-      const r = reg([
-        ["b", []],
-        ["x", ["b"]],
-      ]);
-      if (name === "Stale") {
-        r.resolve("b", ans());
-        r.resolve("x", ans());
-        r.reopen("b");
-      } else if (name === "ParkedModel") r.park("x", "model", "r");
-      else if (name === "ParkedUser") r.park("x", "user", "r");
-      else if (name === "Resolved") r.resolve("x", ans());
-      return r;
-    };
-    const ok = (f: () => unknown): boolean => {
-      try {
-        f();
-        return true;
-      } catch (e) {
-        assert.ok(e instanceof RegisterError);
-        return false;
-      }
-    };
-    assert.equal(
-      ok(() => build().resolve("x", ans())),
-      canResolve,
-      `resolve ${name}`,
-    );
-    assert.equal(
-      ok(() => build().park("x", "model", "r")),
-      canPark,
-      `park ${name}`,
-    );
-    assert.equal(
-      ok(() => build().reopen("x", 0)),
-      canReopen,
-      `reopen ${name}`,
-    );
+// The transition table: whether resolve, park and reopen are allowed on item x in
+// each status. x depends on b, so reopening b makes a Resolved x Stale.
+type Status = "Open" | "Stale" | "ParkedModel" | "ParkedUser" | "Resolved";
+
+function inStatus(status: Status): Register {
+  const r = reg([
+    ["b", []],
+    ["x", ["b"]],
+  ]);
+  if (status === "Stale") {
+    r.resolve("b", ans());
+    r.resolve("x", ans());
+    r.reopen("b");
+  } else if (status === "ParkedModel") r.park("x", "model", "r");
+  else if (status === "ParkedUser") r.park("x", "user", "r");
+  else if (status === "Resolved") r.resolve("x", ans());
+  return r;
+}
+
+// True when f returns, false when it throws a RegisterError (any other error fails).
+function allowed(f: () => unknown): boolean {
+  try {
+    f();
+    return true;
+  } catch (e) {
+    assert.ok(e instanceof RegisterError);
+    return false;
   }
-});
+}
+
+const TRANSITIONS: ReadonlyArray<{
+  action: "resolve" | "park" | "reopen";
+  status: Status;
+  allowed: boolean;
+}> = [
+  { action: "resolve", status: "Open", allowed: true },
+  { action: "park", status: "Open", allowed: true },
+  { action: "reopen", status: "Open", allowed: false },
+  { action: "resolve", status: "Stale", allowed: true },
+  { action: "park", status: "Stale", allowed: true },
+  { action: "reopen", status: "Stale", allowed: false },
+  { action: "resolve", status: "ParkedModel", allowed: true },
+  { action: "park", status: "ParkedModel", allowed: true },
+  { action: "reopen", status: "ParkedModel", allowed: false },
+  { action: "resolve", status: "ParkedUser", allowed: true },
+  { action: "park", status: "ParkedUser", allowed: false },
+  { action: "reopen", status: "ParkedUser", allowed: false },
+  { action: "resolve", status: "Resolved", allowed: false },
+  { action: "park", status: "Resolved", allowed: false },
+  { action: "reopen", status: "Resolved", allowed: true },
+];
+
+const ACT: Record<
+  (typeof TRANSITIONS)[number]["action"],
+  (r: Register) => unknown
+> = {
+  resolve: (r) => r.resolve("x", ans()),
+  park: (r) => r.park("x", "model", "r"),
+  reopen: (r) => r.reopen("x", 0),
+};
+
+for (const c of TRANSITIONS) {
+  test(`transition: ${c.action} of a ${c.status} item is ${c.allowed ? "allowed" : "refused"}`, () => {
+    assert.equal(
+      allowed(() => ACT[c.action](inStatus(c.status))),
+      c.allowed,
+      `${c.action} ${c.status}`,
+    );
+  });
+}
 
 test("rejection changes nothing and names id and status", () => {
   const r = reg([["q", []]]);

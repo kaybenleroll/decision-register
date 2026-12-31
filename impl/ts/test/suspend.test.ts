@@ -312,10 +312,80 @@ test("after restore a hook call from another session suspends again", () => {
   assert.equal(call(app, "status")["suspended"].length, 1);
 });
 
-test("restore refusals go to last_command and change nothing", () => {
-  const dir = projectDir();
-  const app = new App();
-  const refused = (id?: string): string => {
+/** Two suspended journals, the older first; returns both ids. */
+function twoSuspended(app: App): [string, string] {
+  const id1 = open(app);
+  call(app, "suspend", sid("a"));
+  const id2 = open(app);
+  call(app, "suspend", sid("a"));
+  return [id1, id2];
+}
+
+const RESTORE_REFUSALS: ReadonlyArray<{
+  name: string;
+  /** Builds the state to refuse from; returns the id argument (if any) and the ids in play. */
+  arrange: (app: App, dir: string) => { id?: string; ids: string[] };
+  check: (message: string, ids: string[], app: App) => void;
+}> = [
+  {
+    name: "no suspended journal",
+    arrange: () => ({ ids: [] }),
+    check: (m) => assert.equal(m, "no suspended journal"),
+  },
+  {
+    name: "an unknown id",
+    arrange: () => ({ id: "nope", ids: [] }),
+    check: (m) => assert.equal(m, "unknown suspended id: nope"),
+  },
+  {
+    name: "an active interview must be suspended or ended first",
+    arrange: (app) => ({ ids: [open(app)] }),
+    check: (m) => assert.equal(m, "interview active: suspend or end it first"),
+  },
+  {
+    name: "several suspended journals and no id",
+    arrange: (app) => ({ ids: twoSuspended(app) }),
+    check: (m, ids) => {
+      assert.match(m, /^several suspended journals: /);
+      assert.ok(m.includes(ids[0] ?? "") && m.includes(ids[1] ?? ""));
+    },
+  },
+  {
+    name: "an unfinished (not suspended) journal is not restorable",
+    arrange: (_app, dir) => {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "iv-crash.jsonl"),
+        `${ev(1, "start", { ts: "2026-11-16T09:30:15Z", interview_id: "iv-crash", route: "begin_interview", skill: null, session_id: null, implicit: false, prompt_count: 0 })}\n`,
+      );
+      return { id: "iv-crash", ids: [] };
+    },
+    check: (m) => assert.equal(m, "unknown suspended id: iv-crash"),
+  },
+  {
+    name: "a replay failure keeps the journal suspended and removes the pid file",
+    arrange: (app, dir) => {
+      const id1 = open(app);
+      call(app, "suspend", sid("a"));
+      appendFileSync(
+        join(dir, `${id1}.jsonl`),
+        `${ev(99, "hook", { v: 4, ts: undefined })}\n`,
+      );
+      return { id: id1, ids: [id1] };
+    },
+    check: (m, _ids, app) => {
+      assert.match(m, /^replay failed at line \d+/);
+      assert.equal(call(app, "status")["suspended"].length, 1);
+    },
+  },
+];
+
+for (const c of RESTORE_REFUSALS) {
+  test(`restore refusal goes to last_command and changes nothing: ${c.name}`, () => {
+    const dir = projectDir();
+    const app = new App();
+    const { id, ids } = c.arrange(app, dir);
+    const stateBefore = call(app, "status")["state"];
     const r = raw(
       app,
       "restore",
@@ -323,36 +393,17 @@ test("restore refusals go to last_command and change nothing", () => {
     );
     assert.equal(r.isError, false);
     assert.equal(r.text, "{}");
-    const c = lastCommand(app);
-    assert.equal(c.ok, false);
-    assert.equal(c.args, id ?? "");
-    return c.errors[0];
-  };
-  assert.equal(refused(), "no suspended journal");
-  assert.equal(refused("nope"), "unknown suspended id: nope");
-  const id1 = open(app);
-  assert.equal(refused(), "interview active: suspend or end it first");
-  call(app, "suspend", sid("a"));
-  const id2 = open(app);
-  call(app, "suspend", sid("a"));
-  assert.match(refused(), /^several suspended journals: /);
-  assert.ok(refused().includes(id1) && refused().includes(id2));
-  // an unfinished (not suspended) journal is not restorable
-  writeFileSync(
-    join(dir, "iv-crash.jsonl"),
-    `${ev(1, "start", { ts: "2026-11-16T09:30:15Z", interview_id: "iv-crash", route: "begin_interview", skill: null, session_id: null, implicit: false, prompt_count: 0 })}\n`,
-  );
-  assert.equal(refused("iv-crash"), "unknown suspended id: iv-crash");
-  assert.equal(call(app, "status")["state"], "none");
-  // replay failure: state unchanged, pid file removed, still suspended
-  appendFileSync(
-    join(dir, `${id1}.jsonl`),
-    `${ev(99, "hook", { v: 4, ts: undefined })}\n`,
-  );
-  assert.match(refused(id1), /^replay failed at line \d+/);
-  assert.ok(!existsSync(join(dir, `${id1}.pid`)));
-  assert.equal(call(app, "status")["state"], "none");
-});
+    const cmd = lastCommand(app);
+    assert.equal(cmd.ok, false);
+    assert.equal(cmd.args, id ?? "");
+    c.check(cmd.errors[0], ids, app);
+    // the refusal changed nothing: same state, and a failed replay leaves no pid file
+    assert.equal(call(app, "status")["state"], stateBefore);
+    if (id !== undefined) {
+      assert.ok(!existsSync(join(dir, `${id}.pid`)));
+    }
+  });
+}
 
 test("restore from pending replaces the pending interview (stood_down, replaced by restore)", () => {
   const dir = projectDir();
@@ -589,17 +640,8 @@ test("restore treats an empty or blank id as absent (what a bare hook command se
   assert.equal(lastCommand(app).ok, true);
   assert.equal(call(app, "status")["interview_id"], id1);
   call(app, "suspend", sid("a"));
-  const id2 = open(app);
+  open(app);
   call(app, "suspend", sid("a"));
-  for (const blank of ["", "  "]) {
-    const r = raw(app, "restore", { ...sid("a"), id: blank });
-    assert.equal(r.isError, false);
-    assert.equal(r.text, "{}");
-    const c = lastCommand(app);
-    assert.equal(c.ok, false);
-    assert.match(c.errors[0], /^several suspended journals: /);
-    assert.ok(c.errors[0].includes(id1) && c.errors[0].includes(id2));
-  }
   // a malformed non-blank id is a refusal in last_command, not an error; model-facing tools stay strict
   const bad = raw(app, "restore", { ...sid("a"), id: "bad id!" });
   assert.equal(bad.isError, false);
@@ -608,6 +650,25 @@ test("restore treats an empty or blank id as absent (what a bare hook command se
   assert.equal(lastCommand(app).ok, false);
   assert.equal(raw(app, "discard", { id: "" }).isError, true);
 });
+
+const BLANK_IDS: ReadonlyArray<{ name: string; blank: string }> = [
+  { name: "an empty id", blank: "" },
+  { name: "a whitespace-only id", blank: "  " },
+];
+
+for (const c of BLANK_IDS) {
+  test(`restore treats ${c.name} as absent: several suspended journals are refused`, () => {
+    const app = new App();
+    const [id1, id2] = twoSuspended(app);
+    const r = raw(app, "restore", { ...sid("a"), id: c.blank });
+    assert.equal(r.isError, false);
+    assert.equal(r.text, "{}");
+    const cmd = lastCommand(app);
+    assert.equal(cmd.ok, false);
+    assert.match(cmd.errors[0], /^several suspended journals: /);
+    assert.ok(cmd.errors[0].includes(id1) && cmd.errors[0].includes(id2));
+  });
+}
 
 /** A running child of this test: a live process that is not this one. Kill it when done. */
 function liveChild(): ChildProcess {
