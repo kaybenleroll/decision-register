@@ -39,18 +39,32 @@ const snap = (over: Partial<LogSnapshot> = {}): LogSnapshot => ({
   ...over,
 });
 
-test("log goes to decision-logs/ with an ignore file when .scratch/ is absent", () => {
+const writeAbsentScratch = (): { proj: string; path: string } => {
   const proj = projectPath();
   const log = new DecisionLog("iv-1");
   log.write(snap());
-  const path = log.path as string;
+  return { proj, path: log.path as string };
+};
+
+test("log goes to decision-logs/ when .scratch/ is absent", () => {
+  const { proj, path } = writeAbsentScratch();
   assert.equal(path, join(proj, "decision-logs", "decision-iv-1.md"));
+});
+
+test("decision-logs/ gets an ignore file when .scratch/ is absent", () => {
+  const { proj } = writeAbsentScratch();
   assert.equal(
     readFileSync(join(proj, "decision-logs", ".gitignore"), "utf8"),
     "*\n",
   );
-  assert.equal(statSync(path).mode & 0o777, 0o600);
-  const lines = readFileSync(path, "utf8").split("\n");
+});
+
+test("the log file is mode 0600", () => {
+  assert.equal(statSync(writeAbsentScratch().path).mode & 0o777, 0o600);
+});
+
+test("the log file starts with the snapshot header lines", () => {
+  const lines = readFileSync(writeAbsentScratch().path, "utf8").split("\n");
   assert.deepEqual(lines.slice(0, 6), [
     "interview_id: iv-1",
     "journal_position: 3",
@@ -59,7 +73,10 @@ test("log goes to decision-logs/ with an ignore file when .scratch/ is absent", 
     "end_kind: none",
     "implicit_start: false",
   ]);
-  assert.equal(existsSync(`${path}.tmp`), false);
+});
+
+test("a successful log write leaves no temp file", () => {
+  assert.equal(existsSync(`${writeAbsentScratch().path}.tmp`), false);
 });
 
 test("log goes to .scratch/ when it exists", () => {

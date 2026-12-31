@@ -64,15 +64,18 @@ test("a signal first exits 128 + n", () => {
   }
 });
 
-test("EOF drains pending output before exit 0; a signal exits without draining", () => {
-  const eof = make();
-  eof.s.atEof();
-  assert.deepEqual(eof.calls.exit, [0]);
-  assert.deepEqual(eof.calls.drain, [true]);
+test("EOF drains pending output before exit 0", () => {
+  const { s, calls } = make();
+  s.atEof();
+  assert.deepEqual(calls.exit, [0]);
+  assert.deepEqual(calls.drain, [true]);
+});
+
+test("a signal exits without draining", () => {
   for (const [, num] of Object.entries(SIGNALS)) {
-    const sig = make();
-    sig.s.atSignal(num);
-    assert.deepEqual(sig.calls.drain, [false]);
+    const { s, calls } = make();
+    s.atSignal(num);
+    assert.deepEqual(calls.drain, [false]);
   }
 });
 

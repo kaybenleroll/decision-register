@@ -96,26 +96,38 @@ function seedUnfinished(dir: string, id: string, pidLine: string | null): void {
   if (pidLine !== null) writeFileSync(join(dir, `${id}.pid`), pidLine);
 }
 
-test("status lists unfinished journals with dead owners, and the item tools refuse", () => {
-  const dir = projectDir();
-  seedUnfinished(
-    dir,
-    "iv-a",
-    '{"pid":1073741824,"start":null,"interview_id":"iv-a"}\n',
-  );
+const live = (id: string): string =>
+  `${JSON.stringify({ pid: process.ppid, start: startTime(process.ppid), interview_id: id })}\n`;
+const dead = (id: string): string =>
+  `${JSON.stringify({ pid: 2 ** 30, start: null, interview_id: id })}\n`;
+
+/** iv-a (dead owner), iv-b (no pid file) and iv-c (live owner) as unfinished journals. */
+function seedThree(dir: string): void {
+  seedUnfinished(dir, "iv-a", dead("iv-a"));
   seedUnfinished(dir, "iv-b", null);
-  const live = {
-    pid: process.ppid,
-    start: startTime(process.ppid),
-    interview_id: "iv-c",
-  };
-  seedUnfinished(dir, "iv-c", `${JSON.stringify(live)}\n`);
+  seedUnfinished(dir, "iv-c", live("iv-c"));
+}
+
+/** Calls a tool as the model and returns the error text; fails if it did not error. */
+function err(app: App, name: string, args: R = {}): string {
+  const r = app.call(name, args, true);
+  assert.equal(r?.isError, true);
+  return r?.text ?? "";
+}
+
+test("status lists unfinished journals with dead owners and leaves out live-owned ones", () => {
+  seedThree(projectDir());
   const app = new App();
   const ids = call(app, "status")
     ["resumable"].map((r: R) => r.interview_id)
     .sort();
   assert.deepEqual(ids, ["iv-a", "iv-b"]);
   assert.equal(call(app, "status")["resumable"][0].last_event, 2);
+});
+
+test("the item tools refuse while an unfinished journal waits, and the state stays none", () => {
+  seedThree(projectDir());
+  const app = new App();
   for (const [name, args] of [
     ["begin_interview", begin],
     ["log_item", { kind: "question", text: "x" }],
@@ -130,32 +142,42 @@ test("status lists unfinished journals with dead owners, and the item tools refu
   assert.equal(call(app, "status")["state"], "none");
 });
 
-const live = (id: string): string =>
-  `${JSON.stringify({ pid: process.ppid, start: startTime(process.ppid), interview_id: id })}\n`;
-const dead = (id: string): string =>
-  `${JSON.stringify({ pid: 2 ** 30, start: null, interview_id: id })}\n`;
-
-test("discard errors: nothing, unknown, live-owned, several, wrong state", () => {
-  const dir = projectDir();
+test("discard with nothing unfinished is refused", () => {
   const app = new App();
-  const err = (name: string, args: R = {}): string => {
-    const r = app.call(name, args, true);
-    assert.equal(r?.isError, true);
-    return r?.text ?? "";
-  };
-  assert.match(err("discard"), /no unfinished journal/);
-  seedUnfinished(dir, "iv-a", dead("iv-a"));
-  seedUnfinished(dir, "iv-b", null);
-  seedUnfinished(dir, "iv-c", live("iv-c"));
+  assert.match(err(app, "discard"), /no unfinished journal/);
+});
+
+test("discard of an unknown id is refused", () => {
+  seedThree(projectDir());
+  const app = new App();
   assert.match(
-    err("discard", { id: "iv-zzz" }),
+    err(app, "discard", { id: "iv-zzz" }),
     /unknown interview id: iv-zzz/,
   );
-  assert.match(err("discard", { id: "iv-c" }), /journal is live-owned: iv-c/);
+});
+
+test("discard of a live-owned journal is refused", () => {
+  seedThree(projectDir());
+  const app = new App();
   assert.match(
-    err("discard"),
+    err(app, "discard", { id: "iv-c" }),
+    /journal is live-owned: iv-c/,
+  );
+});
+
+test("discard without an id is refused when several journals are unfinished", () => {
+  seedThree(projectDir());
+  const app = new App();
+  assert.match(
+    err(app, "discard"),
     /several unfinished journals: .*iv-a.*iv-b|several unfinished journals: .*iv-b.*iv-a/,
   );
+});
+
+test("discard by id archives that journal and drops its pid file", () => {
+  const dir = projectDir();
+  seedThree(dir);
+  const app = new App();
   assert.deepEqual(call(app, "discard", { id: "iv-a" }), {
     interview_id: "iv-a",
     archived: true,
@@ -163,12 +185,34 @@ test("discard errors: nothing, unknown, live-owned, several, wrong state", () =>
   assert.equal(existsSync(join(dir, "iv-a.jsonl")), false);
   assert.equal(existsSync(join(dir, "iv-a.pid")), false);
   assert.ok(existsSync(join(dir, "archive", "iv-a.jsonl")));
-  // The one left is taken without an id; an archived id is unknown.
+});
+
+test("discard without an id takes the one journal with no live owner, skipping a live-owned one", () => {
+  const dir = projectDir();
+  seedUnfinished(dir, "iv-b", null);
+  seedUnfinished(dir, "iv-c", live("iv-c"));
+  const app = new App();
   assert.equal(call(app, "discard")["interview_id"], "iv-b");
-  assert.match(err("discard", { id: "iv-a" }), /unknown interview id/);
+});
+
+test("discard of an already archived id is unknown", () => {
+  const dir = projectDir();
+  seedUnfinished(dir, "iv-a", dead("iv-a"));
+  const app = new App();
+  call(app, "discard", { id: "iv-a" });
+  assert.match(err(app, "discard", { id: "iv-a" }), /unknown interview id/);
+});
+
+test("discard is refused in the active state", () => {
+  const app = new App();
   call(app, "begin_interview", begin);
-  assert.match(err("discard"), /wrong state: active/);
-  assert.match(err("resume"), /wrong state: active/);
+  assert.match(err(app, "discard"), /wrong state: active/);
+});
+
+test("resume is refused in the active state", () => {
+  const app = new App();
+  call(app, "begin_interview", begin);
+  assert.match(err(app, "resume"), /wrong state: active/);
 });
 
 test("discard in pending leaves the pending interview alone", () => {
@@ -238,14 +282,32 @@ test("resume restores status.owner_skill from the start event (REQ-15)", () => {
   assert.equal(call(app, "status")["owner_skill"], "grill-me");
 });
 
-test("resume takes an optional skill that becomes the owner and replays; blank is refused (REQ-15)", () => {
+/** iv-a unfinished with a dead owner, and an App that has seen a prompt from sess-2. */
+function resumable(): { dir: string; app: App } {
   const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   const app = new App();
   app.call("note_prompt", { session_id: "sess-2", prompt: "hi" }, false);
+  return { dir, app };
+}
+
+test("resume refuses a blank skill", () => {
+  const { app } = resumable();
   assert.equal(app.call("resume", { skill: " " }, true)?.isError, true);
+});
+
+test("resume refuses a skill that is not a string", () => {
+  const { app } = resumable();
   assert.equal(app.call("resume", { skill: 3 }, true)?.isError, true);
+});
+
+test("discard refuses a skill argument", () => {
+  const { app } = resumable();
   assert.equal(app.call("discard", { skill: "grill-me" }, true)?.isError, true);
+});
+
+test("resume with a skill makes it the owner and writes it to the resume event", () => {
+  const { dir, app } = resumable();
   call(app, "resume", { skill: "query-walkthrough" });
   assert.equal(call(app, "status")["owner_skill"], "query-walkthrough");
   const last = JSON.parse(
@@ -253,7 +315,11 @@ test("resume takes an optional skill that becomes the owner and replays; blank i
       "",
   );
   assert.deepEqual([last.kind, last.skill], ["resume", "query-walkthrough"]);
-  // The named owner is what a later resume without skill restores.
+});
+
+test("the owner named at resume is restored by a later resume without a skill", () => {
+  const { app } = resumable();
+  call(app, "resume", { skill: "query-walkthrough" });
   app.onEof();
   const again = new App();
   again.call("note_prompt", { session_id: "sess-3", prompt: "hi" }, false);
