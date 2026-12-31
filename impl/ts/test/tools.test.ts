@@ -69,7 +69,7 @@ const q = (app: App, id: string, extra: R = {}): R =>
 
 const ANS = { answer: "a", source: "model", rationale: "because" };
 
-test("begin is idempotent and checks the schema version", () => {
+test("begin is idempotent: a repeat returns the existing interview", () => {
   const app = new App();
   const a = call(app, "begin_interview", BEGIN);
   const b = call(app, "begin_interview", BEGIN);
@@ -77,6 +77,10 @@ test("begin is idempotent and checks the schema version", () => {
   assert.equal(b["existing"], true);
   assert.equal(a["interview_id"], b["interview_id"]);
   assert.match(a["interview_id"], /^iv-\d{8}T\d{6}Z-[0-9a-f]{8}$/);
+});
+
+test("a begin with another tool_schema is refused and status reports the mismatch", () => {
+  const app = started();
   fails(
     app,
     "begin_interview",
@@ -87,11 +91,19 @@ test("begin is idempotent and checks the schema version", () => {
     call(app, "status", {})["version_mismatch"].plugin_tool_schema,
     3,
   );
+});
+
+test("a begin with the right tool_schema clears a reported mismatch", () => {
+  const app = started();
+  assert.throws(() =>
+    call(app, "begin_interview", { ...BEGIN, tool_schema: 3 }),
+  );
+  assert.notEqual(call(app, "status", {})["version_mismatch"], null);
   call(app, "begin_interview", BEGIN);
   assert.equal(call(app, "status", {})["version_mismatch"], null);
 });
 
-test("log_item starts implicitly; a rule error does not", () => {
+test("a log_item rule error does not start an interview", () => {
   const app = new App();
   fails(
     app,
@@ -100,6 +112,10 @@ test("log_item starts implicitly; a rule error does not", () => {
     /subquestion needs a parent/,
   );
   assert.equal(call(app, "status", {})["state"], "none");
+});
+
+test("log_item starts an interview implicitly", () => {
+  const app = new App();
   q(app, "q1");
   const s = call(app, "status", {});
   assert.equal(s["state"], "active");
@@ -265,18 +281,11 @@ test("status carries every contract field and a consistent tree", () => {
   assert.deepEqual(s["items"], { open: 0, resolved: 1, parked: 1, stale: 0 });
 });
 
-test("note_prompt: hook-facing only, no-op while idle, agent messages ignored", () => {
+const notePrompt = (app: App, prompt: string): R =>
+  call(app, "note_prompt", { session_id: app.lastSeen ?? "s", prompt }, false);
+
+test("note_prompt is hook-facing only", () => {
   const app = new App();
-  const np = (prompt: string): R =>
-    call(
-      app,
-      "note_prompt",
-      { session_id: app.lastSeen ?? "s", prompt },
-      false,
-    );
-  assert.deepEqual(np("hello"), {});
-  assert.equal(call(app, "status", {})["hook_health"].note_prompt, 0);
-  assert.equal(call(app, "status", {})["hook_health"].prompt_seen, true);
   fails(
     app,
     "note_prompt",
@@ -284,11 +293,23 @@ test("note_prompt: hook-facing only, no-op while idle, agent messages ignored", 
     /hook-facing/,
     true,
   );
+});
+
+test("note_prompt is a no-op while idle but marks the prompt as seen", () => {
+  const app = new App();
+  assert.deepEqual(notePrompt(app, "hello"), {});
+  assert.equal(call(app, "status", {})["hook_health"].note_prompt, 0);
+  assert.equal(call(app, "status", {})["hook_health"].prompt_seen, true);
+});
+
+test("note_prompt ignores agent messages", () => {
+  const app = new App();
+  notePrompt(app, "hello");
   call(app, "begin_interview", BEGIN);
   assert.equal(call(app, "status", {})["hook_health"].note_prompt, 1);
-  np('<agent-message from="a">\n[Subagent hand-back]');
-  np(" <agent-message ");
-  np("text <agent-message ");
+  notePrompt(app, '<agent-message from="a">\n[Subagent hand-back]');
+  notePrompt(app, " <agent-message ");
+  notePrompt(app, "text <agent-message ");
   assert.equal(call(app, "status", {})["hook_health"].note_prompt, 3);
 });
 
@@ -541,29 +562,46 @@ test("a listed skill starts a pending interview, even on a mismatch", () => {
   assert.equal(r["state"], "active");
 });
 
-test("begin_interview claims a pending or ownerless interview; an active owned one keeps its owner (REQ-15)", () => {
-  const sk = (app: App, skill: string): R =>
-    call(app, "skill_started", { tool_schema: 7, session_id: "s", skill });
-  const owner = (app: App): unknown => call(app, "status", {})["owner_skill"];
-  const begin = (app: App, skill: string): R =>
-    call(app, "begin_interview", { ...BEGIN, skill });
-  // A different skill claims a pending interview; the old owner is then a guest.
-  let app = new App();
-  sk(app, "grill-me");
+const skillStarted = (app: App, skill: string): R =>
+  call(app, "skill_started", {
+    tool_schema: BEGIN.tool_schema,
+    session_id: "s",
+    skill,
+  });
+const owner = (app: App): unknown => call(app, "status", {})["owner_skill"];
+const begin = (app: App, skill: string): R =>
+  call(app, "begin_interview", { ...BEGIN, skill });
+
+/** An ownerless (implicit) interview, one resolved item, past a Stop check: complete. */
+function implicitComplete(): App {
+  const app = new App();
+  q(app, "q1");
+  call(app, "resolve", { id: "q1", ...ANS });
+  call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
+  return app;
+}
+
+test("begin_interview by another skill claims a pending interview; the old owner is then a guest (REQ-15)", () => {
+  const app = new App();
+  skillStarted(app, "grill-me");
   const r = begin(app, "query-walkthrough");
   assert.equal(r["existing"], true);
   assert.equal(r["state"], "active");
   assert.equal(owner(app), "query-walkthrough");
   begin(app, "grill-me");
   assert.equal(owner(app), "query-walkthrough");
-  // The same skill engaging its own pending interview changes nothing.
-  app = new App();
-  sk(app, "grill-me");
+});
+
+test("the same skill engaging its own pending interview changes nothing (REQ-15)", () => {
+  const app = new App();
+  skillStarted(app, "grill-me");
   begin(app, "grill-me");
   assert.equal(owner(app), "grill-me");
-  // An implicit (ownerless) active interview is claimed by the first begin_interview only.
-  app = new App();
-  call(app, "log_item", { id: "q1", kind: "question", text: "t" });
+});
+
+test("an implicit (ownerless) active interview is claimed by the first begin_interview only (REQ-15)", () => {
+  const app = new App();
+  q(app, "q1");
   assert.equal(owner(app), null);
   const b = begin(app, "grill-me");
   assert.equal(b["existing"], true);
@@ -571,16 +609,10 @@ test("begin_interview claims a pending or ownerless interview; an active owned o
   assert.equal(owner(app), "grill-me");
   begin(app, "query-walkthrough");
   assert.equal(owner(app), "grill-me");
-  // An ownerless interview that has become complete is claimed too, and stays complete.
-  app = new App();
-  call(app, "log_item", { id: "q1", kind: "question", text: "t" });
-  call(app, "resolve", {
-    id: "q1",
-    answer: "a",
-    source: "model",
-    rationale: "r",
-  });
-  call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
+});
+
+test("an ownerless interview that has become complete is claimed too, and stays complete (REQ-15)", () => {
+  const app = implicitComplete();
   assert.equal(call(app, "status", {})["state"], "complete");
   assert.equal(owner(app), null);
   const c = begin(app, "grill-me");
@@ -589,51 +621,67 @@ test("begin_interview claims a pending or ownerless interview; an active owned o
   assert.equal(owner(app), "grill-me");
   begin(app, "query-walkthrough");
   assert.equal(owner(app), "grill-me");
-  // complete to active through log_item keeps the owner.
-  app = new App();
+});
+
+test("complete to active through log_item keeps the owner (REQ-15)", () => {
+  const app = new App();
   begin(app, "grill-me");
-  call(app, "log_item", { id: "q1", kind: "question", text: "t" });
-  call(app, "resolve", {
-    id: "q1",
-    answer: "a",
-    source: "model",
-    rationale: "r",
-  });
+  q(app, "q1");
+  call(app, "resolve", { id: "q1", ...ANS });
   call(app, "check_stop", { session_id: "s", last_assistant_message: "done" });
   assert.equal(call(app, "status", {})["state"], "complete");
   assert.equal(owner(app), "grill-me");
-  call(app, "log_item", { id: "q2", kind: "question", text: "t" });
+  q(app, "q2");
   assert.equal(call(app, "status", {})["state"], "active");
   assert.equal(owner(app), "grill-me");
 });
 
-test("status.owner_skill: null with no interview, the starting skill after a hook or begin start, null for an implicit start, unchanged by a guest, null after end (REQ-15)", () => {
-  const sk = (app: App, skill: string): R =>
-    call(app, "skill_started", { tool_schema: 7, session_id: "s", skill });
-  const owner = (app: App): unknown => call(app, "status", {})["owner_skill"];
-  let app = new App();
-  assert.equal(owner(app), null);
-  sk(app, "grill-me");
+test("status.owner_skill is null with no interview (REQ-15)", () => {
+  assert.equal(owner(new App()), null);
+});
+
+test("status.owner_skill is the starting skill after a hook start (REQ-15)", () => {
+  const app = new App();
+  skillStarted(app, "grill-me");
   assert.equal(call(app, "status", {})["state"], "pending");
   assert.equal(owner(app), "grill-me");
-  // Same skill re-invoked (begin again, hook again): still the owner.
+});
+
+test("status.owner_skill stays when the same skill is re-invoked (REQ-15)", () => {
+  const app = new App();
+  skillStarted(app, "grill-me");
   call(app, "begin_interview", BEGIN);
   call(app, "begin_interview", BEGIN);
-  sk(app, "grill-me");
+  skillStarted(app, "grill-me");
   assert.equal(owner(app), "grill-me");
-  // A different skill is a guest: the recorded owner does not change.
-  sk(app, "query-walkthrough");
-  call(app, "begin_interview", { ...BEGIN, skill: "query-walkthrough" });
+});
+
+test("status.owner_skill is unchanged by a guest skill (REQ-15)", () => {
+  const app = new App();
+  skillStarted(app, "grill-me");
+  begin(app, "grill-me");
+  skillStarted(app, "query-walkthrough");
+  begin(app, "query-walkthrough");
   assert.equal(owner(app), "grill-me");
+});
+
+test("status.owner_skill is null after end (REQ-15)", () => {
+  const app = new App();
+  skillStarted(app, "grill-me");
+  begin(app, "grill-me");
   call(app, "end_interview", {});
   assert.equal(owner(app), null);
-  // A begin_interview start (no hook) records its own skill.
-  app = new App();
-  call(app, "begin_interview", { ...BEGIN, skill: "query-walkthrough" });
+});
+
+test("status.owner_skill after a begin_interview start (no hook) is its own skill (REQ-15)", () => {
+  const app = new App();
+  begin(app, "query-walkthrough");
   assert.equal(owner(app), "query-walkthrough");
-  // An implicit start has no owner although the interview is active.
-  app = new App();
-  call(app, "log_item", { id: "q1", kind: "question", text: "t" });
+});
+
+test("status.owner_skill is null for an implicit start although the interview is active (REQ-15)", () => {
+  const app = new App();
+  q(app, "q1");
   assert.equal(call(app, "status", {})["state"], "active");
   assert.equal(owner(app), null);
 });
