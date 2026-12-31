@@ -1134,3 +1134,7 @@ Added the `.claude/codex-review` flag, so `/new-feature` runs a local Codex revi
 - Measured [assistant], from the run logs: `smoke/upgrade.sh 0.4.0` passed 41 checks with 0 failed, both before the tag and against the published release (`docs/evidence/upgrade-live-2026-12-29.md`).
 - Done [assistant]: status and install lines in `README.md` and `plugin/README.md`; the v0.4.0 notes paragraph in `docs/release-plan.md`.
 - Not done [assistant]: nothing further for `CLAUDE.md`, whose release line now names v0.4.0. On kaybenleroll/dotfiles main (`b4cca75`), `grill-me` still accepts only `tool_schema` 6, so it runs in plain mode against 0.4.0; the lines on which `tool_schema` the skills accept are unchanged.
+
+## 2026-12-31 (#299: pid-file claims held per App; TypeScript)
+
+- Change to the reading recorded under 2026-11-18 "Ambiguity 2": the TypeScript build no longer keeps a process-wide claim set (`heldClaims` is gone from `impl/ts/src/pidfile.ts`). Each `App` owns its claims (`newClaims()`), and a pid file naming this process is alive only if that App holds the claim. The real server builds one App per process, so the rule a client sees is unchanged; only several Apps in one process (unit tests) now see each other's own-pid files as dead. Contract not changed; Ambiguity 2 stays open for the contract owner.

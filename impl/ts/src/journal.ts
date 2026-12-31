@@ -3,14 +3,14 @@
 // Events are queued and written by `flush` (write-behind); a write failure never fails a
 // call (it sets `writeError`) and keeps the events queued.
 
-import { appendFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import { type Clock, type Fs, realClock, realFs } from "./io.ts";
 import { describeError, log } from "./log.ts";
 import {
+  type Claims,
   createPid,
-  dropClaim,
-  noteClaim,
+  newClaims,
   ownRecord,
   pidPath,
   removeFile,
@@ -32,12 +32,25 @@ export class Journal {
   private readonly dir: string;
   private readonly file: string;
   private readonly id: string;
+  private readonly fs: Fs;
+  private readonly clock: Clock;
+  private readonly claims: Claims;
 
-  /** `seq` is the last event number already in the file (a resumed journal). */
-  constructor(interviewId: string, seq = 0) {
+  /**
+   * `seq` is the last event number already in the file (a resumed journal). `deps` default
+   * to the project folder, the real file system and clock, and a claim set of its own.
+   */
+  constructor(
+    interviewId: string,
+    seq = 0,
+    deps: { dir?: string; fs?: Fs; clock?: Clock; claims?: Claims } = {},
+  ) {
     this.id = interviewId;
     this.seq = seq;
-    this.dir = projectDir();
+    this.fs = deps.fs ?? realFs;
+    this.clock = deps.clock ?? realClock;
+    this.claims = deps.claims ?? newClaims();
+    this.dir = deps.dir ?? projectDir();
     this.file = join(this.dir, `${interviewId}.jsonl`);
   }
 
@@ -49,8 +62,8 @@ export class Journal {
    */
   createPidFile(): "created" | "taken" | { failed: unknown } {
     try {
-      mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-      createPid(pidPath(this.dir, this.id), ownRecord(this.id));
+      this.fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+      createPid(pidPath(this.dir, this.id), ownRecord(this.id), this.fs);
       return "created";
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === "EEXIST") return "taken";
@@ -61,14 +74,14 @@ export class Journal {
   /** Marks the pid file as claimed by this process (after a resume claim). */
   adoptPidFile(): void {
     this.hasPid = true;
-    noteClaim(this.id);
+    this.claims.note(this.id);
   }
 
   /** Removes this journal's pid file, if this process owns one. */
   removePidFile(): void {
-    if (this.hasPid) removeFile(pidPath(this.dir, this.id));
+    if (this.hasPid) removeFile(pidPath(this.dir, this.id), this.fs);
     this.hasPid = false;
-    dropClaim(this.id);
+    this.claims.drop(this.id);
   }
 
   /** Queues an event (write-behind); `flush` writes it. `seq` counts queued events too. */
@@ -76,7 +89,7 @@ export class Journal {
     this.seq += 1;
     const event = {
       v: 3,
-      ts: new Date().toISOString(),
+      ts: new Date(this.clock()).toISOString(),
       seq: this.seq,
       kind,
       ...fields,
@@ -98,8 +111,10 @@ export class Journal {
   flush(): void {
     if (this.queue.length === 0) return;
     try {
-      mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-      appendFileSync(this.file, `${this.queue.join("\n")}\n`, { mode: 0o600 });
+      this.fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+      this.fs.appendFileSync(this.file, `${this.queue.join("\n")}\n`, {
+        mode: 0o600,
+      });
       this.queue = [];
       this.writeError = null;
     } catch (e) {
@@ -115,11 +130,11 @@ export class Journal {
   archive(): void {
     this.flush();
     // Events still queued mean the journal is not on disk: no rename is attempted.
-    if (this.queue.length > 0 || !existsSync(this.file)) return;
+    if (this.queue.length > 0 || !this.fs.existsSync(this.file)) return;
     try {
       const dest = join(this.dir, "archive");
-      mkdirSync(dest, { recursive: true, mode: 0o700 });
-      renameSync(this.file, join(dest, basename(this.file)));
+      this.fs.mkdirSync(dest, { recursive: true, mode: 0o700 });
+      this.fs.renameSync(this.file, join(dest, basename(this.file)));
     } catch (e) {
       log("journal archive failed", e);
       this.writeError = describeError(e);

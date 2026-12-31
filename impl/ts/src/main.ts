@@ -5,7 +5,8 @@ import { Server } from "./protocol.ts";
 import { Shutdown, SIGNALS } from "./shutdown.ts";
 import { clockMs, prune, safePrune } from "./store.ts";
 
-// Installed first, so a signal during start-up still takes the shutdown path. Node resets any
+// The server is built first (its constructor does no I/O and cannot throw), then the shutdown
+// and the handlers, so a signal during the start-up prune still takes the shutdown path. Node resets any
 // disposition inherited as ignored, so SIGHUP, SIGINT and SIGTERM are always handled, whatever
 // the parent set. The shutdown is fully synchronous and a listener runs between event-loop
 // callbacks, never inside a request, so there is no wait bound: a request is wholly processed
@@ -19,9 +20,9 @@ import { clockMs, prune, safePrune } from "./store.ts";
 // alive until SIGKILL. The journal is flushed before the wait, so the bound drops only the reply
 // tail. A signal exit does not wait: it may cut a reply the client has
 // not read (contract/runtime.md, "Signals and shutdown limits").
-let server: Server | undefined;
+const server = new Server();
 const shutdown = new Shutdown(
-  () => server?.onEof(),
+  () => server.onEof(),
   (code, drain) =>
     drain
       ? process.stdout.write("", () => {
@@ -35,12 +36,10 @@ for (const [name, num] of Object.entries(SIGNALS)) {
 }
 
 safePrune(() => prune(projectDir(), clockMs()));
-const app = new Server();
-server = app;
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", (line) => {
   if (line.trim() === "") return;
-  const reply = app.handleLine(line);
+  const reply = server.handleLine(line);
   if (reply !== null) process.stdout.write(reply + "\n");
 });
 rl.on("close", () => shutdown.atEof());
