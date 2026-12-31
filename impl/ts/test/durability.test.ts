@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { projectDir } from "../src/journal.ts";
 import { parsePid, startTime } from "../src/pidfile.ts";
 import { App } from "../src/tools.ts";
-import { sandboxEach } from "./support.ts";
+import { DEAD_PID, sandboxEach, TOOL_SCHEMA } from "./support.ts";
 
 type R = Record<string, any>;
 
@@ -28,7 +28,17 @@ function call(app: App, name: string, args: unknown = {}): R {
   return JSON.parse(r.text);
 }
 
-const begin = { tool_schema: 7, skill: "grill-me", mode: "register" };
+// Session ids: the server only needs them distinct, so each names the role it plays.
+/** The session that wrote a seeded journal before its server died. */
+const SESSION_CRASHED = "session-of-crashed-server";
+/** The session of the new server that resumes an unfinished journal. */
+const SESSION_RESUMER = "session-resuming";
+/** A later session that resumes the same journal again. */
+const SESSION_LATER_RESUMER = "session-resuming-later";
+/** The session that starts a pending interview via the skill_started hook. */
+const SESSION_PENDING = "session-pending-interview";
+
+const begin = { tool_schema: TOOL_SCHEMA, skill: "grill-me", mode: "register" };
 
 /** Field 22 (starttime) of /proc/self/stat, read here independently of src/pidfile.ts. */
 function ownStartTime(): number {
@@ -37,7 +47,7 @@ function ownStartTime(): number {
   return Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[22 - 3]);
 }
 
-test("a new interview owns a pid file with its pid and start time, mode 0600", () => {
+test("a new interview writes an owner-only pid file recording its pid and start time", () => {
   const dir = projectDir();
   const app = new App();
   const id = call(app, "begin_interview", begin)["interview_id"];
@@ -73,7 +83,7 @@ function seedUnfinished(dir: string, id: string, pidLine: string | null): void {
       interview_id: id,
       route: "begin_interview",
       skill: "grill-me",
-      session_id: "old",
+      session_id: SESSION_CRASHED,
       implicit: false,
       prompt_count: 0,
     },
@@ -96,10 +106,15 @@ function seedUnfinished(dir: string, id: string, pidLine: string | null): void {
   if (pidLine !== null) writeFileSync(join(dir, `${id}.pid`), pidLine);
 }
 
+/**
+ * A pid record naming a live owner: the test runner's parent process, which is running
+ * for the whole test and is not this process (so it is not "our own" interview).
+ */
 const live = (id: string): string =>
   `${JSON.stringify({ pid: process.ppid, start: startTime(process.ppid), interview_id: id })}\n`;
+/** A pid record naming a dead owner: DEAD_PID is above Linux's pid_max, so no such process exists. */
 const dead = (id: string): string =>
-  `${JSON.stringify({ pid: 2 ** 30, start: null, interview_id: id })}\n`;
+  `${JSON.stringify({ pid: DEAD_PID, start: null, interview_id: id })}\n`;
 
 /** iv-a (dead owner), iv-b (no pid file) and iv-c (live owner) as unfinished journals. */
 function seedThree(dir: string): void {
@@ -115,13 +130,14 @@ function err(app: App, name: string, args: R = {}): string {
   return r?.text ?? "";
 }
 
-test("status lists unfinished journals with dead owners and leaves out live-owned ones", () => {
+test("status lists as resumable only the unfinished journals with no live owner", () => {
   seedThree(projectDir());
   const app = new App();
   const ids = call(app, "status")
     ["resumable"].map((r: R) => r.interview_id)
     .sort();
   assert.deepEqual(ids, ["iv-a", "iv-b"]);
+  // iv-a and iv-b are seeded with two events each (start and one item)
   assert.equal(call(app, "status")["resumable"][0].last_event, 2);
 });
 
@@ -146,7 +162,7 @@ const ITEM_TOOL_REFUSALS: ReadonlyArray<{
 ];
 
 for (const c of ITEM_TOOL_REFUSALS) {
-  test(`${c.name} refuses while an unfinished journal waits, and the state stays none`, () => {
+  test(`${c.name} is refused while an unfinished journal waits`, () => {
     seedThree(projectDir());
     const app = new App();
     const r = app.call(c.tool, c.args, true);
@@ -210,7 +226,7 @@ test("discard by id archives that journal and drops its pid file", () => {
   assert.ok(existsSync(join(dir, "archive", "iv-a.jsonl")));
 });
 
-test("discard without an id takes the one journal with no live owner, skipping a live-owned one", () => {
+test("discard without an id takes the only journal that has no live owner", () => {
   const dir = projectDir();
   seedUnfinished(dir, "iv-b", null);
   seedUnfinished(dir, "iv-c", live("iv-c"));
@@ -244,7 +260,11 @@ test("discard in pending leaves the pending interview alone", () => {
   const app = new App();
   app.call(
     "skill_started",
-    { tool_schema: 7, session_id: "s", skill: "grill-me" },
+    {
+      tool_schema: TOOL_SCHEMA,
+      session_id: SESSION_PENDING,
+      skill: "grill-me",
+    },
     false,
   );
   const pending = call(app, "status");
@@ -263,16 +283,16 @@ test("discard in pending leaves the pending interview alone", () => {
   assert.equal(readFileSync(journal, "utf8"), journalText);
 });
 
-test("resume claims the pid file, replays, appends a resume event and returns active", () => {
+test("resume of a dead-owner journal claims it and returns the active interview", () => {
   const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   const app = new App();
-  app.call("note_prompt", { session_id: "sess-2", prompt: "hi" }, false);
+  app.call("note_prompt", { session_id: SESSION_RESUMER, prompt: "hi" }, false);
   const r = call(app, "resume");
   assert.deepEqual(r, {
     interview_id: "iv-a",
     state: "active",
-    last_event: 2,
+    last_event: 2, // seedUnfinished writes two events: start and one item
     items: { open: 1, resolved: 0, parked: 0, stale: 0 },
   });
   const rec = JSON.parse(readFileSync(join(dir, "iv-a.pid"), "utf8"));
@@ -283,34 +303,41 @@ test("resume claims the pid file, replays, appends a resume event and returns ac
   const last = JSON.parse(lines[lines.length - 1] ?? "");
   assert.deepEqual(
     [last.kind, last.seq, last.from_seq, last.session_id],
-    ["resume", 3, 2, "sess-2"],
+    // seq 3 follows the two seeded events; from_seq 2 is the last seeded event
+    ["resume", 3, 2, SESSION_RESUMER],
   );
   const st = call(app, "status");
   assert.equal(st["state"], "active");
   assert.equal(st["interview_id"], "iv-a");
-  assert.equal(st["last_event"], 3);
+  assert.equal(st["last_event"], 3); // the two seeded events plus the resume event
   assert.equal(st["tree"][0].id, "q1");
   assert.deepEqual(st["resumable"], []);
-  // Wrong state once active.
+});
+
+test("resume is refused once the resumed interview is active", () => {
+  seedUnfinished(projectDir(), "iv-a", dead("iv-a"));
+  const app = new App();
+  app.call("note_prompt", { session_id: SESSION_RESUMER, prompt: "hi" }, false);
+  call(app, "resume");
   assert.equal(app.call("resume", {}, true)?.isError, true);
 });
 
-test("resume restores status.owner_skill from the start event (REQ-15)", () => {
+test("resume restores the owner skill recorded in the start event", () => {
   const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   const app = new App();
-  app.call("note_prompt", { session_id: "sess-2", prompt: "hi" }, false);
+  app.call("note_prompt", { session_id: SESSION_RESUMER, prompt: "hi" }, false);
   assert.equal(call(app, "status")["owner_skill"], null);
   call(app, "resume");
   assert.equal(call(app, "status")["owner_skill"], "grill-me");
 });
 
-/** iv-a unfinished with a dead owner, and an App that has seen a prompt from sess-2. */
+/** iv-a unfinished with a dead owner, and an App that has seen a prompt from the resuming session. */
 function resumable(): { dir: string; app: App } {
   const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   const app = new App();
-  app.call("note_prompt", { session_id: "sess-2", prompt: "hi" }, false);
+  app.call("note_prompt", { session_id: SESSION_RESUMER, prompt: "hi" }, false);
   return { dir, app };
 }
 
@@ -329,7 +356,7 @@ test("discard refuses a skill argument", () => {
   assert.equal(app.call("discard", { skill: "grill-me" }, true)?.isError, true);
 });
 
-test("resume with a skill makes it the owner and writes it to the resume event", () => {
+test("resume with a skill makes that skill the owner", () => {
   const { dir, app } = resumable();
   call(app, "resume", { skill: "query-walkthrough" });
   assert.equal(call(app, "status")["owner_skill"], "query-walkthrough");
@@ -345,13 +372,18 @@ test("the owner named at resume is restored by a later resume without a skill", 
   call(app, "resume", { skill: "query-walkthrough" });
   app.onEof();
   const again = new App();
-  again.call("note_prompt", { session_id: "sess-3", prompt: "hi" }, false);
+  again.call(
+    "note_prompt",
+    { session_id: SESSION_LATER_RESUMER, prompt: "hi" },
+    false,
+  );
   call(again, "resume");
   assert.equal(call(again, "status")["owner_skill"], "query-walkthrough");
   again.onEof();
 });
 
-test("an implicit journal resumes ownerless, or claimed when skill is given; a claim event replays (REQ-15)", () => {
+/** Seeds iv-i as an unfinished implicit journal (no owning skill); `claim` adds a later engage event naming grill-me. */
+function seedImplicit(claim: boolean): App {
   const dir = projectDir();
   mkdirSync(dir, { recursive: true });
   const start = {
@@ -362,7 +394,7 @@ test("an implicit journal resumes ownerless, or claimed when skill is given; a c
     interview_id: "iv-i",
     route: "implicit",
     skill: null,
-    session_id: "old",
+    session_id: SESSION_CRASHED,
     implicit: true,
     prompt_count: 0,
   };
@@ -374,27 +406,31 @@ test("an implicit journal resumes ownerless, or claimed when skill is given; a c
     via: "begin_interview",
     skill: "grill-me",
   };
-  const write = (id: string, evs: object[]): void =>
-    writeFileSync(
-      join(dir, `${id}.jsonl`),
-      `${evs.map((e) => JSON.stringify(e)).join("\n")}\n`,
-    );
-  write("iv-i", [start]);
-  let app = new App();
-  app.call("note_prompt", { session_id: "sess-2", prompt: "hi" }, false);
+  const evs: object[] = claim ? [start, claimed] : [start];
+  writeFileSync(
+    join(dir, "iv-i.jsonl"),
+    `${evs.map((e) => JSON.stringify(e)).join("\n")}\n`,
+  );
+  const app = new App();
+  app.call("note_prompt", { session_id: SESSION_RESUMER, prompt: "hi" }, false);
+  return app;
+}
+
+test("an implicit journal resumes without an owner", () => {
+  const app = seedImplicit(false);
   call(app, "resume");
   assert.equal(call(app, "status")["owner_skill"], null);
   app.onEof();
-  // A journal that records a claim restores the claimant.
-  write("iv-i", [start, claimed]);
-  app = new App();
-  app.call("note_prompt", { session_id: "sess-3", prompt: "hi" }, false);
+});
+
+test("a journal that records a claim event resumes owned by the claimant", () => {
+  const app = seedImplicit(true);
   call(app, "resume");
   assert.equal(call(app, "status")["owner_skill"], "grill-me");
   app.onEof();
 });
 
-test("resume replay failure names the line, removes the new pid file and keeps the journal", () => {
+test("a resume whose replay fails names the line and leaves the journal in place", () => {
   const dir = projectDir();
   seedUnfinished(dir, "iv-a", dead("iv-a"));
   appendFileSync(
@@ -437,7 +473,11 @@ test("resume while pending stands the pending interview down after success", () 
   const app = new App();
   app.call(
     "skill_started",
-    { tool_schema: 7, session_id: "s", skill: "grill-me" },
+    {
+      tool_schema: TOOL_SCHEMA,
+      session_id: SESSION_PENDING,
+      skill: "grill-me",
+    },
     false,
   );
   const pendingId = call(app, "status")["interview_id"];
@@ -458,7 +498,7 @@ const NO_EVENTS = [
 ] as const;
 
 for (const [name, text] of NO_EVENTS) {
-  test(`${name} is listed with last_event 0 and resumes to active, followed by the resume event alone`, () => {
+  test(`${name} resumes to active with the resume event as its only event`, () => {
     const dir = projectDir();
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "iv-e.jsonl"), text);
@@ -487,7 +527,7 @@ for (const [name, text] of NO_EVENTS) {
     );
   });
 
-  test(`${name} is discarded into archive/ unchanged`, () => {
+  test(`${name} is archived unchanged by discard`, () => {
     const dir = projectDir();
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "iv-e.jsonl"), text);
@@ -505,7 +545,7 @@ for (const [name, text] of NO_EVENTS) {
 }
 
 for (const name of ["resume", "discard"]) {
-  test(`${name} of an id that fails the pattern gives the id-pattern error`, () => {
+  test(`${name} of an id with a space is refused as an invalid argument`, () => {
     const app = new App();
     assert.deepEqual(app.call(name, { id: "bad id" }, true), {
       text: "invalid arguments: id must match ^[A-Za-z0-9_.-]{1,64}$",
@@ -514,7 +554,7 @@ for (const name of ["resume", "discard"]) {
   });
 }
 
-test("discard reports 'cannot archive' when the journal cannot be moved, and leaves it", () => {
+test("discard reports 'cannot archive' and leaves the journal when it cannot be moved", () => {
   const dir = projectDir();
   seedUnfinished(dir, "iv-a", null);
   writeFileSync(join(dir, "archive"), "not a folder");
@@ -530,7 +570,7 @@ test("discard reports 'cannot archive' when the journal cannot be moved, and lea
   );
 });
 
-test("claimAndReplay reports 'cannot read' when the journal is missing after the claim, and drops its pid file", () => {
+test("claimAndReplay reports 'cannot read' and drops its pid file when the journal is missing after the claim", () => {
   const dir = projectDir();
   mkdirSync(dir, { recursive: true });
   const app = new App() as unknown as {

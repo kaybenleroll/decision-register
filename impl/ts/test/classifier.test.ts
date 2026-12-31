@@ -14,56 +14,56 @@ const items: ItemView[] = [
   { id: "Q2", text: "retention period policy", status: "Resolved" },
 ];
 
-test("empty and whitespace messages are empty", () => {
+test("classify: empty and whitespace messages are empty", () => {
   assert.deepEqual(classify("  \n", items), { kind: "empty" });
 });
 
-test("no question mark is a finish attempt", () => {
+test("classify: no question mark is a finish attempt", () => {
   assert.deepEqual(classify("all done", items), { kind: "finish" });
 });
 
-test("a question mark inside code or a quote does not ask", () => {
+test("classify: a question mark inside code or a quote does not ask", () => {
   assert.deepEqual(classify("run `a?b` now\n> why?", items), {
     kind: "finish",
   });
 });
 
-test("a label citing an open item presents it", () => {
+test("classify: a label citing an open item presents it", () => {
   assert.deepEqual(classify("Q1: which one?", items), {
     kind: "question",
     presented: ["Q1"],
   });
 });
 
-test("a label citing a resolved item presents nothing", () => {
+test("classify: a label citing a resolved item presents nothing", () => {
   assert.deepEqual(classify("Q2: which one?", items), {
     kind: "question",
     presented: [],
   });
 });
 
-test("a zero-padded label does not match an item", () => {
+test("classify: a zero-padded label does not match an item", () => {
   assert.deepEqual(classify("Q01: which one?", items), {
     kind: "question",
     presented: [],
   });
 });
 
-test("a single labelled request without a question mark is a question turn", () => {
+test("classify: a single labelled request without a question mark is a question turn", () => {
   assert.deepEqual(classify("**Q1**. pick one", items), {
     kind: "question",
     presented: ["Q1"],
   });
 });
 
-test("three shared content words concern an item", () => {
+test("classify: three shared content words concern an item", () => {
   assert.deepEqual(classify("Is the storage engine choice settled?", items), {
     kind: "question",
     presented: ["Q1"],
   });
 });
 
-// --- closing-replay rule e5 (contract section 4) ---
+// --- closing-replay rule (contract section 4): a closure sentence then an offer is a finish ---
 
 const CLOSURE = "Everything is resolved.";
 const OFFER = "Shall I wrap up?";
@@ -91,7 +91,10 @@ const CLOSURE_SENTENCES: ReadonlyArray<{
     expected: true,
   })),
   // The all/everything ... resolved window is up to three words between; the
-  // nothing ... unresolved window is up to one.
+  // nothing ... unresolved window is up to one. In src/classifier.ts these are
+  // RESOLVED_WINDOW = 4 and UNRESOLVED_WINDOW = 2 tokens after the cue word
+  // (the cue itself is not counted: filler tokens, then the target); the filler tokens
+  // "one two three four" and "a b" are placeholders that only count words.
   {
     name: "refuses all and resolved four words apart",
     sentence: "all one two three four resolved",
@@ -165,6 +168,7 @@ const CLOSURE_SENTENCES: ReadonlyArray<{
     expected: false,
   },
   {
+    // LAST_WINDOW = 2 in src/classifier.ts: last/final must be within 2 tokens of the verb.
     name: "refuses a completion verb three words before last",
     sentence: "completed one two last",
     expected: false,
@@ -182,7 +186,7 @@ const CLOSURE_SENTENCES: ReadonlyArray<{
 ];
 
 for (const c of CLOSURE_SENTENCES) {
-  test(`closure sentence ${c.name}`, () => {
+  test(`closure sentence: ${c.name}`, () => {
     assert.equal(closureSentence(c.sentence), c.expected, c.sentence);
   });
 }
@@ -345,7 +349,7 @@ const CLOSING_REPLAYS: ReadonlyArray<{
 ];
 
 for (const c of CLOSING_REPLAYS) {
-  test(`closing replay ${c.name}`, () => {
+  test(`closing replay: ${c.name}`, () => {
     assert.equal(isClosingReplay(c.message), c.expected, c.message);
   });
 }
@@ -396,7 +400,7 @@ const REPLY_REQUESTS: ReadonlyArray<{
 ];
 
 for (const c of REPLY_REQUESTS) {
-  test(`reply request ${c.name}`, () => {
+  test(`reply request: ${c.name}`, () => {
     assert.equal(
       isReplyRequest(c.message),
       c.expected,
@@ -430,7 +434,7 @@ test("classify: a failed clause leaves a question turn", () => {
   });
 });
 
-test("e6 classify: a completion report offering follow-on work finishes", () => {
+test("classify: a completion report offering follow-on work finishes", () => {
   assert.deepEqual(
     classify(
       "This finishes the last review.\nWould you like to continue?",
@@ -440,14 +444,14 @@ test("e6 classify: a completion report offering follow-on work finishes", () => 
   );
 });
 
-test("e6 classify: a reply request concerning an Open item by overlap is allowed", () => {
+test("classify: a reply request concerning an Open item by overlap is a question turn", () => {
   assert.deepEqual(
     classify("On the storage engine choice again.\nReply when ready", items),
     { kind: "question", presented: ["Q1"] },
   );
 });
 
-test("e6 classify: a single labelled request stays first", () => {
+test("classify: a single labelled request with a bare reply stays a question turn", () => {
   assert.deepEqual(classify("Q1: reply", items), {
     kind: "question",
     presented: ["Q1"],

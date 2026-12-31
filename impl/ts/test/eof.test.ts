@@ -13,7 +13,7 @@ import { test } from "node:test";
 
 import { dataRoot, projectDir, projectPath } from "../src/journal.ts";
 import { App } from "../src/tools.ts";
-import { sandboxEach } from "./support.ts";
+import { sandboxEach, TOOL_SCHEMA } from "./support.ts";
 
 // Every test gets fresh data and project directories, removed when it ends (the sandbox
 // also unsets CLAUDE_CODE_SESSION_ID), so no test depends on another having run first.
@@ -25,7 +25,18 @@ function call(app: App, name: string, args: unknown, model = true) {
   return JSON.parse(r.text) as Record<string, any>;
 }
 
-const BEGIN = { tool_schema: 7, skill: "grill-me", mode: "register" };
+// Session ids: each names the scenario whose session it identifies. The server only needs
+// them distinct and stable within one test, so their text carries no other meaning.
+const SESSION_PENDING = "session-pending-interview";
+const SESSION_PENDING_TWICE = "session-pending-interview-eof-twice";
+const SESSION_USER_PARK = "session-user-parked-item";
+const SESSION_RESTORER = "session-restoring-after-eof";
+const SESSION_ALL_RESOLVED = "session-all-items-resolved";
+const SESSION_SUSPENDER = "session-suspending-then-restored";
+const SESSION_RESTORED = "session-restoring-after-suspend";
+const SESSION_WRITE_FAILURE = "session-journal-write-failure";
+
+const BEGIN = { tool_schema: TOOL_SCHEMA, skill: "grill-me", mode: "register" };
 const logOf = (id: string): string =>
   readFileSync(
     join(projectPath(), "decision-logs", `decision-${id}.md`),
@@ -56,7 +67,7 @@ test("EOF with no interview does nothing", () => {
   assert.equal(call(app, "status", {})["state"], "none");
 });
 
-test("EOF on an active interview keeps the journal unfinished and flags the log", () => {
+test("EOF on an active interview marks it interrupted instead of ending it", () => {
   const dir = projectDir();
   const app = new App();
   const id = call(app, "begin_interview", BEGIN)["interview_id"];
@@ -78,7 +89,11 @@ test("EOF on a pending interview stands it down and archives it", () => {
   call(
     app,
     "skill_started",
-    { tool_schema: 7, session_id: "s-eof", skill: "grill-me" },
+    {
+      tool_schema: TOOL_SCHEMA,
+      session_id: SESSION_PENDING,
+      skill: "grill-me",
+    },
     false,
   );
   const id = call(app, "status", {})["interview_id"];
@@ -106,7 +121,7 @@ function eofOnCompleteWithUserPark(): { dir: string; id: string } {
   call(
     app,
     "note_prompt",
-    { session_id: "s-eof-p", prompt: "my answer" },
+    { session_id: SESSION_USER_PARK, prompt: "my answer" },
     false,
   );
   const id = call(app, "begin_interview", BEGIN)["interview_id"];
@@ -115,7 +130,7 @@ function eofOnCompleteWithUserPark(): { dir: string; id: string } {
   call(
     app,
     "check_stop",
-    { session_id: "s-eof-p", last_assistant_message: "all done" },
+    { session_id: SESSION_USER_PARK, last_assistant_message: "all done" },
     false,
   );
   // arrange guard: the interview really is complete before the EOF
@@ -124,7 +139,7 @@ function eofOnCompleteWithUserPark(): { dir: string; id: string } {
   return { dir, id };
 }
 
-test("EOF on a complete interview with a user-parked item keeps the journal unarchived and drops the pid file", () => {
+test("EOF on a complete interview with a user-parked item leaves the journal in place rather than archiving it", () => {
   const { dir, id } = eofOnCompleteWithUserPark();
   assert.ok(existsSync(join(dir, `${id}.jsonl`)));
   assert.ok(!existsSync(join(dir, `${id}.pid`)));
@@ -158,7 +173,7 @@ test("after EOF with a user-parked item the next server lists the interview as s
 test("restore after EOF with a user-parked item brings the interview back", () => {
   const { id } = eofOnCompleteWithUserPark();
   const next = new App();
-  call(next, "restore", { session_id: "s-eof-q" }, false);
+  call(next, "restore", { session_id: SESSION_RESTORER }, false);
   assert.equal(call(next, "status", {})["interview_id"], id);
 });
 
@@ -168,7 +183,7 @@ test("EOF on a complete interview with every item Resolved ends it after complet
   call(
     app,
     "note_prompt",
-    { session_id: "s-eof-r", prompt: "my answer" },
+    { session_id: SESSION_ALL_RESOLVED, prompt: "my answer" },
     false,
   );
   const id = call(app, "begin_interview", BEGIN)["interview_id"];
@@ -182,7 +197,7 @@ test("EOF on a complete interview with every item Resolved ends it after complet
   call(
     app,
     "check_stop",
-    { session_id: "s-eof-r", last_assistant_message: "all done" },
+    { session_id: SESSION_ALL_RESOLVED, last_assistant_message: "all done" },
     false,
   );
   assert.equal(call(app, "status", {})["state"], "complete");
@@ -219,7 +234,11 @@ test("a second onEof() after a pending interview was stood down changes no file"
   call(
     app,
     "skill_started",
-    { tool_schema: 7, session_id: "s-eof-2", skill: "grill-me" },
+    {
+      tool_schema: TOOL_SCHEMA,
+      session_id: SESSION_PENDING_TWICE,
+      skill: "grill-me",
+    },
     false,
   );
   app.onEof();
@@ -252,13 +271,18 @@ test("onEof() on a resumed interview keeps its journal unfinished", () => {
 test("onEof() on a restored interview keeps its journal unfinished", () => {
   const dir = projectDir();
   const first = new App();
-  call(first, "note_prompt", { session_id: "s-eof-s", prompt: "p" }, false);
+  call(
+    first,
+    "note_prompt",
+    { session_id: SESSION_SUSPENDER, prompt: "p" },
+    false,
+  );
   const id = call(first, "begin_interview", BEGIN)["interview_id"];
   call(first, "log_item", { id: "q1", kind: "question", text: "open" });
-  call(first, "suspend", { session_id: "s-eof-s" }, false);
+  call(first, "suspend", { session_id: SESSION_SUSPENDER }, false);
   assert.equal(call(first, "status", {})["state"], "none");
   const app = new App();
-  call(app, "restore", { session_id: "s-eof-t" }, false);
+  call(app, "restore", { session_id: SESSION_RESTORED }, false);
   assert.equal(call(app, "status", {})["interview_id"], id);
   app.onEof();
   assert.ok(existsSync(join(dir, `${id}.jsonl`)));
@@ -267,13 +291,13 @@ test("onEof() on a restored interview keeps its journal unfinished", () => {
   assert.equal(kindsIn(join(dir, `${id}.jsonl`)).at(-1), "restore");
 });
 
-test("a journal write failure while EOF suspends a complete interview leaves it complete, with its pid file and no suspend event", () => {
+test("a journal write failure while EOF suspends a complete interview leaves the interview untouched", () => {
   const dir = projectDir();
   const app = new App();
   call(
     app,
     "note_prompt",
-    { session_id: "s-eof-w", prompt: "my answer" },
+    { session_id: SESSION_WRITE_FAILURE, prompt: "my answer" },
     false,
   );
   const id = call(app, "begin_interview", BEGIN)["interview_id"];
@@ -282,7 +306,7 @@ test("a journal write failure while EOF suspends a complete interview leaves it 
   call(
     app,
     "check_stop",
-    { session_id: "s-eof-w", last_assistant_message: "all done" },
+    { session_id: SESSION_WRITE_FAILURE, last_assistant_message: "all done" },
     false,
   );
   const before = call(app, "status", {});

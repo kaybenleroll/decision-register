@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, type TestContext } from "node:test";
 
+import contract from "../../../contract/tools.json" with { type: "json" };
 import { projectDir } from "../src/journal.ts";
 import { clearClaims } from "../src/pidfile.ts";
 
@@ -82,6 +83,19 @@ export function sandboxEach(prefix = "reg"): void {
     sandbox(t as TestContext, prefix);
   });
 }
+
+/**
+ * The tool_schema version a current plugin sends to begin_interview and skill_started, read
+ * from the contract (contract/tools.json), which the server also implements. A test of a
+ * mismatching plugin uses another, named value (tools.test.ts: OLD_TOOL_SCHEMA).
+ */
+export const TOOL_SCHEMA: number = contract.tool_schema;
+
+/**
+ * A pid that no process can hold: Linux caps pid_max at 2 ** 22 (4194304), so a pid file
+ * naming 2 ** 30 always has a dead owner, whatever else runs on the machine.
+ */
+export const DEAD_PID = 2 ** 30;
 
 /** The `ts` of an `ev` line unless `extra` gives another. */
 export const EV_TS = "2026-12-01T00:00:00.000Z";
