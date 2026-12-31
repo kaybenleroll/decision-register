@@ -99,7 +99,8 @@ test("EOF on a pending interview stands it down and archives it", () => {
   assert.match(logOf(id), /^mode: not engaged$/m);
 });
 
-test("EOF on a complete interview with a user-parked item suspends it", () => {
+/** A complete interview whose only item is user-Parked, after the server's EOF. */
+function eofOnCompleteWithUserPark(): { dir: string; id: string } {
   const dir = projectDir();
   const app = new App();
   call(
@@ -117,12 +118,26 @@ test("EOF on a complete interview with a user-parked item suspends it", () => {
     { session_id: "s-eof-p", last_assistant_message: "all done" },
     false,
   );
+  // arrange guard: the interview really is complete before the EOF
   assert.equal(call(app, "status", {})["state"], "complete");
   app.onEof();
+  return { dir, id };
+}
+
+test("EOF on a complete interview with a user-parked item keeps the journal unarchived and drops the pid file", () => {
+  const { dir, id } = eofOnCompleteWithUserPark();
   assert.ok(existsSync(join(dir, `${id}.jsonl`)));
   assert.ok(!existsSync(join(dir, `${id}.pid`)));
   assert.ok(!existsSync(join(dir, "archive", `${id}.jsonl`)));
+});
+
+test("EOF on a complete interview with a user-parked item marks the decision log suspended", () => {
+  const { id } = eofOnCompleteWithUserPark();
   assert.match(logOf(id), /^state: suspended$/m);
+});
+
+test("EOF on a complete interview with a user-parked item ends the journal with a session_change suspend", () => {
+  const { dir, id } = eofOnCompleteWithUserPark();
   const lines = readFileSync(join(dir, `${id}.jsonl`), "utf8")
     .trim()
     .split("\n");
@@ -130,11 +145,19 @@ test("EOF on a complete interview with a user-parked item suspends it", () => {
     lines[lines.length - 1] as string,
     /"kind":"suspend".*"by":"session_change"/,
   );
-  const next = new App();
-  const st = call(next, "status", {});
+});
+
+test("after EOF with a user-parked item the next server lists the interview as suspended, not resumable", () => {
+  const { id } = eofOnCompleteWithUserPark();
+  const st = call(new App(), "status", {});
   assert.deepEqual(st["resumable"], []);
   assert.equal(st["suspended"].length, 1);
   assert.equal(st["suspended"][0]["interview_id"], id);
+});
+
+test("restore after EOF with a user-parked item brings the interview back", () => {
+  const { id } = eofOnCompleteWithUserPark();
+  const next = new App();
   call(next, "restore", { session_id: "s-eof-q" }, false);
   assert.equal(call(next, "status", {})["interview_id"], id);
 });

@@ -97,11 +97,15 @@ test("suspend (user): event, journal kept, pid removed, log marked suspended, st
   assert.ok(log.some((l) => l.includes("suspended by the user")));
 });
 
-test("suspend refuses with nothing to suspend: none, pending, all Resolved; result stays {}", () => {
+test("suspend with no interview is refused and the result stays {}", () => {
   const app = new App();
   assert.deepEqual(call(app, "suspend", sid("a")), {});
   assert.deepEqual(lastCommand(app).errors, ["nothing to suspend"]);
   assert.equal(lastCommand(app).ok, false);
+});
+
+test("suspend of a pending interview is refused and it stays pending", () => {
+  const app = new App();
   call(app, "skill_started", {
     tool_schema: 7,
     session_id: "a",
@@ -110,6 +114,10 @@ test("suspend refuses with nothing to suspend: none, pending, all Resolved; resu
   call(app, "suspend", sid("a"));
   assert.equal(lastCommand(app).ok, false);
   assert.equal(call(app, "status")["state"], "pending");
+});
+
+test("suspend of an interview with every item Resolved is refused and it stays active", () => {
+  const app = new App();
   call(app, "begin_interview", BEGIN);
   call(app, "log_item", {
     ...item("q1"),
@@ -123,7 +131,7 @@ test("suspend refuses with nothing to suspend: none, pending, all Resolved; resu
   assert.deepEqual(call(app, "status")["suspended"], []);
 });
 
-test("suspend accepts a complete interview that holds a user-Parked item; rejects _meta and bad arguments as errors", () => {
+test("suspend accepts a complete interview that holds a user-Parked item", () => {
   const app = new App();
   open(app);
   call(app, "note_prompt", { session_id: "a", prompt: "go" });
@@ -132,28 +140,45 @@ test("suspend accepts a complete interview that holds a user-Parked item; reject
     session_id: "a",
     last_assistant_message: "All done.",
   });
+  // arrange guard: the interview really is complete before the suspend
   assert.equal(call(app, "status")["state"], "complete");
   call(app, "suspend", sid("a"));
   assert.equal(lastCommand(app).ok, true);
   assert.equal(call(app, "status")["state"], "none");
+});
+
+test("suspend rejects a call carrying _meta as an error", () => {
   const a = new App();
   assert.equal(a.call("suspend", sid("a"), true)?.isError, true);
+});
+
+test("restore rejects a call carrying _meta as an error", () => {
+  const a = new App();
   assert.equal(a.call("restore", sid("a"), true)?.isError, true);
+});
+
+test("suspend without session_id is an invalid-arguments error", () => {
   assert.equal(
-    raw(a, "suspend", {}).text,
+    raw(new App(), "suspend", {}).text,
     "invalid arguments: missing required parameter session_id",
   );
+});
+
+test("restore with an unknown argument is an invalid-arguments error", () => {
   assert.equal(
-    raw(a, "restore", { session_id: "a", x: 1 }).text,
-    "invalid arguments: unknown argument x",
-  );
-  assert.equal(
-    raw(a, "suspend", { session_id: "a", x: 1 }).text,
+    raw(new App(), "restore", { session_id: "a", x: 1 }).text,
     "invalid arguments: unknown argument x",
   );
 });
 
-test("session change: unresolved (even user-Parked only) suspends by session_change; all Resolved ends", () => {
+test("suspend with an unknown argument is an invalid-arguments error", () => {
+  assert.equal(
+    raw(new App(), "suspend", { session_id: "a", x: 1 }).text,
+    "invalid arguments: unknown argument x",
+  );
+});
+
+test("session change with only a user-Parked item suspends by session_change", () => {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
@@ -168,7 +193,10 @@ test("session change: unresolved (even user-Parked only) suspends by session_cha
     call(app, "status")["suspended"][0].suspended_by,
     "session_change",
   );
+});
 
+test("session change with every item Resolved ends the interview normally", () => {
+  const dir = projectDir();
   const app2 = new App();
   const id2 = open(app2);
   call(app2, "resolve", {
@@ -223,7 +251,13 @@ test("a stale item also suspends on session change (Stale counts as unresolved)"
   assert.equal(call(app, "status")["suspended"].length, 1);
 });
 
-test("restore: replays the suspended journal, binds to the call's session, writes restore, resume rules", () => {
+/** Two open items, a finish attempt, then suspended by the user; `before` is the journal then. */
+function suspendedTwoItems(): {
+  dir: string;
+  app: App;
+  id: string;
+  before: R[];
+} {
   const dir = projectDir();
   const app = new App();
   const id = open(app, ["q1", "q2"]);
@@ -232,7 +266,11 @@ test("restore: replays the suspended journal, binds to the call's session, write
     last_assistant_message: "which?",
   });
   call(app, "suspend", sid("a"));
-  const before = lines(join(dir, `${id}.jsonl`));
+  return { dir, app, id, before: lines(join(dir, `${id}.jsonl`)) };
+}
+
+test("restore replays the suspended journal and binds the interview to the call's session", () => {
+  const { dir, app, id } = suspendedTwoItems();
   call(app, "restore", sid("b"));
   assert.deepEqual(lastCommand(app), {
     name: "restore",
@@ -247,15 +285,28 @@ test("restore: replays the suspended journal, binds to the call's session, write
   assert.deepEqual(st["suspended"], []);
   assert.equal(st["hook_health"].check_stop, 1);
   assert.ok(existsSync(join(dir, `${id}.pid`)));
-  const after = lines(join(dir, `${id}.jsonl`));
-  const rest = after.at(-1);
+});
+
+test("restore writes a v3 restore event naming the session and the suspended seq", () => {
+  const { dir, app, id, before } = suspendedTwoItems();
+  call(app, "restore", sid("b"));
+  const rest = lines(join(dir, `${id}.jsonl`)).at(-1);
   assert.equal(rest?.["kind"], "restore");
   assert.equal(rest?.["session_id"], "b");
   assert.equal(rest?.["from_seq"], before.at(-1)?.["seq"]);
   assert.equal(rest?.["v"], 3);
-  // bound to b: a hook call from b is no session change; from c it suspends again
+});
+
+test("after restore a hook call from the bound session is no session change", () => {
+  const { app } = suspendedTwoItems();
+  call(app, "restore", sid("b"));
   call(app, "check_stop", { session_id: "b", last_assistant_message: "x" });
   assert.equal(call(app, "status")["state"], "active");
+});
+
+test("after restore a hook call from another session suspends again", () => {
+  const { app } = suspendedTwoItems();
+  call(app, "restore", sid("b"));
   call(app, "check_stop", { session_id: "c", last_assistant_message: "x" });
   assert.equal(call(app, "status")["state"], "none");
   assert.equal(call(app, "status")["suspended"].length, 1);
@@ -345,18 +396,34 @@ test("a suspended journal is not unfinished: no refusal, not resumable, a new in
   assert.equal(call(app, "status")["suspended"].length, 1);
 });
 
-test("resume refuses a suspended id naming restore; discard archives it, never without an id", () => {
+/** An App whose only interview is suspended; returns the app and its id. */
+function suspendedOne(): { dir: string; app: App; id: string } {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "suspend", sid("a"));
-  assert.match(
-    raw(app, "resume", { id }).text,
-    new RegExp(`suspended journal: call restore: ${id}`),
-  );
-  assert.equal(raw(app, "resume", { id }).isError, true);
+  return { dir, app, id };
+}
+
+test("resume of a suspended id is an error naming restore", () => {
+  const { app, id } = suspendedOne();
+  const r = raw(app, "resume", { id });
+  assert.match(r.text, new RegExp(`suspended journal: call restore: ${id}`));
+  assert.equal(r.isError, true);
+});
+
+test("resume without an id, with only a suspended journal, finds no unfinished journal", () => {
+  const { app } = suspendedOne();
   assert.match(raw(app, "resume").text, /no unfinished journal/);
+});
+
+test("discard without an id, with only a suspended journal, finds no unfinished journal", () => {
+  const { app } = suspendedOne();
   assert.match(raw(app, "discard").text, /no unfinished journal/);
+});
+
+test("discard of a suspended id archives it", () => {
+  const { dir, app, id } = suspendedOne();
   assert.deepEqual(call(app, "discard", { id }), {
     interview_id: id,
     archived: true,
@@ -364,6 +431,11 @@ test("resume refuses a suspended id naming restore; discard archives it, never w
   assert.ok(existsSync(join(dir, "archive", `${id}.jsonl`)));
   assert.ok(!existsSync(join(dir, `${id}.jsonl`)));
   assert.deepEqual(call(app, "status")["suspended"], []);
+});
+
+test("discard of an already discarded suspended id is unknown", () => {
+  const { app, id } = suspendedOne();
+  call(app, "discard", { id });
   assert.match(raw(app, "discard", { id }).text, /unknown interview id/);
 });
 

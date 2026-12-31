@@ -42,12 +42,21 @@ function open(app: App, ids: string[] = ["q1"]): string {
   return id;
 }
 
-test("pause: event, status.paused, no block on a finish attempt with an item open", () => {
+/** An open interview (q1 open) that has had one blocked finish attempt, then been paused. */
+function pausedAfterBlock(): { dir: string; app: App; id: string } {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
   assert.equal(call(app, "status")["paused"], false);
   assert.equal(stop(app)["decision"], "block");
+  call(app, "pause", sid("a"));
+  return { dir, app, id };
+}
+
+test("pause returns {}, shows in last_command and sets status.paused", () => {
+  const app = new App();
+  open(app);
+  assert.equal(call(app, "status")["paused"], false);
   assert.deepEqual(call(app, "pause", sid("a")), {});
   assert.deepEqual(last(app), {
     name: "pause",
@@ -56,16 +65,33 @@ test("pause: event, status.paused, no block on a finish attempt with an item ope
     errors: [],
   });
   assert.equal(call(app, "status")["paused"], true);
-  const before = events(join(dir, `${id}.jsonl`)).filter(
+});
+
+test("pause writes a v3 pause event", () => {
+  const { dir, app, id } = pausedAfterBlock();
+  assert.ok(
+    eventsOf(app, join(dir, `${id}.jsonl`)).some(
+      (e) => e["kind"] === "pause" && e["v"] === 3,
+    ),
+  );
+});
+
+test("while paused a finish attempt with an item open is allowed, not blocked", () => {
+  const { dir, app, id } = pausedAfterBlock();
+  const before = eventsOf(app, join(dir, `${id}.jsonl`)).filter(
     (e) => e["kind"] === "stop",
   ).length;
   for (let i = 0; i < 5; i++) assert.deepEqual(stop(app), {});
-  const ev = events(join(dir, `${id}.jsonl`));
-  const stops = ev.filter((e) => e["kind"] === "stop").slice(before);
+  const stops = eventsOf(app, join(dir, `${id}.jsonl`))
+    .filter((e) => e["kind"] === "stop")
+    .slice(before);
   assert.equal(stops.length, 5);
   assert.ok(stops.every((e) => e["decision"] === "allow"));
   assert.equal(stops.at(-1)?.["blocks"].finish, 1);
-  assert.ok(ev.some((e) => e["kind"] === "pause" && e["v"] === 3));
+});
+
+test("unpause returns {} and clears status.paused", () => {
+  const { app } = pausedAfterBlock();
   assert.deepEqual(call(app, "unpause", sid("a")), {});
   assert.equal(call(app, "status")["paused"], false);
 });
@@ -99,14 +125,21 @@ test("pause: an unlogged question is not blocked and a logged one is still class
   assert.equal(s[1]?.["blocks"].unlogged, 1);
 });
 
-test("pause: refusals go to last_command; only active takes it", () => {
-  const dir = projectDir();
+test("pause with no interview is refused through last_command", () => {
   const app = new App();
   assert.deepEqual(call(app, "pause", sid("a")), {});
   assert.deepEqual(last(app).errors, ["interview not active"]);
+});
+
+test("unpause with no interview is refused through last_command", () => {
+  const app = new App();
   assert.deepEqual(call(app, "unpause", sid("a")), {});
   assert.deepEqual(last(app).errors, ["interview not active"]);
-  const id = open(app);
+});
+
+test("unpause of an interview that is not paused is refused", () => {
+  const app = new App();
+  open(app);
   call(app, "unpause", sid("a"));
   assert.deepEqual(last(app), {
     name: "unpause",
@@ -114,9 +147,23 @@ test("pause: refusals go to last_command; only active takes it", () => {
     ok: false,
     errors: ["not paused"],
   });
+});
+
+test("a second pause is refused as already paused", () => {
+  const app = new App();
+  open(app);
   call(app, "pause", sid("a"));
   call(app, "pause", sid("a"));
   assert.deepEqual(last(app).errors, ["already paused"]);
+});
+
+test("refused pause and unpause write no extra events", () => {
+  const dir = projectDir();
+  const app = new App();
+  const id = open(app);
+  call(app, "unpause", sid("a"));
+  call(app, "pause", sid("a"));
+  call(app, "pause", sid("a"));
   stop(app, "hi");
   const kinds = events(join(dir, `${id}.jsonl`)).map((e) => e["kind"]);
   assert.equal(kinds.filter((k) => k === "pause").length, 1);
@@ -147,7 +194,8 @@ test("pause: _meta calls and bad arguments are errors, each with its own message
   assert.equal(last(app) ?? null, null);
 });
 
-test("pause: complete transition and decision log still happen; unpause is refused in complete", () => {
+/** A paused interview whose only item was answered by the user, after a finish attempt: complete. */
+function pausedComplete(): { dir: string; app: App; id: string } {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
@@ -160,19 +208,37 @@ test("pause: complete transition and decision log still happen; unpause is refus
     rationale: "r",
   });
   assert.deepEqual(stop(app), {});
+  return { dir, app, id };
+}
+
+test("a paused interview still completes and writes the decision log", () => {
+  const { dir, app, id } = pausedComplete();
   assert.equal(call(app, "status")["state"], "complete");
   assert.ok(
     events(join(dir, `${id}.jsonl`)).some((e) => e["kind"] === "complete"),
   );
   assert.ok(existsSync(call(app, "status")["decision_log"]));
+});
+
+test("unpause in the complete state is refused and the pause flag stays", () => {
+  const { app } = pausedComplete();
   call(app, "unpause", sid("a"));
   assert.deepEqual(last(app).errors, ["interview not active"]);
   assert.equal(call(app, "status")["paused"], true);
+});
+
+test("waking a complete paused interview with a new item clears the pause", () => {
+  const { app } = pausedComplete();
   // waking the interview clears the pause (no event), so it cannot stay stuck
   call(app, "log_item", item("q2"));
   assert.equal(call(app, "status")["state"], "active");
   assert.equal(call(app, "status")["paused"], false);
   assert.equal(stop(app)["decision"], "block");
+});
+
+test("after the wake clears the pause, unpause is refused as not paused and writes no event", () => {
+  const { dir, app, id } = pausedComplete();
+  call(app, "log_item", item("q2"));
   call(app, "unpause", sid("a"));
   assert.deepEqual(last(app).errors, ["not paused"]);
   assert.equal(
@@ -232,33 +298,54 @@ test("pause survives a restart: resume of the crash-unfinished journal keeps it"
   assert.equal(stop(app2, "All done.", "b")["decision"], "block");
 });
 
-test("session change while paused suspends; restore clears the pause", () => {
+/** A paused interview that a prompt from session b has just suspended. */
+function pausedThenSessionChange(): { dir: string; app: App; id: string } {
   const dir = projectDir();
   const app = new App();
   const id = open(app);
   call(app, "pause", sid("a"));
   call(app, "note_prompt", { session_id: "b", prompt: "next" });
+  return { dir, app, id };
+}
+
+test("session change while paused suspends the interview and clears the pause", () => {
+  const { dir, app, id } = pausedThenSessionChange();
   assert.equal(call(app, "status")["state"], "none");
   assert.equal(call(app, "status")["paused"], false);
   const ev = events(join(dir, `${id}.jsonl`));
   assert.equal(ev.at(-1)?.["kind"], "suspend");
   assert.equal(ev.at(-1)?.["by"], "session_change");
+});
+
+test("restore after a session-change suspend of a paused interview is active and unpaused", () => {
+  const { app } = pausedThenSessionChange();
   call(app, "restore", sid("b"));
   assert.equal(call(app, "status")["state"], "active");
   assert.equal(call(app, "status")["paused"], false);
   assert.equal(stop(app, "All done.", "b")["decision"], "block");
 });
 
-test("the flag is cleared by a user suspend, an end and a new interview", () => {
+test("a user suspend clears the pause flag", () => {
   const app = new App();
   open(app);
   call(app, "pause", sid("a"));
   call(app, "suspend", sid("a"));
   assert.equal(call(app, "status")["paused"], false);
-  call(app, "restore", sid("a"));
+});
+
+test("an end clears the pause flag", () => {
+  const app = new App();
+  open(app);
   call(app, "pause", sid("a"));
   call(app, "end_interview", { abandon: true, reason: "r" });
   assert.equal(call(app, "status")["paused"], false);
+});
+
+test("a new interview after a paused one starts unpaused", () => {
+  const app = new App();
+  open(app);
+  call(app, "pause", sid("a"));
+  call(app, "end_interview", { abandon: true, reason: "r" });
   open(app, ["q9"]);
   assert.equal(call(app, "status")["paused"], false);
 });

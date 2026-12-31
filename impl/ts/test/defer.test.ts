@@ -112,11 +112,17 @@ test("defer: ids, commas and mixed separators park as user with prompts stamped;
   assert.ok(parks.every((e) => e["prompts"] === 1 && e["v"] === 3));
 });
 
-test("defer all: Open, Stale and model-Parked items only; nothing left is an error", () => {
+/** Four items: q1 model-Parked, q2 Resolved, q3 and q4 Open. */
+function mixedItems(): App {
   const app = new App();
   open(app, ["q1", "q2", "q3", "q4"]);
   call(app, "park", { id: "q1", reason: "r", parked_by: "model" });
   call(app, "resolve", { id: "q2", ...mark });
+  return app;
+}
+
+test("defer all parks Open and model-Parked items as user and skips Resolved ones", () => {
+  const app = mixedItems();
   defer(app, "all");
   assert.equal(last(app).ok, true);
   assert.equal(statusOf(app, "q1")["parked_by"], "user");
@@ -124,11 +130,17 @@ test("defer all: Open, Stale and model-Parked items only; nothing left is an err
   assert.equal(statusOf(app, "q3")["parked_by"], "user");
   assert.equal(statusOf(app, "q4")["parked_by"], "user");
   assert.equal(call(app, "status")["state"], "active");
+});
+
+test("defer all with nothing left to defer is an error", () => {
+  const app = mixedItems();
+  // arrange: every deferrable item is already user-Parked
+  defer(app, "all");
   defer(app, "all");
   assert.deepEqual(last(app).errors, ["nothing to defer"]);
 });
 
-test("defer: unknown, Resolved and already user-Parked ids are listed; the valid ones are still parked", () => {
+test("defer lists unknown, Resolved and already user-Parked ids as errors", () => {
   const app = new App();
   open(app);
   call(app, "resolve", { id: "q2", ...mark });
@@ -141,9 +153,27 @@ test("defer: unknown, Resolved and already user-Parked ids are listed; the valid
     "cannot park q2: item is Resolved",
     "cannot park q3: item is Parked",
   ]);
+});
+
+test("defer with some bad ids still parks the valid ones", () => {
+  const app = new App();
+  open(app);
+  call(app, "resolve", { id: "q2", ...mark });
+  defer(app, "q3");
+  defer(app, "q1 nope q2 q3 q1");
   assert.equal(statusOf(app, "q1")["parked_by"], "user");
+});
+
+test("defer with empty args reports no item ids given", () => {
+  const app = new App();
+  open(app);
   defer(app, "");
   assert.deepEqual(last(app).errors, ["no item ids given"]);
+});
+
+test("defer with malformed ids lists each as no such item", () => {
+  const app = new App();
+  open(app);
   defer(app, "bad id!");
   assert.deepEqual(last(app), {
     name: "defer",
@@ -153,17 +183,30 @@ test("defer: unknown, Resolved and already user-Parked ids are listed; the valid
   });
 });
 
-test("defer: wrong state is reported through last_command; complete says nothing to defer", () => {
-  const app = new App();
-  defer(app, "q1");
-  assert.deepEqual(last(app).errors, ["interview not active"]);
+/** A completed interview (q1 Resolved, check_stop passed) with its App. */
+function completed(): App {
   const a = new App();
   open(a, ["q1"]);
   call(a, "resolve", { id: "q1", ...mark });
   call(a, "check_stop", { session_id: "a", last_assistant_message: "Done." });
   assert.equal(call(a, "status")["state"], "complete");
+  return a;
+}
+
+test("defer before any interview reports interview not active through last_command", () => {
+  const app = new App();
+  defer(app, "q1");
+  assert.deepEqual(last(app).errors, ["interview not active"]);
+});
+
+test("defer of an id in a complete interview says nothing to defer", () => {
+  const a = completed();
   defer(a, "q1");
   assert.deepEqual(last(a).errors, ["nothing to defer"]);
+});
+
+test("defer all in a complete interview says nothing to defer and leaves it complete", () => {
+  const a = completed();
   defer(a, "all");
   assert.deepEqual(last(a).errors, ["nothing to defer"]);
   assert.equal(call(a, "status")["state"], "complete");
@@ -203,29 +246,46 @@ test("a model park with parked_by user stays under the budget", () => {
   assert.equal(statusOf(app, "q2")["status"], "Open");
 });
 
-test("reopen and model-source resolve of a user-Parked item need a user prompt after the park", () => {
+/** An App with q1 and q2 user-Parked by defer and no user prompt since. */
+function deferredPair(): App {
   const app = new App();
   open(app, ["q1", "q2"]);
   defer(app, "q1 q2");
   assert.deepEqual(last(app).errors, []);
   assert.equal(statusOf(app, "q1")["parked_by"], "user");
   assert.equal(statusOf(app, "q2")["parked_by"], "user");
-  const noPrompt = (action: string) =>
-    `cannot ${action} q1: item is Parked by the user and no user prompt has arrived since the park`;
+  return app;
+}
+const noPrompt = (action: string) =>
+  `cannot ${action} q1: item is Parked by the user and no user prompt has arrived since the park`;
+
+test("reopen of a user-Parked item is refused until a user prompt arrives after the park", () => {
+  const app = deferredPair();
   assert.equal(
     fail(app, "reopen", { id: "q1", reason: "r" }),
     noPrompt("reopen"),
   );
+});
+
+test("model-source resolve of a user-Parked item is refused until a user prompt arrives after the park", () => {
+  const app = deferredPair();
   assert.equal(
     fail(app, "resolve", { id: "q1", ...mark }),
     noPrompt("resolve"),
   );
-  // a command prompt is not a user prompt
+});
+
+test("a command prompt after the park does not lift the reopen refusal", () => {
+  const app = deferredPair();
   prompt(app, "/decision-register:defer q1");
   assert.equal(
     fail(app, "reopen", { id: "q1", reason: "r" }),
     noPrompt("reopen"),
   );
+});
+
+test("a user prompt after the park lets reopen and model-source resolve succeed", () => {
+  const app = deferredPair();
   prompt(app, "carry on");
   assert.deepEqual(call(app, "reopen", { id: "q1", reason: "r" }), {
     id: "q1",
@@ -262,7 +322,8 @@ test("a decision item still takes no model-source resolve once the stamp passes"
   assert.equal(statusOf(app, "d1")["status"], "Parked");
 });
 
-test("reopen of a user-Parked item makes Resolved dependants Stale; parent defer leaves children alone", () => {
+/** p (with open children c1, c2) is deferred; d depends on p and is Resolved. */
+function deferredParent(): App {
   const app = new App();
   open(app, []);
   call(app, "log_item", item("p"));
@@ -281,9 +342,18 @@ test("reopen of a user-Parked item makes Resolved dependants Stale; parent defer
   call(app, "log_item", item("d", { depends_on: ["p"] }));
   call(app, "resolve", { id: "d", ...mark });
   defer(app, "p");
+  return app;
+}
+
+test("deferring a parent leaves its children and a Resolved dependant alone", () => {
+  const app = deferredParent();
   assert.equal(statusOf(app, "c1")["status"], "Open");
   assert.equal(statusOf(app, "c2")["status"], "Open");
   assert.equal(statusOf(app, "d")["status"], "Resolved");
+});
+
+test("reopen of a user-Parked item makes its Resolved dependants Stale", () => {
+  const app = deferredParent();
   prompt(app);
   assert.deepEqual(call(app, "reopen", { id: "p", reason: "r" })["stale"], [
     "d",
@@ -339,33 +409,47 @@ test("a v2 user park has no stamp and reads as 0: reopenable once a prompt has c
   );
 });
 
-test("a command prompt grants no allowance and counts no prompt; it still records the session", () => {
-  const dir = projectDir();
+/** An interview with q1..q3 open, its journal path, and the journal events so far. */
+function openWithJournal(): { app: App; file: string; before: R[] } {
   const app = new App();
   const id = open(app);
-  const file = join(dir, `${id}.jsonl`);
-  const before = eventsOf(app, file);
+  const file = join(projectDir(), `${id}.jsonl`);
+  return { app, file, before: eventsOf(app, file) };
+}
+const userAnswer = { id: "q1", answer: "u", source: "user", rationale: "r" };
+const spent =
+  "user-answer budget spent: 0 of 0 used for the current user prompt";
+
+test("a command prompt counts no prompt and writes no journal event", () => {
+  const { app, file, before } = openWithJournal();
   prompt(app, "/decision-register:defer q1");
   call(app, "status");
   // flushed first: an unflushed journal would hide a spurious prompt event
   assert.deepEqual(eventsOf(app, file), before);
+});
+
+test("a command prompt still records the session as seen by the hook", () => {
+  const { app } = openWithJournal();
+  prompt(app, "/decision-register:defer q1");
   assert.equal(call(app, "status")["hook_health"]["note_prompt"], 1);
+});
+
+test("a command prompt zeroes the allowance so a user-source resolve is refused", () => {
+  const { app, file, before } = openWithJournal();
+  prompt(app, "/decision-register:defer q1");
   // the command prompt zeroes the allowance (a stale one must not resolve a deferred item with source user)
-  const user = {
-    id: "q1",
-    answer: "u",
-    source: "user",
-    rationale: "r",
-  };
-  const spent =
-    "user-answer budget spent: 0 of 0 used for the current user prompt";
-  assert.equal(fail(app, "resolve", user), spent);
+  assert.equal(fail(app, "resolve", userAnswer), spent);
   prompt(app, "/decision-register:pause");
-  assert.equal(fail(app, "resolve", { ...user, id: "q2" }), spent);
+  assert.equal(fail(app, "resolve", { ...userAnswer, id: "q2" }), spent);
   assert.deepEqual(eventsOf(app, file), before);
-  // a real prompt grants a fresh allowance again
+});
+
+test("a real prompt after command prompts grants a fresh allowance and counts", () => {
+  const { app, file, before } = openWithJournal();
+  prompt(app, "/decision-register:defer q1");
+  prompt(app, "/decision-register:pause");
   prompt(app, "go on");
-  call(app, "resolve", user);
+  call(app, "resolve", userAnswer);
   assert.equal(app.lastSeen, "a");
   const after = eventsOf(app, file);
   assert.equal(after.length, before.length + 3);
