@@ -10,7 +10,7 @@ Skills for v0.4.0 (kaybenleroll/dotfiles#955): `grill-me` records only with regi
 - Requirements: docs/requirements.md (inputs: docs/requirements-inputs.md)
 - Release and install plan: docs/release-plan.md
 - Decision record: docs/adr/0001-structured-decision-register.md
-- Build plan of record: docs/plan.md
+- Build plan: docs/build-plan.md (draft for review; carries the lifecycle revision of 2026-11-16 and later changes); docs/plan.md (earlier plan, superseded in part 2026-11-15)
 - Progress log: docs/status.md
 - Arm G reference code (read-only snapshot): reference/armG/
 

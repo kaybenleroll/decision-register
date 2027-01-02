@@ -9,7 +9,7 @@ Status: version 0.4.0 released on 2026-12-29, the latest. It declares `tool_sche
 TypeScript implementation serves all seventeen tools
 (`contract/tools.json`), including the `check_stop` finish gate and hook-started interviews. `status` reports
 `owner_skill`, the skill that owns the interview (REQ-15, #113); `begin_interview` and `resume` claim or set it.
-The register-mode skills in the user's dotfiles accept `tool_schema` 4, 5 and 6 (the dotfiles unit for #187 is kaybenleroll/dotfiles#750, closed); a handover from another skill is a
+The register-mode skills for v0.4.0 (kaybenleroll/dotfiles#955) accept `tool_schema` 7: `grill-me` records only with 7, and `query-walkthrough` has no schema check of its own and records only as part of a recorded `grill-me` interview. Earlier releases used the register-mode skills then in the user's dotfiles, which accepted `tool_schema` 4, 5 and 6 (the dotfiles unit for #187 is kaybenleroll/dotfiles#750, closed; PR #756); a handover from another skill is a
 skill-side exception (docs/status.md, 2026-11-24).
 
 ## Build the server
@@ -54,7 +54,7 @@ release asset needs the migration in `docs/release-plan.md` (put `register.mjs` 
 
 Installing a release with mise (the `github:` backend, a `mise.toml` entry for `register.mjs`, with `asset_pattern`, `bin`, the `SHA256SUMS` checksum and the tag style; the repository is public, so no token
 is needed) is described in `docs/release-plan.md` section 4. Tested against the published v0.1.2 release; the v0.1.3
-mise install is not yet run (release-plan section 5).
+mise install was verified on 2026-11-28 (docs/release-plan.md section 5, clean-container run for #145).
 
 ## INSTALL
 
